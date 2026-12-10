@@ -2,7 +2,7 @@
 
 These are Rufus’s product requirements and open design questions, captured on 10 December 2026. Start here when resuming the project. The [product guide](PRODUCT.md) describes the reader experience, the [roadmap](ROADMAP.md) proposes sequencing, and Beads tracks implementation work. Update this document when the intended product changes.
 
-The original [annotated library planning note](../planning/ideas/epub-pdf-to-markdown-annotated-library.md) traces this project to the earlier digital library and unified reader ideas. Retain PDF page numbers in exported excerpts, support cross-page selection where possible and keep private sharing of selected texts with commentary as a later idea.
+The original [annotated library planning note](https://github.com/rufuspollock/planning/blob/main/ideas/epub-pdf-to-markdown-annotated-library.md) traces this project to the earlier digital library and unified reader ideas. Retain PDF page numbers in exported excerpts, support cross-page selection where possible and keep private sharing of selected texts with commentary as a later idea.
 
 ## Who and what comes first
 
