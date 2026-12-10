@@ -1,10 +1,10 @@
 //! The native child view follows the GPUI canvas bounds and owns only the book surface.
+use super::shell::page_html;
+use anyhow::{Context, Result};
 use gpui::{Bounds, Pixels, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::NonNull;
-use super::shell::page_html;
-use anyhow::{Context,Result};
 
 unsafe extern "C" {
     fn ld_reader_create(
@@ -31,8 +31,14 @@ extern "C" fn release(ctx: *mut c_void) {
 }
 pub(super) struct Surface(NonNull<c_void>);
 impl Surface {
-    pub fn new(window: &Window, tx: async_channel::Sender<String>, _cx: &gpui::App) -> Result<Self> {
-        let RawWindowHandle::AppKit(raw) = HasWindowHandle::window_handle(window)?.as_raw()
+    pub fn new(
+        window: &Window,
+        tx: async_channel::Sender<String>,
+        _cx: &gpui::App,
+    ) -> Result<Self> {
+        let RawWindowHandle::AppKit(raw) = HasWindowHandle::window_handle(window)
+            .map_err(|e| anyhow::anyhow!("Cannot get the window handle: {e:?}"))?
+            .as_raw()
         else {
             anyhow::bail!("Cannot attach the book to this AppKit window");
         };
@@ -49,7 +55,8 @@ impl Surface {
                 release,
             )
         })
-        .map(Self).context("Cannot create the WebKit reader")
+        .map(Self)
+        .context("Cannot create the WebKit reader")
     }
     pub fn resize(&self, bounds: Bounds<Pixels>) {
         let point = |p: Pixels| f32::from(p) as f64;

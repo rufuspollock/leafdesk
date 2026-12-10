@@ -7,6 +7,9 @@ mod markdown;
 mod markup;
 #[cfg(target_os = "macos")]
 mod pdf;
+#[cfg(not(target_os = "macos"))]
+#[path = "book/pdf_portable.rs"]
+mod pdf;
 #[cfg(test)]
 mod tests;
 
@@ -40,19 +43,7 @@ pub fn load_for_reader(path: &Path) -> Result<Book> {
 }
 
 pub fn pdf_page_html(book: &Book, index: usize) -> Result<String> {
-    #[cfg(target_os = "macos")]
-    {
-        pdf::page_html(book, index)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok(book
-            .chapters
-            .get(index)
-            .context("Invalid PDF page")?
-            .html
-            .clone())
-    }
+    pdf::page_html(book, index)
 }
 
 fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {
@@ -74,13 +65,7 @@ fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {
                 ("Markdown", title, author, chapters)
             }
             "pdf" => {
-                #[cfg(target_os = "macos")]
                 let (title, author, chapters) = pdf::read(&path, extract_pdf_text)?;
-                #[cfg(not(target_os = "macos"))]
-                let (title, author, chapters) = {
-                    let _ = extract_pdf_text;
-                    (file_title(&path), String::new(), pdf_pages(&path)?)
-                };
                 ("PDF", title, author, chapters)
             }
             _ => bail!(
@@ -132,66 +117,4 @@ pub fn to_markdown(book: &Book) -> String {
         out.push_str("\n\n");
     }
     out
-}
-
-#[cfg(not(target_os = "macos"))]
-fn pdf_pages(path: &Path) -> Result<Vec<Chapter>> {
-    let mut result = None;
-    // GUI processes launched by Finder do not inherit Homebrew's PATH.
-    for bin in [
-        "pdftotext",
-        "/opt/homebrew/bin/pdftotext",
-        "/usr/local/bin/pdftotext",
-    ] {
-        match std::process::Command::new(bin)
-            .args(["-enc", "UTF-8"])
-            .arg(path)
-            .arg("-")
-            .output()
-        {
-            Ok(output) => {
-                result = Some(output);
-                break;
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(err) => return Err(err.into()),
-        }
-    }
-    let output =
-        result.context("PDF reading requires Poppler. Install it with brew install poppler.")?;
-    ensure!(
-        output.status.success(),
-        "Could not read this PDF: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    let content = String::from_utf8(output.stdout)?;
-    let pages: Vec<_> = content
-        .trim_end_matches('\x0c')
-        .split('\x0c')
-        .enumerate()
-        .map(|(i, page)| {
-            let text = page.trim().to_owned();
-            let html = text
-                .split("\n\n")
-                .filter(|p| !p.trim().is_empty())
-                .map(|p| {
-                    format!(
-                        "<p>{}</p>",
-                        markup::escape(&p.split_whitespace().collect::<Vec<_>>().join(" "))
-                    )
-                })
-                .collect();
-            Chapter {
-                id: format!("page-{}", i + 1),
-                title: format!("Page {}", i + 1),
-                html,
-                text,
-            }
-        })
-        .collect();
-    ensure!(
-        pages.iter().any(|page| !page.text.is_empty()),
-        "This PDF contains no extractable text. Scanned pages require OCR."
-    );
-    Ok(pages)
 }

@@ -5,12 +5,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
-mod shell;
 #[cfg(target_os = "macos")]
 mod native;
 #[cfg(not(target_os = "macos"))]
-#[path = "platform.rs"]
+#[path = "reader/platform.rs"]
 mod native;
+mod shell;
 use native::Surface;
 
 pub enum ReaderEvent {
@@ -51,7 +51,9 @@ enum Message {
     Remove {
         id: String,
     },
-    SurfaceError { message:String },
+    SurfaceError {
+        message: String,
+    },
     Terminated,
 }
 
@@ -277,7 +279,10 @@ impl Reader {
                     cx.notify();
                 }
             }
-            Message::SurfaceError {message} => { self.surface_error=Some(message); cx.notify(); }
+            Message::SurfaceError { message } => {
+                self.surface_error = Some(message);
+                cx.notify();
+            }
             Message::Terminated => {
                 self.ready = false;
                 self.surface.borrow_mut().take();
@@ -316,7 +321,10 @@ impl Render for Reader {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.global::<crate::Theme>().palette();
         if let Some(message) = &self.surface_error {
-            return div().p_6().child(format!("Couldn’t open the reading surface. {message}")).into_any_element();
+            return div()
+                .p_6()
+                .child(format!("Couldn’t open the reading surface. {message}"))
+                .into_any_element();
         }
         let slot = self.surface.clone();
         let tx = self.tx.clone();

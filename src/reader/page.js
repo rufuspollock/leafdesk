@@ -402,6 +402,15 @@
     $("chapterTitle").textContent = titles[chapter];
     if (data.error) text.textContent = data.error;
     else text.innerHTML = data.html;
+    // Fit Poppler word boxes to their printed widths for exact mouse selection.
+    const sheet = text.querySelector(".pdf-sheet");
+    if (sheet) {
+      const width = sheet.clientWidth;
+      sheet.querySelectorAll(".pdf-word[data-width]").forEach(word => {
+        const natural = word.getBoundingClientRect().width;
+        if (natural > 0) word.style.transform = "scaleX(" + (Number(word.dataset.width) * width / natural) + ")";
+      });
+    }
     // Keep the source heading in the selectable text when it already names the chapter.
     const first = text.querySelector("h1,h2,h3");
     const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
