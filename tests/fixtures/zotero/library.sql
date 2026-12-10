@@ -97,4 +97,4 @@ INSERT INTO itemAnnotations (itemID, parentItemID, type, text, comment, pageLabe
   (11, 3, 1, 'reader', NULL, '1', '00000|000010|00100', '{"pageIndex":0,"rects":[[10,10,60,22]]}'),
   (12, 3, 1, 'words that are not on this page', 'From the scan.', '1', '00000|000020|00200', '{"pageIndex":0,"rects":[[10,40,60,52]]}'),
   (13, 3, 2, NULL, 'Remember the gate.', '1', '00000|000030|00300', '{"pageIndex":0,"rects":[[10,70,30,90]]}');
-INSERT INTO itemRelations VALUES (6, 1, 'http://zotero.org/users/local/AbCdEfGh/items/BOOK0001'), (6, 2, 'http://zotero.org/groups/77/items/GROUPBK1');
+INSERT INTO itemRelations VALUES (6, 1, 'http://zotero.org/users/local/AbCdEfGh/items/BOOK0001'), (6, 1, 'http://zotero.org/groups/77/items/GROUPBK1'), (6, 2, 'http://zotero.org/groups/77/items/SAMEAS01');

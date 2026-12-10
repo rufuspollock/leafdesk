@@ -21,7 +21,8 @@ pub(super) fn read(file: &Path) -> Result<Source> {
     Ok(Source {
         items,
         collections: Vec::new(),
-        home: Some(base.to_owned()),
+        // An export is a throwaway copy, not a folder to protect.
+        home: None,
         caveats: vec![
             "An export carries no collections or reader annotations. Import the Zotero data folder to keep those.".into(),
         ],

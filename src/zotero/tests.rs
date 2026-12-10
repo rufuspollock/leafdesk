@@ -214,7 +214,8 @@ fn records_carry_metadata_notes_tags_collections_and_links() {
         "publication: Journal of Small Hours",
         "url: https://example.org/moths",
         "collections:\n- Gardens",
-        &format!("## Related\n\n- [[{stem}|The Walled Garden]]"),
+        "## Related\n\n- [[circle-reader-",
+        &format!("- [[{stem}|The Walled Garden]]"),
     ] {
         assert!(
             article.contains(expected),
@@ -580,4 +581,120 @@ fn passages_are_found_despite_line_breaks_hyphens_and_page_ends() {
     );
     assert_eq!(locate(page, "the cold"), None);
     assert_eq!(locate(page, " … "), None);
+}
+
+#[test]
+fn a_later_run_adds_what_is_new_and_restores_nothing_the_reader_removed() {
+    let f = fixture();
+    import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    // The reader edits the record and deletes the imported margin note.
+    let (path, text) = record(&f.vault, "the-walled-garden");
+    fs::write(&path, format!("{text}\nMy own thought.\n")).unwrap();
+    let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+    let book = crate::book::load(&f.vault.join("Files").join(format!("{stem}.epub"))).unwrap();
+    let mut state = State::load(&book).unwrap();
+    state.notes.clear();
+    state.save(&book).unwrap();
+    // Meanwhile a note and a highlight with no place in the file are added in Zotero.
+    let conn = rusqlite::Connection::open(f.zotero.join("zotero.sqlite")).unwrap();
+    conn.execute_batch(
+        "INSERT INTO items VALUES (30, 4, 1, 'NOTELATE'), (31, 5, 1, 'ANNOLATE');
+         INSERT INTO itemNotes VALUES (30, 1, '<p>Read it again in spring.</p>', '');
+         INSERT INTO itemAnnotations (itemID, parentItemID, type, text, comment, pageLabel, sortIndex, position)
+           VALUES (31, 2, 1, 'a passage that is not in this book', '', '', '00001|00000000', '{}');",
+    )
+    .unwrap();
+    drop(conn);
+    let report = import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    assert!(report.complete(), "{report:?}");
+    assert_eq!((report.imported.notes, report.imported.annotations), (3, 5));
+    assert_eq!((report.new_records, report.new_annotations), (0, 0));
+    let text = fs::read_to_string(&path).unwrap();
+    let mine = text.find("My own thought.").unwrap();
+    assert!(text.find("Read it again in spring.").unwrap() > mine);
+    assert!(text.find("> a passage that is not in this book").unwrap() > mine);
+    assert_eq!(text.matches("A **slow** book").count(), 1);
+    assert!(State::load(&book).unwrap().notes.is_empty());
+    // And once more changes nothing.
+    let before = snapshot(&f.vault);
+    import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    assert_eq!(snapshot(&f.vault), before);
+}
+
+#[test]
+fn the_library_cannot_be_put_inside_zotero() {
+    let f = fixture();
+    let before = snapshot(&f.zotero);
+    let source = read(&f.zotero, &options(&f)).unwrap();
+    assert!(
+        import(
+            &source,
+            &f.zotero.join("Leafdesk/Library"),
+            &Options::default()
+        )
+        .is_err()
+    );
+    assert_eq!(snapshot(&f.zotero), before);
+}
+
+#[test]
+fn long_titles_in_any_script_make_file_names_that_fit() {
+    let title = "庭".repeat(200);
+    assert!(slug(&title).len() <= 60);
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp
+        .path()
+        .join(format!("{}.verylongextension", "壁".repeat(60)));
+    fs::write(&file, "x").unwrap();
+    let source = Source {
+        items: vec![Item {
+            uid: "x:long".into(),
+            title,
+            creators: (0..400)
+                .map(|n| Creator {
+                    name: format!("Author Number {n}"),
+                    role: "author".into(),
+                })
+                .collect(),
+            attachments: vec![Attachment {
+                uid: "x:long:file0".into(),
+                file: Some(file),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let vault = tmp.path().join("Library");
+    let report = import(&source, &vault, &Options::default()).unwrap();
+    assert!(
+        report.complete() && report.warnings.is_empty(),
+        "{report:?}"
+    );
+    let text = fs::read_to_string(
+        fs::read_dir(vault.join("Sources"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path(),
+    )
+    .unwrap();
+    assert!(text.contains("- Author Number 29\n") && !text.contains("- Author Number 30\n"));
+    assert!(text.contains("All authors: Author Number 0, ") && text.contains("Author Number 399"));
 }

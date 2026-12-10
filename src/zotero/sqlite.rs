@@ -250,9 +250,19 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
             },
         )? {
             let Some(uid) = uid(id) else { continue };
-            let page_index = position
-                .and_then(|p| serde_json::from_str::<serde_json::Value>(&p).ok())
-                .and_then(|p| p["pageIndex"].as_u64())
+            // A PDF position names the page; an EPUB one names the chapter, as the even
+            // step after /6/ in its CFI.
+            let position = position.unwrap_or_default();
+            let page_index = serde_json::from_str::<serde_json::Value>(&position)
+                .ok()
+                .and_then(|p| {
+                    p["pageIndex"].as_u64().or_else(|| {
+                        let step = p["value"].as_str()?.strip_prefix("epubcfi(/6/")?;
+                        let digits: String =
+                            step.chars().take_while(char::is_ascii_digit).collect();
+                        (digits.parse::<u64>().ok()? / 2).checked_sub(1)
+                    })
+                })
                 .map(|n| n as usize);
             annotations.entry(parent).or_default().push(Annotation {
                 uid,
@@ -349,11 +359,20 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
             "SELECT itemID, object FROM itemRelations JOIN relationPredicates USING(predicateID) WHERE predicate='dc:relation' ORDER BY itemID, object",
             |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
         )? {
-            if let (Some(row), Some(key)) = (all.get(&id), object.rsplit('/').next()) {
+            // The link names the other item's library: …/groups/77/items/KEY or …/users/…/items/KEY.
+            let parts: Vec<&str> = object.split('/').collect();
+            if let (true, [.., kind, library, "items", key]) =
+                (all.contains_key(&id), parts.as_slice())
+            {
+                let prefix = if *kind == "groups" {
+                    format!("g{library}")
+                } else {
+                    "u".into()
+                };
                 related
                     .entry(id)
                     .or_default()
-                    .push(format!("{}:{key}", libraries[&row.library].0));
+                    .push(format!("{prefix}:{key}"));
             }
         }
     }

@@ -192,6 +192,39 @@ fn ext(path: &Path) -> String {
         .unwrap_or_default()
         .to_ascii_lowercase()
 }
+/// An extension that is safe to put in a file name of ours.
+fn plain_ext(path: &Path) -> String {
+    let e = ext(path).replace("markdown", "md");
+    if !e.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()) {
+        e
+    } else {
+        "bin".into()
+    }
+}
+/// Where a path will be once created: the nearest existing folder resolved, the rest appended.
+fn resolved(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = path.to_owned();
+    loop {
+        if let Ok(real) = at.canonicalize() {
+            return rest.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (
+            at.file_name().map(|n| n.to_owned()),
+            at.parent().map(|p| p.to_owned()),
+        ) {
+            (Some(name), Some(parent)) => {
+                rest.push(name);
+                at = if parent.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    parent
+                };
+            }
+            _ => return path.to_owned(),
+        }
+    }
+}
 fn readable(path: &Path) -> bool {
     matches!(ext(path).as_str(), "pdf" | "epub" | "md" | "markdown")
 }
@@ -201,7 +234,11 @@ fn slug(name: &str) -> String {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join("-");
-    let slug = slug.chars().take(40).collect::<String>().to_lowercase();
+    // Short in bytes as well as characters, so a file name never grows past what a disk allows.
+    let mut slug = slug.chars().take(40).collect::<String>().to_lowercase();
+    while slug.len() > 60 {
+        slug.pop();
+    }
     if slug.is_empty() {
         "source".into()
     } else {
@@ -349,19 +386,25 @@ fn place_annotations<'a>(
     };
     let (mut notes, mut loose) = (Vec::new(), Vec::new());
     for a in annotations {
-        let candidates: Vec<usize> = match a.page_index {
-            _ if a.text.trim().is_empty() => Vec::new(),
-            Some(i) if book.format == "PDF" => {
-                (i < book.chapters.len()).then_some(i).into_iter().collect()
-            }
-            _ if book.format == "PDF" => Vec::new(),
-            _ => (0..book.chapters.len()).collect(),
-        };
-        let hit = candidates.into_iter().find_map(|i| {
+        let mut find = |i: usize| {
             let text = page(i);
             let shown: String = text.iter().collect();
             locate(&shown, &a.text).map(|(start, end)| (i, text, start, end))
-        });
+        };
+        let on_page = a.page_index.filter(|i| *i < book.chapters.len());
+        let hit = if a.text.trim().is_empty() {
+            None
+        } else if book.format == "PDF" {
+            on_page.and_then(&mut find)
+        } else {
+            // Zotero names the chapter. Without that, accept the passage only where it occurs in
+            // one chapter, so a repeated phrase is never pinned to the wrong place.
+            on_page.and_then(&mut find).or_else(|| {
+                let mut hits = (0..book.chapters.len()).filter_map(&mut find);
+                let first = hits.next();
+                if hits.next().is_some() { None } else { first }
+            })
+        };
         match hit {
             Some((i, text, start, end)) => notes.push(Note {
                 id: format!("urn:zotero:{}", a.uid),
@@ -387,12 +430,28 @@ struct Writer<'a> {
     stems: HashMap<String, String>,
     elsewhere: Elsewhere,
     zotero_dirs: Vec<PathBuf>,
+    /// What earlier runs brought in (notes, quoted highlights, margin notes), so that a run adds
+    /// only what is new in Zotero and never restores something the reader deleted.
+    ledger: BTreeSet<String>,
+    had_ledger: bool,
     report: Report,
 }
+const LEDGER: &str = "zotero-import.json";
 
 /// Import into the library folder at `root`. Safe to run again: existing records, files,
 /// collection pages and notes are left as they are.
 pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<Report> {
+    // Never write into, or link into, a Zotero folder: the import must work with Zotero gone.
+    let zotero_dirs: Vec<PathBuf> = source
+        .home
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    let target = resolved(root);
+    ensure!(
+        !zotero_dirs.iter().any(|z| target.starts_with(z)),
+        "The library folder cannot be inside the Zotero folder"
+    );
     for dir in ["Sources", "Files", "Collections"] {
         fs::create_dir_all(root.join(dir))?;
     }
@@ -412,12 +471,6 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         .open(root.join(".leafdesk-capture.lock"))?;
     lock.lock_exclusive()?;
 
-    // Never link into a Zotero folder: the import must work with Zotero gone.
-    let zotero_dirs: Vec<PathBuf> = source
-        .home
-        .iter()
-        .filter_map(|p| p.canonicalize().ok())
-        .collect();
     let mut elsewhere = Elsewhere::default();
     for dir in &options.also_in {
         let dir = dir
@@ -445,6 +498,15 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
             existing.insert(key.to_owned(), stem.to_owned());
         }
     }
+    let ledger_path = root.join(LEDGER);
+    let old_ledger = fs::read(&ledger_path).ok();
+    let ledger: BTreeSet<String> = match &old_ledger {
+        Some(bytes) => serde_json::from_slice::<serde_json::Value>(bytes)
+            .ok()
+            .and_then(|v| serde_json::from_value(v["imported"].clone()).ok())
+            .context("zotero-import.json in the library is not readable")?,
+        None => BTreeSet::new(),
+    };
     let mut writer = Writer {
         root,
         source,
@@ -452,6 +514,8 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         stems: HashMap::new(),
         elsewhere,
         zotero_dirs,
+        had_ledger: old_ledger.is_some(),
+        ledger,
         report: Report {
             source: source.counts(),
             ..Default::default()
@@ -462,11 +526,33 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         writer.stems.insert(item.uid.clone(), stem);
     }
     for item in &source.items {
-        writer
-            .item(item)
-            .with_context(|| format!("Could not import “{}”", item.title))?;
+        // One bad item is reported and the rest carry on; the counts then show the gap.
+        if let Err(e) = writer.item(item) {
+            writer
+                .report
+                .warnings
+                .push(format!("“{}” was not imported: {e:#}", item.title));
+        }
     }
     writer.collections()?;
+    let text = serde_json::to_string_pretty(&serde_json::json!({
+        "about": "What leafdesk zotero-import has already brought in. Keep it so a later run adds only what is new.",
+        "imported": writer.ledger,
+    }))? + "\n";
+    if old_ledger.as_deref() != Some(text.as_bytes()) {
+        write_new(&ledger_path, &text)?;
+    }
+    // Count what is on disk, not what was attempted.
+    let sources = writer.root.join("Sources");
+    writer.report.imported.items = source
+        .items
+        .iter()
+        .filter(|i| {
+            sources
+                .join(format!("{}.md", writer.stems[&i.uid]))
+                .is_file()
+        })
+        .count();
     let mut tags = BTreeSet::new();
     for item in &source.items {
         tags.extend(&item.tags);
@@ -496,8 +582,12 @@ impl Writer<'_> {
     fn place(&mut self, attachment: &Attachment, name: &str) -> Result<Placed> {
         let from = attachment.file.as_ref().context("No file")?;
         let target = self.root.join("Files").join(name);
-        if target.symlink_metadata().is_ok() {
+        if target.is_file() {
             return Ok(Placed::Present);
+        }
+        if target.symlink_metadata().is_ok() {
+            // A link whose original has moved. It is ours, in the library; make it again.
+            fs::remove_file(&target)?;
         }
         let inside_zotero = |p: &Path| {
             p.canonicalize()
@@ -536,14 +626,15 @@ impl Writer<'_> {
     fn item(&mut self, item: &Item) -> Result<()> {
         let stem = self.stems[&item.uid].clone();
         let files: Vec<&Attachment> = item.attachments.iter().filter(|a| a.present()).collect();
-        // The first book-like file is the one the record opens. Further ones get a record each,
-        // so that each has its own margin notes.
-        let mut books = files
+        // The first book-like file is the one the record opens, whether or not Zotero has
+        // downloaded it yet, so the choice is the same on every run. Further ones get a record
+        // each, so that each has its own margin notes.
+        let mut books = item
+            .attachments
             .iter()
-            .copied()
-            .filter(|a| readable(a.file.as_ref().unwrap()));
-        let primary = books.next();
-        let editions: Vec<&Attachment> = books.collect();
+            .filter(|a| a.kind == AttachmentKind::File && a.file.as_deref().is_some_and(readable));
+        let primary = books.next().filter(|a| a.present());
+        let editions: Vec<&Attachment> = books.filter(|a| a.present()).collect();
         let mut loose: Vec<&Annotation> = item
             .attachments
             .iter()
@@ -564,7 +655,7 @@ impl Writer<'_> {
                 "{stem}--{}-{}.{}",
                 slug(&label),
                 &sha(a.uid.as_bytes())[..6],
-                ext(from)
+                plain_ext(from)
             );
             let placed = self.place(a, &name)?;
             self.count(placed);
@@ -574,10 +665,7 @@ impl Writer<'_> {
         let mut pending = Vec::new();
         let mut attachment = None;
         if let Some(a) = primary {
-            let name = format!(
-                "{stem}.{}",
-                ext(a.file.as_ref().unwrap()).replace("markdown", "md")
-            );
+            let name = format!("{stem}.{}", plain_ext(a.file.as_ref().unwrap()));
             let placed = self.place(a, &name)?;
             self.count(placed);
             let notes = self.annotations(a, &name, &mut loose);
@@ -590,7 +678,7 @@ impl Writer<'_> {
             let label = from.file_name().unwrap_or_default().to_string_lossy();
             let title = format!("{} ({label})", item.title);
             let edition = self.stem(&a.uid, &title);
-            let name = format!("{edition}.{}", ext(from).replace("markdown", "md"));
+            let name = format!("{edition}.{}", plain_ext(from));
             let placed = self.place(a, &name)?;
             self.count(placed);
             let mut unplaced = Vec::new();
@@ -602,47 +690,53 @@ impl Writer<'_> {
             put("title", title.clone().into());
             put("source", "zotero".into());
             put("attachment", format!("../Files/{name}").into());
-            put("authors", authors(item).into());
+            put("authors", short_authors(item).into());
             put("edition_of", format!("[[{stem}]]").into());
-            let mut body = format!(
+            let body = format!(
                 "\n# {}\n\nAnother file of [[{stem}|{}]].\n\n[Open attachment](<../Files/{name}>)\n",
                 one_line(&title),
                 one_line(&item.title)
             );
-            highlights(&mut body, &unplaced);
-            self.report.imported.annotations += unplaced.len();
-            self.record(&edition, meta, &body, false)?;
+            self.record(&edition, meta, &body, &[], &unplaced)?;
             pending.push((name, notes));
             edition_stems.push((edition, label.into_owned()));
         }
 
-        let (meta, body) = self.render(
-            item,
-            attachment.as_deref(),
-            &other_files,
-            &edition_stems,
-            &loose,
-        );
-        self.record(&stem, meta, &body, true)?;
-        self.report.imported.notes += item.notes.len();
-        self.report.imported.annotations += loose.len();
+        let (meta, body) = self.render(item, attachment.as_deref(), &other_files, &edition_stems);
+        self.record(&stem, meta, &body, &item.notes, &loose)?;
+        self.report.imported.notes += item
+            .notes
+            .iter()
+            .filter(|n| self.ledger.contains(&note_key(&item.uid, n)))
+            .count();
 
         // Margin notes are saved last: the note store files them beside the record it finds.
         for (name, notes) in pending {
-            if notes.is_empty() {
+            let new: Vec<Note> = notes
+                .into_iter()
+                .filter(|n| !self.ledger.contains(&format!("m:{}", n.id)))
+                .collect();
+            if new.is_empty() {
                 continue;
             }
-            let count = notes.len();
-            match self.save_notes(&name, notes) {
-                Ok(new) => {
-                    self.report.new_annotations += new;
-                    self.report.margin_notes += count;
-                    self.report.imported.annotations += count;
+            let ids: Vec<String> = new.iter().map(|n| format!("m:{}", n.id)).collect();
+            match self.save_notes(&name, new) {
+                Ok(added) => {
+                    self.report.new_annotations += added;
+                    self.ledger.extend(ids);
                 }
                 Err(e) => self
                     .report
                     .warnings
                     .push(format!("{}: margin notes not saved: {e:#}", item.title)),
+            }
+        }
+        for a in item.attachments.iter().flat_map(|a| &a.annotations) {
+            if self.ledger.contains(&format!("m:urn:zotero:{}", a.uid)) {
+                self.report.margin_notes += 1;
+                self.report.imported.annotations += 1;
+            } else if self.ledger.contains(&format!("q:{}", a.uid)) {
+                self.report.imported.annotations += 1;
             }
         }
         Ok(())
@@ -689,31 +783,74 @@ impl Writer<'_> {
         Ok(new)
     }
 
-    fn record(&mut self, stem: &str, meta: Mapping, body: &str, counted: bool) -> Result<()> {
+    /// Write a record, or bring an existing one up to date without touching what is there: a
+    /// file that has arrived since is added, and notes and highlights new in Zotero are appended.
+    fn record(
+        &mut self,
+        stem: &str,
+        mut meta: Mapping,
+        body: &str,
+        notes: &[String],
+        loose: &[&Annotation],
+    ) -> Result<()> {
+        let uid = match meta.get("zotero").and_then(|z| z.get("key")) {
+            Some(Value::String(key)) => key.clone(),
+            _ => stem.to_owned(),
+        };
+        let keyed: Vec<(String, &String)> = notes.iter().map(|n| (note_key(&uid, n), n)).collect();
         let path = self.root.join("Sources").join(format!("{stem}.md"));
         if !path.exists() {
-            let yaml = serde_yaml_ng::to_string(&meta)?;
-            write_new(&path, &format!("---\n{yaml}---\n{body}"))?;
+            let mut yaml = serde_yaml_ng::to_string(&meta)?;
+            if yaml.len() > 60_000 {
+                // The app reads at most 64 KiB of front matter. Keep the record openable.
+                let mut small = Mapping::new();
+                small.insert("key".into(), uid.clone().into());
+                meta.insert("zotero".into(), small.into());
+                meta.remove("tags");
+                yaml = serde_yaml_ng::to_string(&meta)?;
+                self.report.warnings.push(format!(
+                    "{stem}: too many details for the record's header; the extra Zotero fields and tags were left out"
+                ));
+            }
+            let all: Vec<&String> = keyed.iter().map(|(_, n)| *n).collect();
+            write_new(
+                &path,
+                &format!("---\n{yaml}---\n{body}{}", sections(&all, loose)),
+            )?;
             self.report.new_records += 1;
-        } else if let Some(Value::String(attachment)) = meta.get("attachment") {
-            // A file that Zotero had not downloaded last time is here now. Add it to the record
-            // and leave everything else as the reader has it.
+        } else {
             let text = fs::read_to_string(&path)?;
-            if let Some(rest) = text.strip_prefix("---\n")
+            let mut updated = text.clone();
+            if let Some(Value::String(attachment)) = meta.get("attachment")
+                && let Some(rest) = text.strip_prefix("---\n")
                 && let Some((yaml, old_body)) = rest.split_once("\n---\n")
                 && !yaml.lines().any(|l| l.starts_with("attachment:"))
             {
-                write_new(
-                    &path,
-                    &format!(
-                        "---\n{yaml}\nattachment: {attachment}\n---\n{old_body}\n[Open attachment](<{attachment}>)\n"
-                    ),
-                )?;
+                updated = format!(
+                    "---\n{yaml}\nattachment: {attachment}\n---\n{old_body}\n[Open attachment](<{attachment}>)\n"
+                );
+            }
+            // With no ledger there is no telling what an earlier run wrote, so add nothing.
+            if self.had_ledger {
+                let new_notes: Vec<&String> = keyed
+                    .iter()
+                    .filter(|(key, _)| !self.ledger.contains(key))
+                    .map(|(_, n)| *n)
+                    .collect();
+                let new_loose: Vec<&Annotation> = loose
+                    .iter()
+                    .copied()
+                    .filter(|a| !self.ledger.contains(&format!("q:{}", a.uid)))
+                    .collect();
+                updated.push_str(&sections(&new_notes, &new_loose));
+            }
+            if updated != text {
+                write_new(&path, &updated)?;
             }
         }
-        if counted {
-            self.report.imported.items += 1;
-        }
+        self.ledger.extend(keyed.into_iter().map(|(key, _)| key));
+        self.ledger
+            .extend(loose.iter().map(|a| format!("q:{}", a.uid)));
         Ok(())
     }
 
@@ -723,7 +860,6 @@ impl Writer<'_> {
         attachment: Option<&str>,
         other_files: &[(String, String)],
         editions: &[(String, String)],
-        loose: &[&Annotation],
     ) -> (Mapping, String) {
         let field = |name: &str| item.fields.get(name).filter(|s| !s.trim().is_empty());
         let mut meta = Mapping::new();
@@ -741,7 +877,8 @@ impl Writer<'_> {
         if let Some(name) = attachment {
             put("attachment", format!("../Files/{name}").into());
         }
-        let names = authors(item);
+        let all_names = authors(item);
+        let names = short_authors(item);
         if !names.is_empty() {
             put("authors", names.clone().into());
         }
@@ -819,6 +956,9 @@ impl Writer<'_> {
         if !byline.is_empty() {
             body.push_str(&format!("\n{byline}\n"));
         }
+        if all_names.len() > names.len() {
+            body.push_str(&format!("\nAll authors: {}\n", all_names.join(", ")));
+        }
         if let Some(name) = attachment {
             body.push_str(&format!("\n[Open attachment](<../Files/{name}>)\n"));
         }
@@ -828,13 +968,6 @@ impl Writer<'_> {
         if let Some(text) = field("abstractNote") {
             body.push_str(&format!("\n## Abstract\n\n{}\n", text.trim()));
         }
-        if !item.notes.is_empty() {
-            body.push_str("\n## Notes from Zotero\n");
-            for note in &item.notes {
-                body.push_str(&format!("\n{}\n", note.trim()));
-            }
-        }
-        highlights(&mut body, loose);
         if !other_files.is_empty() || !editions.is_empty() {
             body.push_str("\n## Other files\n\n");
             for (stem, label) in editions {
@@ -902,8 +1035,8 @@ impl Writer<'_> {
                 .unwrap_or_else(|| c.name.clone());
             let stem = format!("{}-{}", slug(&c.name), &sha(c.uid.as_bytes())[..8]);
             let path = self.root.join("Collections").join(format!("{stem}.md"));
-            self.report.imported.collections += 1;
             if path.exists() {
+                self.report.imported.collections += 1;
                 continue;
             }
             let mut meta = Mapping::new();
@@ -955,6 +1088,7 @@ impl Writer<'_> {
                 &format!("---\n{}---\n{body}", serde_yaml_ng::to_string(&meta)?),
             )?;
             self.report.new_collections += 1;
+            self.report.imported.collections += 1;
         }
         Ok(())
     }
@@ -1006,6 +1140,29 @@ fn year(date: &str) -> Option<u64> {
         .filter(|s| s.len() == 4)
         .collect();
     digits.first()?.parse().ok().filter(|y| *y > 0)
+}
+/// The record's header holds at most this many names; the body lists them all.
+fn short_authors(item: &Item) -> Vec<String> {
+    let mut names = authors(item);
+    names.truncate(30);
+    names
+}
+/// A Zotero note has no key in an export, and an edited note is worth having again, so a note
+/// is known by its work and its text.
+fn note_key(uid: &str, note: &str) -> String {
+    format!("n:{uid}:{}", &sha(note.as_bytes())[..12])
+}
+/// Zotero's notes, and the highlights with no place in the file, as the end of a record.
+fn sections(notes: &[&String], loose: &[&Annotation]) -> String {
+    let mut body = String::new();
+    if !notes.is_empty() {
+        body.push_str("\n## Notes from Zotero\n");
+        for note in notes {
+            body.push_str(&format!("\n{}\n", note.trim()));
+        }
+    }
+    highlights(&mut body, loose);
+    body
 }
 fn highlights(body: &mut String, loose: &[&Annotation]) {
     if loose.is_empty() {
