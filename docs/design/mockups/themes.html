@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafdesk themes mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leafdesk.css">
+</head>
+<body>
+<div class="sheet">
+<h1>Themes</h1>
+<p class="say">A theme is one short list of values: colours, two typefaces, corner size and the colour of your mark. The layout never changes. Two ship with the app, and a theme is a text file you can copy and edit.</p>
+
+<h2>Margin (the default)</h2>
+<p class="say">Books in Literata, labels in Source Sans. Your marks are blue ink. After Rufus's first look the corners are nearly square and the grey sidebar and grey find field are gone; a hairline does the work.</p>
+<div class="scroll"><div id="a1"></div></div>
+<div class="scroll"><div id="a2"></div></div>
+
+<h2>Mono</h2>
+<p class="say">The clean, computery one. White and black, square corners, every label in a monospace, and books set in Source Sans. Your mark is a soft yellow highlighter, quieter than the yellow in the Ink direction; notes are black beside a yellow tick.</p>
+<div class="scroll"><div id="b1"></div></div>
+<div class="scroll"><div id="b2"></div></div>
+</div>
+
+<template id="reader">
+<div class="win short" style="height:600px">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
+    <div class="page">
+      <div class="col">
+        <h1>Reading</h1>
+        <div class="chapno">Chapter 3 of 18</div>
+        <p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark><span class="mnote" data-y>Deliberately: the same word he gives for why he went to the woods.</span></p>
+        <p>It is not enough even to be able to speak the language of that nation by which they are written, for there is a memorable interval between the spoken and the written language, the language heard and the language read. The one is commonly transitory, a sound, a tongue, a dialect merely, almost brutish, and we learn it unconsciously, like the brutes, of our mothers.</p>
+      </div>
+    </div>
+    <div class="rfoot"><span>27% of the book</span><span>6 minutes left in this chapter</span></div>
+    <div class="rline"><i></i></div>
+  </div>
+</div>
+</template>
+
+<template id="library">
+<div class="win short" style="height:520px">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+    <div class="foot">Add a folder…</div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body">
+      <div class="list">
+        <div class="h">All books</div>
+        <div class="sub">1,284 in 4 folders · <span>sorted by last opened</span></div>
+        <div class="row sel"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+        <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">The Tragedy of the Commons</div><div class="a">Garrett Hardin · 1968 · Science</div></div><div class="where">Zotero · PDF</div><div class="n">4 notes</div></div>
+        <div class="row"><i class="cv c2"></i><div><div class="t">Seeing Like a State</div><div class="a">James C. Scott · 1998</div></div><div class="where">library · EPUB</div><div class="n">12 notes</div></div>
+        <div class="row"><i class="cv c5"></i><div><div class="t">A Pattern Language</div><div class="a">Christopher Alexander and others · 1977</div></div><div class="where">Zotero · PDF</div><div class="n"></div></div>
+      </div>
+      <aside class="lmargin">
+        <div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div>
+        <div><span class="btn">Continue reading</span></div>
+        <dl class="kv"><dt>File</dt><dd>~/src/life-itself/library/thoreau-walden/</dd><dt>Notes</dt><dd>leafdesk-notes.md, beside the book</dd></dl>
+        <div class="hand">Deliberately: the same word he gives for why he went to the woods.<small>Reading · yesterday</small></div>
+      </aside>
+    </div>
+  </div>
+</div>
+</template>
+<script>
+function put(id,tpl,theme){
+  var n=document.getElementById(tpl).content.firstElementChild.cloneNode(true);
+  if(theme) n.classList.add(theme);
+  document.getElementById(id).appendChild(n);
+  // place the margin note level with the first line of its highlight
+  n.querySelectorAll('.mnote[data-y]').forEach(function(m){
+    var hl=m.parentElement.querySelector('mark.hl');
+    m.style.setProperty('--y',(hl.getClientRects()[0].top-m.parentElement.getBoundingClientRect().top)+'px');
+  });
+}
+function go(){put('a1','reader');put('a2','library');put('b1','reader','theme-mono');put('b2','library','theme-mono');}
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go);
+</script>
+</body>
+</html>

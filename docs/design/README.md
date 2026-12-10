@@ -3,7 +3,7 @@
 The look and feel of Leafdesk, from the phase 2 redesign (10 December 2026). Phase 3 builds the interface to this in Rust with GPUI.
 
 - [Brief page](index.html): the feel, the app before, the mood board, three directions and the choice.
-- Mockups: [library](mockups/library.html), [reading page](mockups/reader.html), [adding and Zotero import](mockups/adding.html), [site home](mockups/site-home.html). Open them in a browser.
+- Mockups: [library](mockups/library.html), [reading page](mockups/reader.html), [adding and Zotero import](mockups/adding.html), [site home](mockups/site-home.html), [themes](mockups/themes.html). Open them in a browser.
 - [Tokens](mockups/leafdesk.css): every colour, size and radius used in the mockups, as CSS variables. This file is the source; the tables below repeat it.
 - [References scanned](references.md), with image sources and licences.
 
@@ -26,15 +26,31 @@ That one rule decides most questions. Text that comes from a book, and every lab
 
 Two things are borrowed from the other directions: the cover wall as a second view of the library (from Shelf) and the open-anything bar with the file path under each result (from Ink).
 
+### Rufus's first look (10 December 2026)
+
+In his words, spoken after seeing the mockups:
+
+- "I generally like the design direction you've got." "I really want something beautiful. I want a really, really beautiful text feeling. I really don't want to look like Calibre. I don't want to look like Zotero." "Clean and simplicity is good."
+- "I'm not sure about the rounded corners."
+- "I'm just not completely convinced about the grey backgrounds. But let's try it."
+- On the Ink direction: he "did kind of like" it "with its yellow, but it was maybe a bit much, frankly, that highlighting yellow."
+- "We can also allow for themes." He wants "some almost like monospace… really, really clean, like computery version of a theme", because the look is "one of the things people might want to swap".
+- On the sans-serif used for labels (Source Sans 3): "It's just really clean. I love that."
+
+What changed in response (my reading of the above, his to correct): corners went from 5 to 8 pt down to 2 to 4 pt; the grey sidebar and grey find field became paper with a hairline, leaving grey only behind a PDF page; themes became part of the design with a second theme, Mono, that is square, monospaced in its labels and uses a softer yellow; Source Sans 3 is confirmed as the interface face.
+
 ### Decision record
 
 | Decision | Choice | Why | To change it |
 | --- | --- | --- | --- |
-| Direction | Margin, with the cover wall and the open-anything bar | The only direction built around notes, which is where the time goes; one rule makes each screen easy to decide; type and hairlines suit GPUI. Chosen by the design session on 10 December 2026 without waiting for Rufus, at his request to keep work moving. | Say "Shelf" or "Ink" (both are on the brief page), or name the part to swap. |
+| Direction | Margin, with the cover wall and the open-anything bar | The only direction built around notes, which is where the time goes; one rule makes each screen easy to decide; type and hairlines suit GPUI. Chosen by the design session, then liked by Rufus on first look the same day. | Say "Shelf" or "Ink" (both are on the brief page), or name the part to swap. |
 | Accent | Blue ink `#1F3FA8` | Reads as a pen, not a brand colour. Far from the DataDeck orange and from the cream-and-terracotta look. | Change `--ink`, `--wash` and `--wash-soft` in the tokens file. |
 | Highlight colours | One | A second colour needs a meaning, and nobody remembers what green meant. | Add tokens, and a way to choose, only if Rufus misses them after two weeks of use. |
 | Reading face | Literata | Made for long reading on screens, has a real italic for notes, open licence, and it is not the Source Serif of the old theme. | Change `--read`. |
-| Interface face | Source Sans 3, bundled | Quiet beside Literata, open licence, the same on every platform. | The Mac system face is a fair alternative if this looks soft in GPUI: change `--ui`. |
+| Interface face | Source Sans 3, bundled | Quiet beside Literata, open licence, the same on every platform. Rufus: "really clean. I love that." | Change `--ui`. |
+| Corners | Nearly square: 2 pt controls, 4 pt floating things | Rufus was not sure about rounded corners. | `--r-control`, `--r-pop`, `--r-cover`. |
+| Grey surfaces | None, except behind a PDF page | Rufus was not convinced by the grey sidebar. A hairline separates it instead. | `--side`, `--desk`. |
+| Themes | Two ship: Margin (default) and Mono | Rufus wants the look to be swappable, and a clean monospaced version. | See Themes below. |
 | Name | Leafdesk stays | The identity did not suggest a better one, and a rename has real cost (see [brand.md](../brand.md)). | Rufus's call at any time. |
 | Mark | A page outline with a blue margin rule | It is the product in one drawing: a page, and your side of it. | Drawn inline in the mockups; redraw before any release. |
 
@@ -43,12 +59,14 @@ Two things are borrowed from the other directions: the cover wall as a second vi
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `--paper` | `#FBFBF8` | `#17181B` | The page and main surfaces |
-| `--desk` | `#F0F0EC` | `#101114` | Sidebar, the area behind a PDF page |
+| `--desk` | `#F4F4F1` | `#101114` | Only the area behind a PDF page, and quoted-file cards on the site |
+| `--side` | same as paper | same as paper | Sidebar surface, set off by a hairline |
 | `--print` | `#16171A` | `#E9E7E1` | Book text, titles, primary labels, the one solid button |
 | `--quiet` | `#63656B` | `#A3A5AB` | Secondary labels: author, year, explanations |
 | `--faint` | `#808288` | `#6F7178` | Third level: counts, paths in the sidebar, placeholders. Never below 12 pt |
 | `--rule` | `#E2E1DA` | `#2B2D33` | Hairlines, 1 px |
 | `--ink` | `#1F3FA8` | `#9DB2FF` | The reader's hand, selection, caret, focus |
+| `--tick` | same as ink | same as ink | The small mark beside a book or line that has notes |
 | `--wash` | `#DFE6FA` | `#27315A` | Behind highlighted text |
 | `--wash-soft` | `#EEF1FB` | `#1E2540` | Selected row, focused result |
 | `--warn` | `#8A5A00` | | A detail that was guessed and should be checked |
@@ -78,10 +96,28 @@ Rules: sentence case everywhere. No capitals with wide spacing, no bold in runni
 
 - Spacing steps: 4, 8, 12, 16, 24, 32, 48, 64. Rows are 70 pt tall with covers, sidebar items 32 pt, bars 52 pt.
 - Window layout: sidebar 216 pt, list fills, book margin 300 pt. Reader: text column 620 pt, gap 32 pt, note column 240 pt.
-- Radius: 5 pt on controls and selected rows, 8 pt on the find bar and popovers, 2 to 3 pt on covers, 11 pt on the window.
+- Radius: 2 pt on controls and selected rows, 4 pt on the find bar, popovers and sheets, 1 pt on covers. The window keeps the system's own corner.
 - Lines: 1 px in `--rule`. Lists are separated by lines, not boxed in cards.
 - Shadow: two only. A small one under covers, and one lift under things that float (find bar, selection popover, a sheet). Nothing else has a shadow.
 - Hit targets are at least 28 pt tall, 32 pt for anything in a bar.
+
+## Themes
+
+A theme is the token list and nothing else: colours, the two typefaces, the three radii, the note style and the colour of the reader's mark. Layout, sizes of parts and behaviour never change with a theme, so a new one cannot break a screen. In the app a theme is a small text file in the library's settings folder that you can copy and edit; this is the first step of "yours to change". Mockup: [themes](mockups/themes.html).
+
+| | Margin (default) | Mono |
+| --- | --- | --- |
+| Idea | A printed page with your notes in blue ink | Clean and computery: white, black, square |
+| Book text | Literata | Source Sans 3 |
+| Labels | Source Sans 3 | IBM Plex Mono (open licence, bundled) |
+| Your mark | Blue wash `#DFE6FA`, notes in blue italic | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
+| Paper | `#FBFBF8` | `#FFFFFF` |
+| Corners | 2 and 4 pt | 0 |
+| Floating things | One soft shadow | A 1 px black outline, no shadow |
+
+The rule holds in every theme: one colour belongs to the reader and the app never uses it for anything else. In Mono that colour is the yellow.
+
+Each theme needs a dark set too. Margin's is in the colour table; Mono's is not drawn yet.
 
 ## Motion
 
@@ -130,7 +166,8 @@ Follow the voice in [brand.md](../brand.md). Say what happens to a file. "Nothin
 
 ## What is not designed yet
 
-- Contents, the Aa panel and the Notes list are named in the reading mockup but not drawn.
+- Contents, the Aa panel (which is also where a theme is chosen) and the Notes list are named in the reading mockup but not drawn.
+- Mono in dark, and Mono applied to the adding and import screens.
 - Settings (folders, storage, R2), and what sync looks like.
 - The app icon at full size, and the mark at small sizes.
 - Citations (keys, BibTeX) if they move up to Now.

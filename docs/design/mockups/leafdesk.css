@@ -3,7 +3,7 @@
    Tokens here are the source for docs/design/README.md. */
 :root{
   --paper:#fbfbf8;      /* the page and main surfaces */
-  --desk:#f0f0ec;       /* sidebar, window behind a PDF page */
+  --desk:#f4f4f1;       /* only behind a PDF page and in quoted-file cards */
   --print:#16171a;      /* text from the book and primary labels */
   --quiet:#63656b;      /* secondary labels */
   --faint:#808288;      /* tertiary: paths, counts, placeholders */
@@ -17,7 +17,10 @@
   --ui:"Source Sans 3",-apple-system,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,monospace;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;
-  --r-control:5px;--r-pop:8px;--r-cover:2px;
+  --r-control:2px;--r-pop:4px;--r-cover:1px;
+  --side:var(--paper);  /* sidebar surface: paper, set off by a hairline, no grey */
+  --tick:var(--ink);    /* the small mark beside a book or line that has notes */
+  --note-style:italic;
   --lift:0 1px 2px rgba(22,23,26,.08),0 10px 32px rgba(22,23,26,.14);
   --cover-shadow:0 1px 2px rgba(22,23,26,.28);
   color-scheme:light;
@@ -49,19 +52,19 @@ body{margin:0;background:#d9d9d4;color:#16171a;font-family:var(--ui);font-size:1
 .dark .lights i{background:#3a3c42}
 
 /* ---- sidebar ---- */
-.side{width:216px;flex:none;background:var(--desk);padding:52px 10px 12px;display:flex;flex-direction:column;gap:1px;border-right:1px solid var(--rule)}
+.side{width:216px;flex:none;background:var(--side);padding:52px 10px 12px;display:flex;flex-direction:column;gap:1px;border-right:1px solid var(--rule)}
 .side h6{font-size:12px;font-weight:600;color:var(--faint);margin:18px 10px 4px}
 .side h6:first-child{margin-top:0}
 .item{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:var(--r-control);color:var(--print)}
 .item em{font-style:normal;color:var(--faint);font-variant-numeric:tabular-nums}
-.item.on{background:var(--paper);box-shadow:0 0 0 1px var(--rule)}
+.item.on{background:var(--wash-soft)}
 .item small{display:block;font-size:11.5px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}
 .side .foot{margin-top:auto;padding:8px 10px;color:var(--quiet);font-size:13px;border-top:1px solid var(--rule)}
 
 /* ---- main column ---- */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .bar{height:52px;flex:none;display:flex;align-items:center;gap:16px;padding:0 20px}
-.find{flex:1;max-width:460px;height:32px;border-radius:var(--r-control);background:var(--desk);display:flex;align-items:center;justify-content:space-between;padding:0 10px;color:var(--faint);font-size:14px}
+.find{flex:1;max-width:460px;height:32px;border-radius:var(--r-control);box-shadow:inset 0 0 0 1px var(--rule);display:flex;align-items:center;justify-content:space-between;padding:0 10px;color:var(--faint);font-size:14px}
 .find kbd,.kbd{font-family:var(--ui);font-size:12px;color:var(--faint);border:1px solid var(--rule);border-radius:4px;padding:0 5px;background:var(--paper)}
 .seg{display:flex;gap:14px;color:var(--faint);font-size:14px;margin-left:auto}
 .seg b{color:var(--print);font-weight:500;box-shadow:0 1.5px 0 var(--print);padding-bottom:2px}
@@ -80,18 +83,18 @@ body{margin:0;background:#d9d9d4;color:#16171a;font-family:var(--ui);font-size:1
 .a{font-size:13px;color:var(--quiet);margin-top:2px}
 .where{font-size:12.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .n{font-size:13px;color:var(--quiet);white-space:nowrap;display:flex;justify-content:flex-end;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
-.n:not(:empty)::before{content:"";width:2px;height:14px;border-radius:1px;background:var(--ink)}
+.n:not(:empty)::before{content:"";width:2px;height:14px;background:var(--tick)}
 .prog{height:2px;background:var(--rule);border-radius:2px;margin-top:6px;width:120px}
 .prog i{display:block;height:100%;background:var(--print);border-radius:2px}
 
 /* library margin (detail of the selected book) */
 .lmargin{width:300px;flex:none;border-left:1px solid var(--rule);padding:14px 24px;display:flex;flex-direction:column;gap:14px}
-.lmargin .big{width:112px;height:164px;border-radius:3px;box-shadow:var(--cover-shadow),0 8px 22px rgba(22,23,26,.16)}
+.lmargin .big{width:112px;height:164px;border-radius:var(--r-cover);box-shadow:var(--cover-shadow),0 8px 22px rgba(22,23,26,.16)}
 .lmargin .t{font-size:19px;white-space:normal}
 .kv{font-size:13px;color:var(--quiet);display:grid;grid-template-columns:54px minmax(0,1fr);gap:5px 10px}
 .kv dt{color:var(--faint)}
 .kv dd{margin:0;overflow-wrap:anywhere}
-.hand{font-family:var(--read);font-style:italic;color:var(--ink);font-size:14.5px;line-height:1.45}
+.hand{font-family:var(--read);font-style:var(--note-style);color:var(--ink);font-size:14.5px;line-height:1.45}
 .hand + .hand{margin-top:10px}
 .hand small{display:block;font-family:var(--ui);font-style:normal;font-size:12px;color:var(--faint);margin-top:2px}
 .btn{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:var(--r-control);background:var(--print);color:var(--paper);font-weight:500;font-size:14px}
@@ -103,7 +106,7 @@ body{margin:0;background:#d9d9d4;color:#16171a;font-family:var(--ui);font-size:1
 /* covers view */
 .wall{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:26px 22px;padding-top:6px}
 .bk{display:flex;flex-direction:column;gap:7px}
-.bk i{display:block;aspect-ratio:2/3;border-radius:3px;box-shadow:var(--cover-shadow),0 6px 16px rgba(22,23,26,.12);position:relative;overflow:hidden}
+.bk i{display:block;aspect-ratio:2/3;border-radius:var(--r-cover);box-shadow:var(--cover-shadow),0 6px 16px rgba(22,23,26,.12);position:relative;overflow:hidden}
 .bk .t{font-size:14px;white-space:normal;line-height:1.2}
 .bk .a{font-size:12px;margin:0}
 .bk i.typo{background:var(--paper);box-shadow:0 0 0 1px var(--rule),0 6px 16px rgba(22,23,26,.08);padding:12px 10px;font-style:normal;font-family:var(--read);font-size:12.5px;line-height:1.2;color:var(--print)}
@@ -127,19 +130,19 @@ body{margin:0;background:#d9d9d4;color:#16171a;font-family:var(--ui);font-size:1
 mark.hl{background:var(--wash);color:inherit;padding:2px 0;border-radius:1px}
 mark.sel{background:#b9c8f5;color:inherit;padding:2px 0}
 .dark mark.sel{background:#3a4a8c}
-.mnote{position:absolute;left:652px;width:240px;top:var(--y,0);font-family:var(--read);font-style:italic;font-size:14.5px;line-height:1.45;color:var(--ink);text-indent:0}
-.mnote::before{content:"";position:absolute;left:-18px;top:.7em;width:10px;height:1px;background:var(--ink);opacity:.5}
+.mnote{position:absolute;left:652px;width:240px;top:var(--y,0);font-family:var(--read);font-style:var(--note-style);font-size:14.5px;line-height:1.45;color:var(--ink);text-indent:0}
+.mnote::before{content:"";position:absolute;left:-18px;top:.7em;width:10px;height:1px;background:var(--tick);opacity:.6}
 .mnote.edit{font-style:normal;color:var(--print);background:var(--paper);box-shadow:0 0 0 1px var(--ink);border-radius:var(--r-control);padding:8px 10px;margin:-9px 0 0 -11px;width:250px}
 .mnote.edit::after{content:"";display:inline-block;width:1.5px;height:1.05em;background:var(--ink);vertical-align:-2px;margin-left:1px}
 .mnote small{display:block;font-family:var(--ui);font-style:normal;font-size:11.5px;color:var(--faint);margin-top:6px}
 .pop{position:absolute;display:flex;gap:2px;background:var(--print);color:var(--paper);border-radius:var(--r-pop);padding:4px;font-family:var(--ui);font-size:13.5px;box-shadow:var(--lift);text-indent:0;white-space:nowrap}
-.pop span{padding:4px 10px;border-radius:5px}
+.pop span{padding:4px 10px;border-radius:var(--r-control)}
 .pop span:first-child{background:rgba(255,255,255,.14)}
 .pop kbd{font-family:var(--ui);opacity:.55;font-size:12px;margin-left:5px}
 .rfoot{height:40px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums}
 .rline{height:2px;background:var(--rule);flex:none}
 .rline i{display:block;height:100%;background:var(--print);width:27%}
-.fold{font-family:var(--read);font-style:italic;font-size:15px;line-height:1.45;color:var(--ink);border-left:1.5px solid var(--ink);padding-left:12px;margin:-4px 0 16px}
+.fold{font-family:var(--read);font-style:var(--note-style);font-size:15px;line-height:1.45;color:var(--ink);border-left:1.5px solid var(--tick);padding-left:12px;margin:-4px 0 16px}
 
 /* ---- command bar / sheets ---- */
 .scrim{position:absolute;inset:0;background:rgba(22,23,26,.14);z-index:8}
@@ -156,7 +159,7 @@ mark.sel{background:#b9c8f5;color:inherit;padding:2px 0}
 .res .x mark{background:var(--wash);color:var(--print)}
 .res .w{grid-column:1/-1;font-size:12px;color:var(--faint)}
 .cmd .hint{padding:8px 18px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--faint);display:flex;gap:18px}
-.sheetbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;background:var(--paper);border-radius:10px;box-shadow:0 0 0 1px var(--rule),var(--lift);z-index:9;padding:28px 32px}
+.sheetbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;background:var(--paper);border-radius:var(--r-pop);box-shadow:0 0 0 1px var(--rule),var(--lift);z-index:9;padding:28px 32px}
 .sheetbox h3{font-family:var(--read);font-weight:500;font-size:23px;margin:0 0 6px}
 .sheetbox p{margin:0 0 14px;color:var(--quiet);font-size:14.5px;line-height:1.5}
 .tally{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;font-size:15px;margin:16px 0 18px;font-variant-numeric:tabular-nums}
@@ -170,8 +173,8 @@ mark.sel{background:#b9c8f5;color:inherit;padding:2px 0}
 .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
 .meter{height:3px;background:var(--rule);border-radius:3px;margin:6px 0 4px}
 .meter i{display:block;height:100%;background:var(--ink);border-radius:3px}
-.dropzone{position:absolute;inset:8px;border-radius:8px;box-shadow:inset 0 0 0 2px var(--ink);background:rgba(31,63,168,.05);z-index:7;display:grid;place-items:end center;padding-bottom:36px;pointer-events:none}
-.dropzone div{background:var(--ink);color:#fff;border-radius:99px;padding:8px 18px;font-size:14.5px;font-weight:500}
+.dropzone{position:absolute;inset:8px;border-radius:var(--r-pop);box-shadow:inset 0 0 0 2px var(--ink);background:rgba(31,63,168,.05);z-index:7;display:grid;place-items:end center;padding-bottom:36px;pointer-events:none}
+.dropzone div{background:var(--ink);color:#fff;border-radius:var(--r-control);padding:8px 18px;font-size:14.5px;font-weight:500}
 .status{height:34px;flex:none;border-top:1px solid var(--rule);display:flex;align-items:center;gap:10px;padding:0 28px;font-size:13px;color:var(--quiet);font-variant-numeric:tabular-nums}
 .status .dot{width:7px;height:7px;border-radius:50%;background:var(--ink)}
 .fresh .t{color:var(--print)}
@@ -184,3 +187,26 @@ mark.sel{background:#b9c8f5;color:inherit;padding:2px 0}
 .big{position:relative;display:block}
 .big b{font-size:16px}
 .bk i.c3 b,.bk i.c12 b{color:#2a261d}.bk i.c3 u,.bk i.c12 u{color:rgba(42,38,29,.65)}
+
+/* ---- Theme: Mono. Same layout, a second set of tokens. White, black, square, labels in a monospace,
+   books in the clean sans, and a soft yellow highlighter as the reader's mark. ---- */
+.theme-mono{
+  --paper:#ffffff;--desk:#f6f6f6;--side:#ffffff;--print:#111111;--quiet:#555555;--faint:#858585;--rule:#e3e3e3;
+  --ink:#111111;--tick:#e0b400;--wash:#ffef9f;--wash-soft:#fff8d6;--note-style:normal;
+  --read:"Source Sans 3",-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --ui:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --r-control:0px;--r-pop:0px;--r-cover:0px;
+  --lift:0 0 0 1px #111111;--cover-shadow:0 0 0 1px rgba(0,0,0,.12);
+}
+.theme-mono.win{font-size:12.5px}
+.theme-mono .item,.theme-mono .rtop,.theme-mono .rfoot,.theme-mono .a,.theme-mono .where,.theme-mono .n,.theme-mono .sub{font-size:12px}
+.theme-mono .side h6,.theme-mono .item small{font-size:11px}
+.theme-mono .t{font-weight:500}
+.theme-mono .h,.theme-mono .col h1{font-weight:600;letter-spacing:-.01em}
+.theme-mono .mnote{font-family:var(--ui);font-size:12px;line-height:1.5;color:var(--print)}
+.theme-mono .mnote::before{height:2px;opacity:1}
+.theme-mono .hand,.theme-mono .fold{font-family:var(--ui);font-size:12px;color:var(--print)}
+.theme-mono mark.hl{background:var(--wash)}
+.theme-mono .col p{font-size:18.5px;line-height:1.6}
+.theme-mono .find kbd{border-radius:0}
+.theme-mono .lights i{background:#d5d5d5}
