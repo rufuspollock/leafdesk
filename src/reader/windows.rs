@@ -1,10 +1,44 @@
 //! WebView2 creates its controller by pumping the Win32 message queue. Keep that
 //! reentrant work outside GPUI's draw callback and its mutable application borrow.
-use super::{App, Rect, Window, configure};
+use super::{App, Rect, Window, configure, page_html};
 use anyhow::Result;
 use async_channel::Sender;
 use raw_window_handle::{HasWindowHandle, WindowHandle};
+use std::borrow::Cow;
 use wry::{WebContext, WebViewBuilder};
+
+// A local WebView2 origin gives both navigation and native IPC a stable document URL.
+const SHELL: &str = "http://leafdesk.localhost/reader";
+pub(super) fn reader_document(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+    let debug = std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some();
+    builder
+        .with_custom_protocol("leafdesk".into(), move |_, request| {
+            let response = wry::http::Response::builder();
+            if request.uri().path() == "/reader" {
+                response
+                    .header("Content-Type", "text/html; charset=utf-8")
+                    .body(Cow::Borrowed(page_html().as_bytes()))
+                    .unwrap()
+            } else {
+                response.status(404).body(Cow::Borrowed(&[][..])).unwrap()
+            }
+        })
+        .with_navigation_handler(move |url| {
+            if debug {
+                eprintln!(
+                    "WebView2 navigation: {}",
+                    url.chars().take(100).collect::<String>()
+                );
+            }
+            url == SHELL
+        })
+        .with_on_page_load_handler(move |state, _| {
+            if debug {
+                eprintln!("WebView2 document {state:?}");
+            }
+        })
+        .with_url("leafdesk://localhost/reader")
+}
 
 enum Command {
     Resize(Rect),
@@ -27,6 +61,8 @@ impl View {
             let parent = unsafe { WindowHandle::borrow_raw(handle) };
             let mut context = WebContext::new(Some(crate::data_dir().join("WebView2")));
             let builder = configure(WebViewBuilder::new_with_web_context(&mut context), tx.clone());
+            let debug = std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some();
+            if debug { eprintln!("Creating WebView2 child"); }
             let web = match builder.build_as_child(&parent) {
                 Ok(web) => web,
                 Err(error) => {
@@ -34,6 +70,7 @@ impl View {
                     return;
                 }
             };
+            if debug { eprintln!("WebView2 child created"); }
             while let Ok(command) = receive.recv().await {
                 let _ = match command {
                     Command::Resize(rect) => web.set_bounds(rect),
