@@ -203,6 +203,9 @@ impl Store {
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
+            // Long enough for a large book on a slow line; short enough that a dead one ends.
+            .timeout_recv_body(Some(Duration::from_secs(1800)))
+            .timeout_send_body(Some(Duration::from_secs(1800)))
             .http_status_as_error(false)
             .build()
             .new_agent();
@@ -219,6 +222,7 @@ impl Store {
         method: &str,
         name: &str,
         payload_hash: &str,
+        extra: &[(&str, &str)],
     ) -> Result<(String, Vec<(String, String)>)> {
         let endpoint =
             url::Url::parse(&self.config.endpoint).context("storage.json: bad endpoint")?;
@@ -236,6 +240,7 @@ impl Store {
             ("x-amz-content-sha256".to_owned(), payload_hash.to_owned()),
             ("x-amz-date".to_owned(), timestamp(now)),
         ];
+        headers.extend(extra.iter().map(|(n, v)| (n.to_string(), v.to_string())));
         let auth = authorization(
             &self.key_id,
             &self.secret,
@@ -252,25 +257,31 @@ impl Store {
             headers,
         ))
     }
-    /// The stored size of a file, or `None` when the bucket does not have it.
-    pub fn head(&self, name: &str) -> Result<Option<u64>> {
-        let (url, headers) = self.signed("HEAD", name, EMPTY)?;
+    /// The stored size of a file and the SHA-256 it was stored with, or `None` when the bucket
+    /// does not have it.
+    pub fn head(&self, name: &str) -> Result<Option<(u64, Option<String>)>> {
+        let (url, headers) = self.signed("HEAD", name, EMPTY, &[])?;
         let mut request = self.agent.head(&url);
         for (name, value) in headers {
             request = request.header(name, value);
         }
         let response = request.call().context("Could not reach storage")?;
+        let header = |name: &str| Some(response.headers().get(name)?.to_str().ok()?.to_owned());
         match response.status().as_u16() {
-            200 => Ok(response
-                .headers()
-                .get("content-length")
-                .and_then(|v| v.to_str().ok()?.parse().ok())),
+            200 => Ok(Some((
+                header("content-length")
+                    .and_then(|v| v.parse().ok())
+                    .context("Storage gave no size")?,
+                header(META),
+            ))),
             404 => Ok(None),
             code => bail!("Storage answered {code} for {name}. Check the bucket and the keys."),
         }
     }
+    /// Upload a file. Its hash is signed, so the server can refuse damaged bytes, and is kept
+    /// with the object, so a later check does not rest on size alone.
     pub fn put(&self, name: &str, file: &Path, sha: &str) -> Result<()> {
-        let (url, headers) = self.signed("PUT", name, sha)?;
+        let (url, headers) = self.signed("PUT", name, sha, &[(META, sha)])?;
         let mut request = self.agent.put(&url);
         for (name, value) in headers {
             request = request.header(name, value);
@@ -290,9 +301,10 @@ impl Store {
         }
         Ok(())
     }
-    /// Download a file to `target`, checking it against the hash its record gives.
+    /// Download a file to `target`, checking it against the hash its record gives before it
+    /// takes its place.
     pub fn get(&self, name: &str, target: &Path, expected_sha: Option<&str>) -> Result<()> {
-        let (url, headers) = self.signed("GET", name, EMPTY)?;
+        let (url, headers) = self.signed("GET", name, EMPTY, &[])?;
         let mut request = self.agent.get(&url);
         for (name, value) in headers {
             request = request.header(name, value);
@@ -303,20 +315,21 @@ impl Store {
             404 => bail!("{name} is not in storage"),
             code => bail!("Storage answered {code} for {name}. Check the bucket and the keys."),
         }
-        let sha = download(response.body_mut().as_reader(), target)?;
-        if let Some(expected) = expected_sha
-            && expected != sha
-        {
-            fs::remove_file(target)?;
-            bail!("{name} arrived damaged (its contents do not match the record)");
-        }
+        download(response.body_mut().as_reader(), target, expected_sha)
+            .with_context(|| format!("{name} could not be fetched"))?;
         Ok(())
     }
 }
 const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const META: &str = "x-amz-meta-sha256";
 
-/// Stream to a temporary file beside `target`, then move it into place. Returns the SHA-256.
-pub(crate) fn download(mut from: impl Read, target: &Path) -> Result<String> {
+/// Stream to a temporary file beside `target` and move it into place only if it is whole.
+/// Returns the SHA-256.
+pub(crate) fn download(
+    mut from: impl Read,
+    target: &Path,
+    expected_sha: Option<&str>,
+) -> Result<String> {
     let dir = target.parent().context("No parent folder")?;
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::Builder::new()
@@ -332,9 +345,16 @@ pub(crate) fn download(mut from: impl Read, target: &Path) -> Result<String> {
         digest.update(&buffer[..n]);
         tmp.write_all(&buffer[..n])?;
     }
+    let sha = hex(&digest.finalize());
+    if let Some(expected) = expected_sha {
+        ensure!(
+            expected == sha,
+            "it arrived damaged (its contents do not match the record)"
+        );
+    }
     tmp.as_file().sync_all()?;
     tmp.persist(target)?;
-    Ok(hex(&digest.finalize()))
+    Ok(sha)
 }
 
 /// What a record says about its file.
@@ -456,11 +476,27 @@ pub fn push_one(store: &Store, entry: &mut Entry) -> Result<bool> {
     );
     let file = entry.file();
     let (sha, size) = (file_sha(&file)?, fs::metadata(&file)?.len());
-    if entry.stored.as_ref() == Some(&(sha.clone(), size)) && store.head(&entry.name)? == Some(size)
-    {
-        return Ok(false);
+    let recorded = entry.stored.as_ref() == Some(&(sha.clone(), size));
+    match store.head(&entry.name)? {
+        // The bucket has exactly this file. Make sure the record says so.
+        Some((there, Some(hash))) if there == size && hash == sha => {
+            if !recorded {
+                entry.mark(&sha, size)?;
+            }
+            return Ok(false);
+        }
+        // Something else is stored under this name. Replacing it is only right when it is the
+        // file this record stored before, which has since been changed here.
+        Some((_, hash)) => ensure!(
+            entry
+                .stored
+                .as_ref()
+                .is_some_and(|s| Some(&s.0) == hash.as_ref()),
+            "storage already holds a different file called {}; it was not replaced",
+            entry.name
+        ),
+        None => {}
     }
-    // The server checks the bytes against the hash we sign, so a stored file is a whole one.
     store.put(&entry.name, &file, &sha)?;
     entry.mark(&sha, size)?;
     Ok(true)
@@ -497,7 +533,7 @@ pub fn evict_one(store: &Store, entry: &Entry) -> Result<u64> {
         entry.name
     );
     ensure!(
-        store.head(&entry.name)? == Some(size),
+        store.head(&entry.name)? == Some((size, Some(sha))),
         "{} is not in storage as recorded; push it first",
         entry.name
     );
@@ -560,16 +596,36 @@ pub fn evict(store: &Store, entries: Vec<Entry>, progress: impl FnMut(&str)) -> 
     each(here, |entry| evict_one(store, entry).map(Some), progress)
 }
 
-/// Called when a work is opened: if it is a record whose file is in storage and not here, fetch
-/// it and return the file. Anything else comes back unchanged.
+/// Called when a work is opened. Given a record, or a file in `Files/`, whose file is in
+/// storage and not on this machine, fetch it. Returns what to open: the file when there is
+/// one, and otherwise the path as given.
 pub fn ensure_local(path: &Path) -> Result<PathBuf> {
-    let Some(entry) = Entry::read(path) else {
+    // A list drawn before a file was evicted still names the file, not its record.
+    let record = (path.parent().and_then(Path::file_name) == Some("Files".as_ref())
+        && !path.exists())
+    .then(|| {
+        let stem = path.file_stem()?;
+        let mut name = stem.to_owned();
+        name.push(".md");
+        Some(path.parent()?.parent()?.join("Sources").join(name))
+    })
+    .flatten();
+    let Some(entry) = Entry::read(record.as_deref().unwrap_or(path)) else {
         return Ok(path.to_owned());
     };
-    if entry.place() != Place::Away {
+    if record.is_some() && entry.file() != path {
         return Ok(path.to_owned());
     }
-    let root = path
+    if entry.place() != Place::Away {
+        let file = entry.file();
+        return Ok(if file.is_file() {
+            file
+        } else {
+            path.to_owned()
+        });
+    }
+    let root = entry
+        .record
         .parent()
         .and_then(Path::parent)
         .context("No library folder")?;
@@ -601,7 +657,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
                     iter.next().context("--library needs a folder")?,
                 ))
             }
-            "--all" | "--dry-run" => flags.push((arg, None)),
+            "--all" | "--dry-run" | "--moved" => flags.push((arg, None)),
             "--endpoint" | "--bucket" | "--prefix" | "--region" | "--r2-account" => {
                 let value = iter
                     .next()
@@ -622,6 +678,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
         Some(root) => root,
         None => crate::library::capture::vault_root()?,
     };
+    let root = root.canonicalize().unwrap_or(root);
     let action = words.first().map(String::as_str);
     if command == "storage" {
         match action {
@@ -644,22 +701,45 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
                 )?,
             },
             Some("set") => {
-                let endpoint = match (flag("--endpoint"), flag("--r2-account")) {
-                    (Some(endpoint), _) => endpoint,
-                    (None, Some(account)) => format!("https://{account}.r2.cloudflarestorage.com"),
+                // Anything not given keeps its present value.
+                let old = Config::load(&root)?;
+                let endpoint = match (flag("--endpoint"), flag("--r2-account"), &old) {
+                    (Some(endpoint), _, _) => endpoint,
+                    (None, Some(account), _) => {
+                        format!("https://{account}.r2.cloudflarestorage.com")
+                    }
+                    (None, None, Some(old)) => old.endpoint.clone(),
                     _ => bail!("Give --r2-account ID (Cloudflare R2) or --endpoint URL."),
                 };
-                let mut prefix = flag("--prefix").unwrap_or_else(|| "Files/".into());
+                let mut prefix = flag("--prefix")
+                    .or_else(|| old.as_ref().map(|o| o.prefix.clone()))
+                    .unwrap_or_else(|| "Files/".into());
                 if !prefix.is_empty() && !prefix.ends_with('/') {
                     prefix.push('/');
                 }
                 let config = Config {
                     endpoint: endpoint.trim_end_matches('/').to_owned(),
-                    bucket: flag("--bucket").context("Give --bucket NAME.")?,
+                    bucket: flag("--bucket")
+                        .or_else(|| old.as_ref().map(|o| o.bucket.clone()))
+                        .context("Give --bucket NAME.")?,
                     prefix: prefix.trim_start_matches('/').to_owned(),
-                    region: flag("--region").unwrap_or_else(auto),
+                    region: flag("--region")
+                        .or_else(|| old.as_ref().map(|o| o.region.clone()))
+                        .unwrap_or_else(auto),
                 };
                 url::Url::parse(&config.endpoint).context("The endpoint is not a web address")?;
+                let stored = entries(&root)?
+                    .iter()
+                    .filter(|e| e.stored.is_some())
+                    .count();
+                let moved = old.as_ref().is_some_and(|o| {
+                    (&o.endpoint, &o.bucket, &o.prefix)
+                        != (&config.endpoint, &config.bucket, &config.prefix)
+                });
+                ensure!(
+                    !moved || stored == 0 || flag("--moved").is_some(),
+                    "{stored} files are stored at the present place and would not be found at a new one. Move them there first, then repeat this with --moved."
+                );
                 fs::create_dir_all(&root)?;
                 config.save(&root)?;
                 writeln!(out, "Saved {}.", root.join(CONFIG).display())?;
@@ -788,7 +868,9 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
 fn save_to_keychain(config: &Config, id: &str, secret: &str) -> Result<()> {
     use std::process::{Command, Stdio};
     ensure!(
-        !id.contains(['"', '\\', '\n', ':']) && !secret.contains(['"', '\\', '\n']),
+        !id.contains(['"', '\\', '\n', ':'])
+            && !secret.contains(['"', '\\', '\n'])
+            && !config.keychain_account().contains(['"', '\\', '\n', '\r']),
         "These keys contain characters the keychain command cannot take"
     );
     // Through standard input, so the secret never appears in the list of running commands.

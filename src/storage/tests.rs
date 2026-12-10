@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub(crate) struct Bucket {
     pub objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub hashes: Arc<Mutex<HashMap<String, String>>>,
     pub log: Arc<Mutex<Vec<String>>>,
 }
 pub(crate) fn bucket() -> (Bucket, String) {
@@ -47,10 +48,30 @@ pub(crate) fn bucket() -> (Bucket, String) {
             ];
             reader.read_exact(&mut body).unwrap();
             shared.log.lock().unwrap().push(format!("{method} {path}"));
-            let signed = headers.get("authorization").is_some_and(|a| {
-                a.starts_with("AWS4-HMAC-SHA256 Credential=key-id/")
-                    && a.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date")
-            });
+            // Check the signature for real, as a bucket would, against the address as sent.
+            let mut to_sign: Vec<(String, String)> =
+                ["host", "x-amz-content-sha256", "x-amz-date", META]
+                    .iter()
+                    .filter_map(|name| Some((name.to_string(), headers.get(*name)?.clone())))
+                    .collect();
+            to_sign.sort();
+            let plain = percent_encoding::percent_decode_str(&path)
+                .decode_utf8()
+                .unwrap()
+                .into_owned();
+            let expected = authorization(
+                "key-id",
+                "secret",
+                "auto",
+                &method,
+                &plain,
+                &to_sign,
+                headers
+                    .get("x-amz-content-sha256")
+                    .map_or("", String::as_str),
+            );
+            let signed = headers.get("authorization") == Some(&expected);
+            let meta = headers.get(META).cloned();
             let mut objects = shared.objects.lock().unwrap();
             let (status, payload): (&str, Vec<u8>) = if !signed {
                 ("403 Forbidden", b"unsigned".to_vec())
@@ -60,20 +81,31 @@ pub(crate) fn bucket() -> (Bucket, String) {
                         if headers.get("x-amz-content-sha256")
                             == Some(&hex(&Sha256::digest(&body))) =>
                     {
-                        objects.insert(path.clone(), body);
+                        objects.insert(plain.clone(), body);
+                        if let Some(meta) = meta {
+                            shared.hashes.lock().unwrap().insert(plain.clone(), meta);
+                        }
                         ("200 OK", Vec::new())
                     }
                     "PUT" => ("400 Bad Request", b"XAmzContentSHA256Mismatch".to_vec()),
-                    "GET" | "HEAD" => match objects.get(&path) {
+                    "GET" | "HEAD" => match objects.get(&plain) {
                         Some(bytes) => ("200 OK", bytes.clone()),
                         None => ("404 Not Found", Vec::new()),
                     },
                     _ => ("405 Method Not Allowed", Vec::new()),
                 }
             };
+            drop(objects);
+            let kept = shared
+                .hashes
+                .lock()
+                .unwrap()
+                .get(&plain)
+                .map(|h| format!("{META}: {h}\r\n"))
+                .unwrap_or_default();
             write!(
                 stream,
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status}\r\n{kept}Content-Length: {}\r\nConnection: close\r\n\r\n",
                 payload.len()
             )
             .unwrap();
@@ -251,8 +283,10 @@ fn books_read_in_place_are_left_alone() {
 fn opening_a_record_fetches_its_file_only_when_it_is_away() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, record) = library(tmp.path(), "# The Orchard\n\nApples.\n");
-    // No storage set up, file here: nothing changes.
-    assert_eq!(ensure_local(&record).unwrap(), record);
+    // File here: the record opens its file. No storage is needed for that.
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    assert_eq!(ensure_local(&record).unwrap(), file);
+    assert_eq!(ensure_local(&file).unwrap(), file);
     let other = tmp.path().join("loose.md");
     assert_eq!(ensure_local(&other).unwrap(), other);
     // The settings file round-trips, and a library without one has no store.
@@ -290,4 +324,136 @@ fn opening_a_record_fetches_its_file_only_when_it_is_away() {
         out.contains("1 files on this machine") && out.contains("of which 1 not yet stored"),
         "{out}"
     );
+}
+
+#[test]
+fn a_stale_list_still_opens_a_work_after_its_file_comes_or_goes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "# The Orchard\n\nApples.\n");
+    let (_bucket, endpoint) = bucket();
+    fs::write(
+        root.join("storage.json"),
+        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"Files/"}}"#),
+    )
+    .unwrap();
+    let store = store(&endpoint);
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    push(&store, entries(&root).unwrap(), |_| {});
+    evict(&store, entries(&root).unwrap(), |_| {});
+    // Reached through the record or through the file's old path, the file is fetched. Keys come
+    // from the environment here, as under dotenvx.
+    unsafe {
+        std::env::set_var(KEY_ID, "key-id");
+        std::env::set_var(SECRET, "secret");
+    }
+    assert_eq!(ensure_local(&file).unwrap(), file);
+    assert!(file.is_file());
+    evict(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!(ensure_local(&record).unwrap(), file);
+    assert!(file.is_file());
+    // A list drawn while the file was away names the record; it now opens the file.
+    assert_eq!(ensure_local(&record).unwrap(), file);
+}
+
+#[test]
+fn a_different_file_under_the_same_name_is_never_replaced_or_trusted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "mine: twelve\n");
+    let (bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    let key = "/books/Files/the-orchard-0123456789abcdef0123.md".to_owned();
+    // Another library has stored a file of the same name and the same length.
+    bucket
+        .objects
+        .lock()
+        .unwrap()
+        .insert(key.clone(), b"theirs: 12..\n".to_vec());
+    bucket
+        .hashes
+        .lock()
+        .unwrap()
+        .insert(key.clone(), "f".repeat(64));
+    let outcome = push(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((outcome.done, outcome.problems.len()), (0, 1));
+    assert!(outcome.problems[0].contains("was not replaced"));
+    assert_eq!(bucket.objects.lock().unwrap()[&key], b"theirs: 12..\n");
+    assert!(Entry::read(&record).unwrap().stored.is_none());
+
+    // And once ours is stored, a same-sized stranger in its place does not let ours be evicted.
+    bucket.objects.lock().unwrap().clear();
+    bucket.hashes.lock().unwrap().clear();
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    bucket
+        .objects
+        .lock()
+        .unwrap()
+        .insert(key.clone(), b"theirs: 12..\n".to_vec());
+    bucket.hashes.lock().unwrap().insert(key, "f".repeat(64));
+    assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_err());
+    assert!(
+        root.join("Files/the-orchard-0123456789abcdef0123.md")
+            .is_file()
+    );
+}
+
+#[test]
+fn names_with_spaces_and_accents_are_signed_and_addressed_correctly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    let file = tmp.path().join("in.md");
+    fs::write(&file, "café").unwrap();
+    let name = "le café & the orchard (2nd).md";
+    store.put(name, &file, &file_sha(&file).unwrap()).unwrap();
+    assert_eq!(
+        store.head(name).unwrap(),
+        Some((5, Some(file_sha(&file).unwrap())))
+    );
+    let back = tmp.path().join("out.md");
+    store
+        .get(name, &back, Some(&file_sha(&file).unwrap()))
+        .unwrap();
+    assert_eq!(fs::read_to_string(back).unwrap(), "café");
+}
+
+#[test]
+fn changing_where_files_are_stored_needs_saying_so() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "x");
+    let lib = root.to_str().unwrap().to_owned();
+    let set = |args: &[&str]| {
+        let mut all: Vec<OsString> = args.iter().map(OsString::from).collect();
+        all.extend(["--library".into(), lib.clone().into()]);
+        run("storage", &all, &mut Vec::new())
+    };
+    set(&[
+        "set",
+        "--r2-account",
+        "abc",
+        "--bucket",
+        "books",
+        "--prefix",
+        "shelf",
+    ])
+    .unwrap();
+    // Leaving a setting out keeps it.
+    set(&["set", "--region", "weur"]).unwrap();
+    let config = Config::load(&root).unwrap().unwrap();
+    assert_eq!(
+        (
+            config.prefix.as_str(),
+            config.bucket.as_str(),
+            config.region.as_str()
+        ),
+        ("shelf/", "books", "weur")
+    );
+    // Once files are stored there, moving is refused unless the files have been moved too.
+    Entry::read(&record)
+        .unwrap()
+        .mark(&"a".repeat(64), 1)
+        .unwrap();
+    assert!(set(&["set", "--bucket", "elsewhere"]).is_err());
+    assert_eq!(Config::load(&root).unwrap().unwrap().bucket, "books");
+    set(&["set", "--bucket", "elsewhere", "--moved"]).unwrap();
+    assert_eq!(Config::load(&root).unwrap().unwrap().bucket, "elsewhere");
 }

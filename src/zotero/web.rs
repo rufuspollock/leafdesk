@@ -33,6 +33,7 @@ impl Web {
             ureq::Agent::config_builder()
                 .timeout_connect(Some(Duration::from_secs(20)))
                 .timeout_recv_response(Some(Duration::from_secs(60)))
+                .timeout_recv_body(Some(Duration::from_secs(1800)))
                 .http_status_as_error(false)
         };
         // Zotero answers with a short-lived address at its file host. Follow it by hand so the
@@ -87,7 +88,7 @@ impl Web {
             404 => bail!("Zotero's servers do not have this file"),
             code => bail!("Zotero answered {code}"),
         }
-        crate::storage::download(response.body_mut().as_reader(), target)?;
+        crate::storage::download(response.body_mut().as_reader(), target, None)?;
         if let Some(expected) = md5 {
             let mut digest = Md5::new();
             std::io::copy(&mut File::open(target)?, &mut digest)?;
