@@ -23,11 +23,6 @@ pub fn bind_keys(cx: &mut App) {
     )]);
 }
 
-const INK: u32 = 0x26241f;
-const MUTED: u32 = 0x746e64;
-const RULE: u32 = 0xdedbd4;
-const PAPER: u32 = 0xfcfbf8;
-const ACCENT: u32 = 0x9b461a;
 const PAGE: usize = 250;
 
 pub struct Library {
@@ -258,6 +253,7 @@ impl Library {
         path: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let colors = cx.global::<crate::Theme>().palette();
         let active = path == self.selected;
         div()
             .id(("collection", id))
@@ -267,19 +263,20 @@ impl Library {
             .px_3()
             .py_2()
             .border_b_2()
-            .border_color(rgb(if active { ACCENT } else { PAPER }))
+            .border_color(rgb(if active { colors.accent } else { colors.paper }))
             .text_size(px(13.))
             .font_weight(if active {
                 FontWeight::SEMIBOLD
             } else {
                 FontWeight::NORMAL
             })
-            .text_color(rgb(if active { INK } else { MUTED }))
-            .hover(|s| s.bg(rgb(0xf2eee6)))
+            .text_color(rgb(if active { colors.ink } else { colors.muted }))
+            .hover(move |s| s.bg(rgb(colors.hover)))
             .child(label)
             .on_click(cx.listener(move |this, _, _, cx| this.choose(path.clone(), cx)))
     }
     fn row(&self, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = cx.global::<crate::Theme>().palette();
         let hit = &self.hits[i];
         let path = hit.path.clone();
         let passage = hit.passage.clone();
@@ -308,15 +305,15 @@ impl Library {
             .gap_4()
             .px_3()
             .border_b_1()
-            .border_color(rgb(RULE))
-            .hover(|row| row.bg(rgb(0xf2eee7)))
+            .border_color(rgb(colors.rule))
+            .hover(move |row| row.bg(rgb(colors.hover)))
             .child(
                 div()
                     .w(px(52.))
                     .flex_shrink_0()
                     .font_family("Menlo")
                     .text_size(px(10.))
-                    .text_color(rgb(ACCENT))
+                    .text_color(rgb(colors.accent))
                     .child(hit.format.to_uppercase()),
             )
             .child(
@@ -329,7 +326,7 @@ impl Library {
                     .child(
                         div()
                             .truncate()
-                            .font_family("Georgia")
+                            .font_family(colors.heading)
                             .text_size(px(20.))
                             .child(hit.title.clone()),
                     )
@@ -337,7 +334,7 @@ impl Library {
                         div()
                             .truncate()
                             .text_size(px(12.))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(colors.muted))
                             .child(details),
                     ),
             )
@@ -369,6 +366,7 @@ fn leaf_name(path: &Path) -> String {
 
 impl Render for Library {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.global::<crate::Theme>().palette();
         let count = self.hits.len();
         let filtered = !self.query.trim().is_empty();
         let count_text = if self.more {
@@ -395,7 +393,7 @@ impl Render for Library {
             .flex()
             .overflow_x_scroll()
             .border_b_1()
-            .border_color(rgb(RULE))
+            .border_color(rgb(colors.rule))
             .child(self.filter(0, "All works".into(), None, cx));
         for (i, p) in self.roots.iter().enumerate() {
             filters = filters.child(self.filter(i + 1, leaf_name(p), Some(p.clone()), cx));
@@ -428,7 +426,7 @@ impl Render for Library {
             .child(
                 div()
                     .text_size(px(38.))
-                    .font_family("Georgia")
+                    .font_family(colors.heading)
                     .child("Library"),
             )
             .child(actions);
@@ -440,7 +438,7 @@ impl Render for Library {
             .min_h(px(39.))
             .text_size(px(11.))
             .font_family("Menlo")
-            .text_color(rgb(MUTED))
+            .text_color(rgb(colors.muted))
             .child(count_text)
             .when(self.more, |row| {
                 row.child(button("more-results", "Show more").on_click(cx.listener(
@@ -455,7 +453,7 @@ impl Render for Library {
                     div()
                         .flex_1()
                         .truncate()
-                        .text_color(rgb(ACCENT))
+                        .text_color(rgb(colors.accent))
                         .child(text),
                 )
             });
@@ -467,8 +465,8 @@ impl Render for Library {
             .size_full()
             .min_h_0()
             .min_w_0()
-            .bg(rgb(PAPER))
-            .text_color(rgb(INK))
+            .bg(rgb(colors.paper))
+            .text_color(rgb(colors.ink))
             .px(px(40.))
             .py(px(26.))
             .child(heading)
@@ -502,10 +500,10 @@ impl Render for Library {
             let message = div()
                 .pt(px(38.))
                 .border_t_1()
-                .border_color(rgb(RULE))
+                .border_color(rgb(colors.rule))
                 .child(
                     div()
-                        .font_family("Georgia")
+                        .font_family(colors.heading)
                         .text_size(px(27.))
                         .child(heading),
                 )
@@ -513,7 +511,7 @@ impl Render for Library {
                     div()
                         .pt_2()
                         .text_size(px(15.))
-                        .text_color(rgb(MUTED))
+                        .text_color(rgb(colors.muted))
                         .child(hint),
                 )
                 .when(!filtered, |s| s.child(div().flex().pt_4().child(open)));

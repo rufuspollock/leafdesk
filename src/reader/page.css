@@ -428,3 +428,31 @@ button:hover {
   z-index: 2;
   mix-blend-mode: multiply;
 }
+
+/* DataDeck uses Iosevka Aile for prose, Etoile for headings and Extended for labels. */
+:root[data-theme="datadeck"] {
+  --paper: #fff;
+  --ink: #151515;
+  --line: #dedede;
+  --muted: #595959;
+  --accent: #b8410c;
+  font-family: Aile, PlexSans, sans-serif;
+}
+[data-theme="datadeck"] #text,
+[data-theme="datadeck"] .note-quote,
+[data-theme="datadeck"] #editor blockquote,
+[data-theme="datadeck"] .note-body,
+[data-theme="datadeck"] #editor label { font-family: Aile, PlexSans, sans-serif; }
+[data-theme="datadeck"] :is(#chapterTitle, .rail-head h2, #text h1, #text h2, #text h3, #text h4) {
+  font-family: Etoile, Aile, sans-serif;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+[data-theme="datadeck"] :is(.source, .num, #end, .note-section, .note-edit, #text code, #text pre) { font-family: Extended, PlexMono, monospace; }
+[data-theme="datadeck"] #text { line-height: 1.5; }
+[data-theme="datadeck"] :is(#toc, #margin) { background: #f7f7f6; }
+[data-theme="datadeck"] #editor textarea { background: #fff; }
+[data-theme="datadeck"] #text blockquote { color: #333; border-color: var(--accent); }
+[data-theme="datadeck"] .primary { background: #151515; }
+[data-theme="datadeck"] #highlights i { background: #ffe0bb; }
+[data-theme="datadeck"] #highlights i.active { background: #ffc687; }

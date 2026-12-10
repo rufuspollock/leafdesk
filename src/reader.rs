@@ -5,6 +5,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
+mod shell;
+#[cfg(target_os = "macos")]
+mod native;
+#[cfg(not(target_os = "macos"))]
+#[path = "platform.rs"]
 mod native;
 use native::Surface;
 
@@ -46,6 +51,7 @@ enum Message {
     Remove {
         id: String,
     },
+    SurfaceError { message:String },
     Terminated,
 }
 
@@ -53,6 +59,7 @@ pub struct Reader {
     book: Book,
     state: Option<State>,
     warning: Option<String>,
+    surface_error: Option<String>,
     tx: async_channel::Sender<String>,
     surface: Rc<RefCell<Option<Surface>>>,
     chapter: usize,
@@ -88,6 +95,7 @@ impl Reader {
             book,
             state,
             warning,
+            surface_error: None,
             tx,
             surface: Default::default(),
             chapter,
@@ -97,6 +105,13 @@ impl Reader {
             ready: false,
         }
     }
+    pub fn set_theme(&self, theme: crate::Theme, cx: &mut Context<Self>) {
+        if self.ready {
+            self.eval("setTheme", json!(theme));
+        }
+        cx.notify();
+    }
+
     pub fn open_passage(&mut self, chapter: &str, quote: &str) {
         if let Some(index) = self.book.chapters.iter().position(|c| c.id == chapter) {
             self.chapter = index;
@@ -151,7 +166,7 @@ impl Reader {
                     .collect::<Vec<_>>();
                 let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
                 let offset = self.state.as_ref().map_or(0., |s| s.position.offset);
-                self.eval("init",json!({"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
+                self.eval("init",json!({"theme":cx.global::<crate::Theme>(),"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
                 self.search_quote = None;
                 cx.notify();
             }
@@ -262,6 +277,7 @@ impl Reader {
                     cx.notify();
                 }
             }
+            Message::SurfaceError {message} => { self.surface_error=Some(message); cx.notify(); }
             Message::Terminated => {
                 self.ready = false;
                 self.surface.borrow_mut().take();
@@ -277,17 +293,20 @@ impl Reader {
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let colors = cx.global::<crate::Theme>().palette();
         div()
             .id(id)
             .px_2()
             .py_1()
             .rounded_sm()
             .text_size(px(12.))
-            .when(active, |d| d.bg(rgb(0xf0eee4)).text_color(rgb(0x883b20)))
+            .when(active, |d| {
+                d.bg(rgb(colors.hover)).text_color(rgb(colors.accent))
+            })
             .when(!enabled, |d| d.text_color(rgb(0xa6a59c)))
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(|s| s.bg(rgb(0xf0eee4)))
+                    .hover(move |s| s.bg(rgb(colors.hover)))
                     .on_click(cx.listener(move |this, _, _, _| this.eval("command", json!(id))))
             })
             .child(label.into())
@@ -295,6 +314,10 @@ impl Reader {
 }
 impl Render for Reader {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.global::<crate::Theme>().palette();
+        if let Some(message) = &self.surface_error {
+            return div().p_6().child(format!("Couldn’t open the reading surface. {message}")).into_any_element();
+        }
         let slot = self.surface.clone();
         let tx = self.tx.clone();
         let total = self.book.chapters.len();
@@ -306,10 +329,10 @@ impl Render for Reader {
             .items_center()
             .h(px(38.))
             .px_3()
-            .bg(rgb(0xf8f7f1))
+            .bg(rgb(colors.rail))
             .border_t_1()
-            .border_color(rgb(0xdfded6))
-            .text_color(rgb(0x53564a))
+            .border_color(rgb(colors.rule))
+            .text_color(rgb(colors.muted))
             .child(self.button("toc", "Contents", self.toc, self.ready, cx))
             .child(self.button("previous", "←", false, self.ready && self.chapter > 0, cx))
             .child(
@@ -329,7 +352,7 @@ impl Render for Reader {
             .child(div().flex_1())
             .child(self.button("smaller", "A−", false, self.ready, cx))
             .child(self.button("bigger", "A+", false, self.ready, cx))
-            .child(div().h(px(14.)).w(px(1.)).mx_2().bg(rgb(0xd4d3c9)))
+            .child(div().h(px(14.)).w(px(1.)).mx_2().bg(rgb(colors.rule)))
             .child(self.button(
                 "margin",
                 format!("Marginalia · {notes}"),
@@ -341,13 +364,16 @@ impl Render for Reader {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xfdfcf8))
+            .bg(rgb(colors.paper))
             .child(
                 canvas(
-                    move |bounds, window, _| {
+                    move |bounds, window, cx| {
                         let mut slot = slot.borrow_mut();
                         if slot.is_none() {
-                            *slot = Surface::new(window, tx)
+                            match Surface::new(window, tx.clone(),cx) {
+                                Ok(surface) => *slot=Some(surface),
+                                Err(err) => {let _ = tx.try_send(json!({"action":"surfaceerror","message":format!("{err:#}")}).to_string());}
+                            }
                         }
                         if let Some(surface) = slot.as_ref() {
                             surface.resize(bounds)
@@ -359,6 +385,6 @@ impl Render for Reader {
                 .flex_1()
                 .min_h_0(),
             )
-            .child(footer)
+            .child(footer).into_any_element()
     }
 }

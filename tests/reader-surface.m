@@ -27,7 +27,14 @@ static void receive(void *ctx,const char *raw) {
         run(@"leafdesk.init({ids:['ch'],titles:['Field notes'],notes:[],page:{index:0,source:'A real test',html:'<p>🙂 A <em>long</em> phrase.</p><p>Another paragraph.</p>'}});"
              "let a=document.querySelector('em').firstChild,b=document.querySelectorAll('p')[1].firstChild,r=new Range();"
              "r.setStart(a,0);r.setEnd(b,7);getSelection().removeAllRanges();getSelection().addRange(r);"
-             "leafdesk.command('annotate');document.querySelector('textarea').value='Keep this idea';document.querySelector('form').requestSubmit();",nil);
+             "leafdesk.command('annotate');document.querySelector('textarea').value='Keep this idea';"
+             "leafdesk.setTheme('datadeck');[getComputedStyle(document.querySelector('#text')).fontFamily,"
+             "document.querySelector('textarea').value,document.querySelector('#quote').textContent]",^(id state){
+            check([state[0] containsString:@"Aile"],@"DataDeck applies Iosevka prose");
+            check([state[1] isEqual:@"Keep this idea"],@"Unsubmitted note survives theme switch");
+            check([state[2] isEqual:@"long phrase.Another"],@"Selected quote survives theme switch");
+            if (!failed) run(@"leafdesk.setTheme('serif');document.querySelector('form').requestSubmit();",nil);
+        });
     } else if ([msg[@"action"] isEqual:@"save"] && step==1) {
         step++;
         check([msg[@"exact"] isEqual:@"long phrase.Another"],@"Selection spans inline emphasis and a paragraph break");

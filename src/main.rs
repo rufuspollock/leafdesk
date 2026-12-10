@@ -3,6 +3,9 @@ mod cli;
 mod library;
 mod reader;
 mod store;
+mod theme;
+
+use theme::Theme;
 
 use gpui::{prelude::*, *};
 use std::{borrow::Cow, path::PathBuf, sync::OnceLock};
@@ -89,6 +92,21 @@ impl Desk {
             }
         }
         desk
+    }
+
+    fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        if *cx.global::<Theme>() == theme {
+            return;
+        }
+        if let Err(error) = theme.save(&data_dir()) {
+            self.message = Some(format!("Couldn’t save appearance. {error:#}"));
+        }
+        cx.set_global(theme);
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| reader.set_theme(theme, cx));
+        }
+        self.library.update(cx, |_, cx| cx.notify());
+        cx.notify();
     }
 
     fn library_view(&mut self, cx: &mut Context<Self>) {
@@ -230,6 +248,33 @@ fn action_chip(id: &'static str, text: &'static str) -> Stateful<Div> {
 
 impl Render for Desk {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let colors = theme.palette();
+        let mut appearance = div()
+            .flex()
+            .mr_3()
+            .border_1()
+            .border_color(rgb(colors.rule));
+        for (value, label) in [(Theme::DataDeck, "DataDeck"), (Theme::Serif, "Serif")] {
+            let selected = theme == value;
+            appearance = appearance.child(
+                div()
+                    .id(label)
+                    .px_2()
+                    .py_1()
+                    .text_size(px(12.))
+                    .font_family(if value == Theme::Serif {
+                        "Georgia"
+                    } else {
+                        "IBM Plex Mono"
+                    })
+                    .bg(rgb(if selected { colors.ink } else { colors.paper }))
+                    .text_color(rgb(if selected { 0xffffff } else { colors.muted }))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_theme(value, cx)))
+                    .child(label),
+            );
+        }
         let bar = div()
             .h(px(45.))
             .flex_none()
@@ -238,9 +283,9 @@ impl Render for Desk {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(rgb(0xdcdad4))
-            .bg(rgb(0xfcfbf8))
-            .child(div().h(px(16.)).w(px(4.)).mr_2().bg(rgb(0xb9552c)))
+            .border_color(rgb(colors.rule))
+            .bg(rgb(colors.paper))
+            .child(div().h(px(16.)).w(px(4.)).mr_2().bg(rgb(colors.accent)))
             .child(
                 div()
                     .font_family("IBM Plex Mono")
@@ -253,6 +298,7 @@ impl Render for Desk {
                     .h_full()
                     .window_control_area(WindowControlArea::Drag),
             )
+            .child(appearance)
             .when(self.show_library && self.location.is_some(), |bar| {
                 bar.child(
                     action_chip("return", "Return to book").on_click(cx.listener(
@@ -281,8 +327,8 @@ impl Render for Desk {
             .flex_col()
             .size_full()
             .font_family("IBM Plex Sans")
-            .bg(rgb(0xfcfbf8))
-            .text_color(rgb(0x28251f))
+            .bg(rgb(colors.paper))
+            .text_color(rgb(colors.ink))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 if let Some(path) = paths.paths().first() {
                     this.open(path.clone(), cx);
@@ -356,6 +402,7 @@ fn main() {
                 Cow::Borrowed(include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf")),
             ])
             .expect("load bundled typefaces");
+        cx.set_global(Theme::load(&data_dir()));
         library::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("secondary-o", OpenFile, None),

@@ -6,7 +6,7 @@
   );
   const $ = (id) => controls.get(id);
   const post = (message) =>
-    window.webkit.messageHandlers.leafdesk.postMessage(message);
+    window.ipc ? window.ipc.postMessage(JSON.stringify(message)) : window.webkit.messageHandlers.leafdesk.postMessage(message);
   const text = $("text"),
     reading = $("reading"),
     tools = $("selectionTools");
@@ -586,8 +586,36 @@
       getSelection().removeAllRanges();
     }
   });
+  // Keep the first visible line in place while the new typeface reflows the page.
+  let appearanceRevision = 0;
+  function setTheme(theme) {
+    if (document.documentElement.dataset.theme === theme) return;
+    const revision = ++appearanceRevision;
+    const content = text.firstChild;
+    const bounds = text.getBoundingClientRect();
+    const top = reading.getBoundingClientRect().top + 8;
+    const probe = document.caretRangeFromPoint?.(bounds.left + 5, top);
+    const anchor = probe && text.contains(probe.startContainer) ? probe : null;
+    const oldY = anchor?.getBoundingClientRect().top;
+    const position = scrollFraction();
+    const scrollTop = reading.scrollTop;
+    document.documentElement.dataset.theme = theme;
+    const restore = () => {
+      if (revision !== appearanceRevision || text.firstChild !== content) return;
+      if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
+      else if (scrollTop) reading.scrollTop = position * (reading.scrollHeight - reading.clientHeight);
+      drawMarks();
+    };
+    restore();
+    const adjusted = reading.scrollTop;
+    document.fonts.ready.then(() => {
+      if (Math.abs(adjusted - reading.scrollTop) < 2) restore();
+    });
+  }
   window.leafdesk = {
+    setTheme,
     init(data) {
+      document.documentElement.dataset.theme = data.theme || "serif";
       ids = data.ids;
       titles = data.titles;
       notes = data.notes;
