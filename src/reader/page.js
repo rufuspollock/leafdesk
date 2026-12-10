@@ -8,23 +8,34 @@
   const post = (message) =>
     window.chrome?.webview ? window.chrome.webview.postMessage(JSON.stringify(message)) :
     window.ipc ? window.ipc.postMessage(JSON.stringify(message)) : window.webkit.messageHandlers.leafdesk.postMessage(message);
-  const text = $("text"),
+  const root = document.documentElement,
+    text = $("text"),
     reading = $("reading"),
+    leaf = $("leaf"),
     tools = $("selectionTools");
+  // Under this width there is no room for a margin, so notes fold under their paragraph.
+  const MARGIN_FROM = 912;
   let chapter = 0,
     ids = [],
     titles = [],
     notes = [],
     selection = null,
-    editing = null,
-    active = null;
-  let searchMark = null,
-    searchTimer;
+    marked = null, // the highlight the tools are open on
+    editing = null, // id of the note being typed
+    wantEdit = false, // a new note is being saved; put the caret in it when it lands
+    found = null,
+    foundTimer;
   let locations = new Map(),
-    fontSize = 21,
+    noteNodes = new Map(),
+    folded = new Map(),
+    fontSize = 18,
+    pdf = false,
+    wide = true,
+    savedLine = "",
+    savedShown = false,
     saveTimer,
+    typeTimer,
     statusTimer,
-    waiting = false,
     restoring = true;
   let cached = { nodes: [], joined: "", astral: [] };
 
@@ -42,6 +53,8 @@
       $("status").hidden = true;
     }, 6500);
   }
+
+  // ---- where a passage is: offsets into the chapter's text ----
   function indexText() {
     const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
     const nodes = [],
@@ -151,162 +164,232 @@
       ? null
       : rangeAt(winner, winner + note.exact.length);
   }
+  // The boxes of the text itself, line by line. Whole element boxes can include margins or
+  // the unselected ends of lines when a range crosses paragraphs.
+  function lineBoxes(range) {
+    const boxes = [];
+    const walker = document.createTreeWalker(
+      range.commonAncestorContainer,
+      NodeFilter.SHOW_TEXT,
+      {
+        acceptNode: (node) =>
+          range.intersectsNode(node)
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT,
+      },
+    );
+    let node =
+      range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+        ? range.commonAncestorContainer
+        : walker.nextNode();
+    while (node) {
+      const part = document.createRange();
+      part.setStart(node, node === range.startContainer ? range.startOffset : 0);
+      part.setEnd(node, node === range.endContainer ? range.endOffset : node.length);
+      if (!part.collapsed)
+        for (const box of part.getClientRects())
+          if (box.width >= 0.1 && box.height >= 0.1)
+            boxes.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+      node = walker.nextNode();
+    }
+    // Join the pieces of one line so the wash has no seams between words or styles.
+    const lines = [];
+    for (const box of boxes) {
+      const gap = pdf ? (box.bottom - box.top) * 0.7 : 1.5;
+      const line = lines.find(
+        (l) =>
+          Math.abs(l.top - box.top) < 3 &&
+          Math.abs(l.bottom - box.bottom) < 3 &&
+          box.left <= l.right + gap &&
+          box.right >= l.left - gap,
+      );
+      if (line) {
+        line.left = Math.min(line.left, box.left);
+        line.right = Math.max(line.right, box.right);
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+      } else lines.push(box);
+    }
+    return lines;
+  }
   function paint() {
     locations.clear();
     for (const note of notes.filter((n) => n.chapter === ids[chapter])) {
       const range = resolve(note);
       if (range) locations.set(note.id, range);
     }
-    drawMarks();
+    arrange();
   }
   function drawMarks() {
     const layer = $("highlights"),
       origin = layer.getBoundingClientRect(),
-      batch = document.createDocumentFragment();
-    function draw(range, current) {
-      // Draw only text boxes. Whole element boxes can include margins or
-      // the unselected ends of lines when a range crosses paragraphs.
-      const walker = document.createTreeWalker(
-        range.commonAncestorContainer,
-        NodeFilter.SHOW_TEXT,
-        {
-          acceptNode: (node) =>
-            range.intersectsNode(node)
-              ? NodeFilter.FILTER_ACCEPT
-              : NodeFilter.FILTER_REJECT,
-        },
-      );
-      let node =
-        range.commonAncestorContainer.nodeType === Node.TEXT_NODE
-          ? range.commonAncestorContainer
-          : walker.nextNode();
-      while (node) {
-        const part = document.createRange();
-        part.setStart(
-          node,
-          node === range.startContainer ? range.startOffset : 0,
-        );
-        part.setEnd(
-          node,
-          node === range.endContainer ? range.endOffset : node.length,
-        );
-        if (!part.collapsed)
-          for (const box of part.getClientRects()) {
-            if (box.width < 0.1 || box.height < 0.1) continue;
-            const mark = document.createElement("i");
-            if (current) mark.className = "active";
-            mark.style.left = box.left - origin.left + "px";
-            mark.style.top = box.top - origin.top + "px";
-            mark.style.width = box.width + "px";
-            mark.style.height = box.height + "px";
-            batch.append(mark);
-          }
-        node = walker.nextNode();
+      batch = document.createDocumentFragment(),
+      pad = pdf ? 0 : 2;
+    function draw(range, cls) {
+      for (const box of lineBoxes(range)) {
+        const mark = document.createElement("i");
+        if (cls) mark.className = cls;
+        mark.style.left = box.left - origin.left + "px";
+        mark.style.top = box.top - origin.top - pad + "px";
+        mark.style.width = box.right - box.left + "px";
+        mark.style.height = box.bottom - box.top + pad * 2 + "px";
+        batch.append(mark);
       }
     }
-    const current =
-      editing?.chapter === ids[chapter]
-        ? resolve(editing)
-        : locations.get(active);
-    for (const range of locations.values())
-      if (range !== current) draw(range, false);
-    if (current) draw(current, true);
-    if (searchMark) draw(searchMark, true);
+    for (const range of locations.values()) draw(range, "");
+    if (found) draw(found, "found");
     layer.replaceChildren(batch);
   }
-  new ResizeObserver(drawMarks).observe($("leaf"));
 
-  function updateNotes() {
-    const list = $("notesList");
-    list.replaceChildren();
-    if (!notes.length && $("editor").hidden)
-      list.append(
-        element(
-          "p",
-          "Select a passage to highlight it or add a note.",
-          "empty",
-        ),
-      );
+  // ---- the margin: each note level with the first line of its highlight ----
+  function geometry() {
+    let column = pdf ? Math.round((744 * fontSize) / 18) : 620;
+    wide = innerWidth >= Math.max(MARGIN_FROM, column + 292);
+    if (pdf) {
+      if (!wide) column = Math.max(280, Math.min(column, innerWidth - 32));
+      root.style.setProperty("--sheet", column + "px");
+    }
+    document.body.classList.toggle("narrow", !wide);
+  }
+  function blockOf(node) {
+    let at = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    const block = at?.closest(
+      "p,li,blockquote,h1,h2,h3,h4,h5,h6,pre,figure,table,dd,dt,.pdf-sheet",
+    );
+    if (block && text.contains(block) && block !== text) return block;
+    while (at && at.parentElement !== text) at = at.parentElement;
+    return at || text.lastElementChild;
+  }
+  function noteNode(note) {
+    let node = noteNodes.get(note.id);
+    const edit = editing === note.id;
+    if (node && (node.dataset.edit === "1") !== edit) {
+      node.remove();
+      node = null;
+    }
+    if (!node) {
+      node = element("div", undefined, "mnote");
+      node.dataset.id = note.id;
+      node.dataset.edit = edit ? "1" : "0";
+      node.append(element("i", undefined, "tick"));
+      if (edit) {
+        node.classList.add("edit");
+        const area = element("textarea");
+        area.rows = 1;
+        area.placeholder = "Write in the margin";
+        area.value = note.body || "";
+        area.setAttribute("aria-label", "Your note");
+        node.append(area);
+      } else node.append(element("div", note.body, "body"));
+      noteNodes.set(note.id, node);
+    } else if (!edit) node.querySelector(".body").textContent = note.body;
+    if (edit) {
+      let line = node.querySelector("small");
+      if (savedShown && savedLine && !line) node.append(element("small", savedLine));
+      else if (!savedShown && line) line.remove();
+      const area = node.querySelector("textarea");
+      area.style.height = "auto";
+      area.style.height = area.scrollHeight + "px";
+    }
+    return node;
+  }
+  function layoutNotes() {
+    const layer = $("notes");
+    for (const [block, margin] of folded) block.style.marginBottom = margin;
+    folded.clear();
+    geometry();
+    const listOpen = !$("notesList").hidden;
+    layer.style.visibility = listOpen && wide ? "hidden" : "";
+    const shown = [];
     for (const note of notes) {
-      const item = element(
-        "div",
-        undefined,
-        "note-item" + (active === note.id ? " current" : ""),
-      );
-      const jump = element("button", undefined, "jump");
-      const idx = ids.indexOf(note.chapter);
-      jump.append(
-        element(
-          "span",
-          titles[idx] || "Original chapter unavailable",
-          "note-section",
-        ),
-        element("div", note.exact, "note-quote"),
-        element("div", note.body, "note-body"),
-      );
-      jump.onclick = () => {
-        if (idx === -1)
-          return status("This chapter is missing. Your note is still saved.");
-        if (idx !== chapter) requestChapter(idx, { note: note.id });
-        else visit(note.id);
-      };
-      const edit = element("button", "Edit note", "note-edit");
-      edit.onclick = () => begin(note, note.id);
-      item.append(jump, edit);
-      list.append(item);
+      const range = locations.get(note.id);
+      if (!range || (!note.body && editing !== note.id)) continue;
+      const first = lineBoxes(range)[0] || range.getBoundingClientRect();
+      shown.push({ note, range, top: first.top, bottom: first.bottom, left: first.left });
+    }
+    shown.sort((a, b) => a.top - b.top || a.left - b.left);
+    const keep = new Set(shown.map((s) => s.note.id));
+    for (const [id, node] of noteNodes)
+      if (!keep.has(id)) {
+        node.remove();
+        noteNodes.delete(id);
+      }
+    for (const item of shown) {
+      item.node = noteNode(item.note);
+      item.node.classList.toggle("fold", !wide);
+      if (!item.node.isConnected) layer.append(item.node);
+    }
+    const origin = layer.getBoundingClientRect(),
+      column = leaf.getBoundingClientRect();
+    if (wide) {
+      const x = column.right - origin.left + 32,
+        width = Math.max(160, Math.min(240, origin.right - origin.left - x - 12));
+      let floor = -Infinity;
+      for (const item of shown) {
+        const node = item.node;
+        node.style.left = x + "px";
+        node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
+        const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
+        // Level means the middles of the two first lines agree.
+        const level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
+        const y = Math.max(level, floor);
+        node.style.top = y + "px";
+        // A note pushed down by its neighbour keeps a tick that leans back to its own line.
+        const tick = node.querySelector(".tick"),
+          drop = y - level;
+        if (drop > 0.5) {
+          const length = Math.hypot(10, drop);
+          tick.style.width = length + "px";
+          tick.style.left = (node.classList.contains("edit") ? 3 : -8) - length + "px";
+          tick.style.transform = "rotate(" + Math.atan2(drop, 10) + "rad)";
+        } else tick.style.cssText = "";
+        floor = y + node.offsetHeight + 10;
+      }
+    } else {
+      // Folded: each note sits under the paragraph its passage ends in, with room made for it.
+      const groups = new Map();
+      for (const item of shown) {
+        const block = blockOf(item.range.endContainer);
+        if (!block) continue;
+        item.node.style.left = column.left - origin.left + "px";
+        item.node.style.width = column.width + "px";
+        item.node.style.top = "0";
+        item.node.querySelector(".tick").style.cssText = "";
+        if (!groups.has(block)) groups.set(block, []);
+        groups.get(block).push(item);
+      }
+      for (const [block, items] of groups) {
+        const room = items.reduce((sum, item) => sum + item.node.offsetHeight + 10, 16);
+        folded.set(block, block.style.marginBottom);
+        block.style.marginBottom = room + "px";
+      }
+      for (const [block, items] of groups) {
+        let y = block.getBoundingClientRect().bottom - origin.top + 8;
+        for (const item of items) {
+          item.node.style.top = y + "px";
+          y += item.node.offsetHeight + 10;
+        }
+      }
     }
   }
-  function visit(id) {
-    active = id;
-    paint();
-    updateNotes();
-    const range = locations.get(id);
-    if (!range)
-      return status(
-        "The original words have changed. Your note is still saved.",
-      );
-    const r = range.getBoundingClientRect();
-    reading.scrollTop +=
-      r.top - reading.getBoundingClientRect().top - reading.clientHeight * 0.28;
+  function placeList() {
+    const list = $("notesList");
+    if (list.hidden || !wide) return;
+    const left = leaf.getBoundingClientRect().right + 32;
+    list.style.left = left + "px";
+    list.style.width = Math.max(200, innerWidth - left) + "px";
   }
-  function showRail(id, open) {
-    $(id).hidden = !open;
-    if (open && innerWidth < 940)
-      $(id === "toc" ? "margin" : "toc").hidden = true;
-    post({
-      action: "rails",
-      toc: !$("toc").hidden,
-      margin: !$("margin").hidden,
-    });
+  // Everything that depends on where the text has flowed to.
+  function arrange() {
+    layoutNotes();
+    drawMarks();
+    placeList();
   }
-  function begin(note, id) {
-    if (!$("editor").hidden && $("thought").value && editing?.id !== id)
-      return status("Save or cancel the current note first.");
-    selection = null;
-    tools.hidden = true;
-    editing = { ...note, id };
-    waiting = false;
-    $("editor").hidden = false;
-    $("quote").textContent = note.exact;
-    $("thought").value = note.body || "";
-    $("remove").hidden = !id;
-    $("remove").textContent = "Delete";
-    showRail("margin", true);
-    $("margin").scrollTop = 0;
-    $("thought").focus();
-    paint();
-    updateNotes();
-  }
-  function closeEditor() {
-    editing = null;
-    waiting = false;
-    $("editor").hidden = true;
-    paint();
-    updateNotes();
-  }
-  function submit(note, body) {
-    if (!note || waiting) return;
-    waiting = true;
+  new ResizeObserver(arrange).observe(leaf);
+  addEventListener("resize", arrange);
+
+  // ---- writing ----
+  function send(note, body) {
     post({
       action: "save",
       chapter: note.chapter,
@@ -319,6 +402,178 @@
       body,
     });
   }
+  function flush() {
+    clearTimeout(typeTimer);
+    const node = noteNodes.get(editing),
+      note = notes.find((n) => n.id === editing);
+    if (!node || !note) return;
+    const body = node.querySelector("textarea").value.trim();
+    if (body !== (note.body || "")) {
+      note.body = body;
+      send(note, body);
+    }
+  }
+  function beginEdit(id) {
+    if (editing && editing !== id) endEdit();
+    const note = notes.find((n) => n.id === id);
+    if (!note) return;
+    if (!$("notesList").hidden) showPanel(null);
+    hideTools();
+    editing = id;
+    if (!locations.has(id)) {
+      editing = null;
+      return status("The original words have changed. Your note is still saved.");
+    }
+    arrange();
+    const area = noteNodes.get(id)?.querySelector("textarea");
+    if (!area) return;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(area.value.length, area.value.length);
+    noteNodes.get(id).scrollIntoView({ block: "nearest" });
+  }
+  function endEdit() {
+    if (!editing) return;
+    flush();
+    editing = null;
+    if (savedShown) savedLine = "";
+    savedShown = false;
+    arrange();
+    updateList();
+  }
+  $("notes").addEventListener("input", (e) => {
+    if (!e.target.matches("textarea")) return;
+    arrange();
+    clearTimeout(typeTimer);
+    typeTimer = setTimeout(flush, 600);
+  });
+  $("notes").addEventListener("focusout", (e) => {
+    if (e.target.matches("textarea")) endEdit();
+  });
+  $("notes").addEventListener("click", (e) => {
+    const node = e.target.closest(".mnote");
+    if (node && node.dataset.edit !== "1") beginEdit(node.dataset.id);
+  });
+
+  // ---- the words above a selection or a highlight ----
+  function hideTools() {
+    tools.hidden = true;
+    marked = null;
+  }
+  function showTools(items, box) {
+    tools.replaceChildren(
+      ...items.map(([command, label, key]) => {
+        const button = element("button", label);
+        button.dataset.command = command;
+        if (key) button.append(element("kbd", key));
+        return button;
+      }),
+    );
+    tools.hidden = false;
+    tools.style.left =
+      Math.max(6, Math.min(innerWidth - tools.offsetWidth - 6, box.left)) + "px";
+    tools.style.top =
+      (box.top < tools.offsetHeight + 12
+        ? Math.min(innerHeight - tools.offsetHeight - 6, box.bottom + 8)
+        : box.top - tools.offsetHeight - 8) + "px";
+  }
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement?.matches?.("textarea")) return;
+    const n = anchorSelection();
+    if (!n) {
+      selection = null;
+      if (!marked) tools.hidden = true;
+      return;
+    }
+    selection = n;
+    marked = null;
+    showTools(
+      [
+        ["highlight", "Highlight", "H"],
+        ["annotate", "Note", "N"],
+        ["copy", "Copy", "⌘C"],
+      ],
+      getSelection().getRangeAt(0).getBoundingClientRect(),
+    );
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (tools.contains(e.target)) e.preventDefault();
+    else if (marked) hideTools();
+    const open = openPanel();
+    if (open && open !== "notes" && !$(panelId(open)).contains(e.target)) showPanel(null);
+  });
+
+  // ---- panels: Contents, Aa, Notes ----
+  const panelId = (name) => ({ toc: "toc", aa: "aa", notes: "notesList" })[name];
+  function openPanel() {
+    return ["toc", "aa", "notes"].find((name) => !$(panelId(name)).hidden) || null;
+  }
+  function showPanel(name) {
+    for (const other of ["toc", "aa", "notes"]) $(panelId(other)).hidden = other !== name;
+    if (name === "notes") updateList();
+    if (name === "toc")
+      $("toc").querySelector('[aria-current="true"]')?.scrollIntoView({ block: "center" });
+    arrange();
+    post({ action: "rails", toc: name === "toc", aa: name === "aa", notes: name === "notes" });
+  }
+  function buildToc() {
+    $("toc").replaceChildren(
+      ...titles.map((title, index) => {
+        const b = element("button");
+        b.setAttribute("aria-current", String(chapter === index));
+        b.append(element("span", String(index + 1), "num"), element("span", title));
+        b.onclick = () => {
+          showPanel(null);
+          requestChapter(index);
+        };
+        return b;
+      }),
+    );
+  }
+  function updateList() {
+    const list = $("notesList");
+    if (list.hidden) return;
+    list.replaceChildren(
+      element("h2", notes.length === 1 ? "1 note" : notes.length + " notes"),
+      element("div", savedWhere, "where"),
+    );
+    if (!notes.length)
+      list.append(
+        element("p", "Select a passage, then press H to highlight it or N to write beside it.", "empty"),
+      );
+    const order = (n) => [ids.indexOf(n.chapter), n.start];
+    const sorted = [...notes].sort((a, b) => {
+      const [ca, sa] = order(a),
+        [cb, sb] = order(b);
+      return ca - cb || sa - sb;
+    });
+    for (const note of sorted) {
+      const item = element("button", undefined, "item");
+      const idx = ids.indexOf(note.chapter);
+      item.append(
+        element("div", titles[idx] || "Chapter no longer in the book", "chapter"),
+        element("div", note.exact, "quote"),
+      );
+      if (note.body) item.append(element("div", note.body, "hand"));
+      item.onclick = () => {
+        if (idx === -1) return status("This chapter is missing. Your note is still saved.");
+        if (!wide) showPanel(null);
+        if (idx !== chapter) requestChapter(idx, { note: note.id });
+        else visit(note.id);
+      };
+      list.append(item);
+    }
+  }
+  let savedWhere = "";
+  function visit(id) {
+    const range = locations.get(id);
+    if (!range)
+      return status("The original words have changed. Your note is still saved.");
+    const r = range.getBoundingClientRect();
+    reading.scrollTop +=
+      r.top - reading.getBoundingClientRect().top - reading.clientHeight * 0.28;
+  }
+
+  // ---- moving through the book ----
   function scrollFraction() {
     return (
       reading.scrollTop /
@@ -335,25 +590,9 @@
   }
   function requestChapter(index, destination = {}) {
     if (index < 0 || index >= ids.length) return;
+    endEdit();
     record();
     post({ action: "chapter", index, ...destination });
-  }
-  function buildToc() {
-    const list = $("tocList");
-    list.replaceChildren();
-    titles.forEach((title, index) => {
-      const b = element("button");
-      b.setAttribute("aria-current", String(chapter === index));
-      b.append(
-        element("span", String(index + 1).padStart(2, "0"), "num"),
-        element("span", title),
-      );
-      b.onclick = () => {
-        if (innerWidth < 800) showRail("toc", false);
-        requestChapter(index);
-      };
-      list.append(b);
-    });
   }
   function showSearch(phrase) {
     // Indexing inserts word separators around HTML blocks. Preserve source offsets
@@ -380,31 +619,40 @@
       status("Opened the matching chapter. The passage has changed.");
       return;
     }
-    searchMark = rangeAt(starts[at], ends[at + query.length - 1]);
+    found = rangeAt(starts[at], ends[at + query.length - 1]);
     reading.scrollTop +=
-      searchMark.getBoundingClientRect().top -
+      found.getBoundingClientRect().top -
       reading.getBoundingClientRect().top -
       reading.clientHeight * 0.28;
     drawMarks();
-    searchTimer = setTimeout(() => {
-      searchMark = null;
+    foundTimer = setTimeout(() => {
+      found = null;
       drawMarks();
     }, 12000);
   }
   function chapterPage(data) {
     clearTimeout(saveTimer);
-    clearTimeout(searchTimer);
-    searchMark = null;
+    clearTimeout(foundTimer);
+    found = null;
     restoring = true;
     selection = null;
-    tools.hidden = true;
+    editing = null;
+    hideTools();
+    for (const node of noteNodes.values()) node.remove();
+    noteNodes.clear();
+    folded.clear();
     chapter = data.index;
-    $("source").textContent = data.source;
     $("chapterTitle").textContent = titles[chapter];
+    $("chapterNumber").textContent = "Chapter " + (chapter + 1) + " of " + ids.length;
+    $("chapterNumber").hidden = ids.length < 2;
     if (data.error) text.textContent = data.error;
     else text.innerHTML = data.html;
-    // Fit Poppler word boxes to their printed widths for exact mouse selection.
     const sheet = text.querySelector(".pdf-sheet");
+    pdf = !!sheet;
+    document.body.classList.toggle("pdf", pdf);
+    leaf.classList.toggle("sheet", pdf);
+    geometry();
+    // Fit Poppler word boxes to their printed widths for exact mouse selection.
     if (sheet) {
       const width = sheet.clientWidth;
       sheet.querySelectorAll(".pdf-word[data-width]").forEach(word => {
@@ -412,21 +660,17 @@
         if (natural > 0) word.style.transform = "scaleX(" + (Number(word.dataset.width) * width / natural) + ")";
       });
     }
-    // Keep the source heading in the selectable text when it already names the chapter.
+    // The chapter title is set once, above the text. When the book's own first heading
+    // repeats it, that heading stays in the text (offsets depend on it) but is not shown.
     const first = text.querySelector("h1,h2,h3");
     const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-    $("chapterTitle").hidden =
-      !!first && norm(first.textContent) === norm(titles[chapter]);
-    if ($("chapterTitle").hidden) {
-      first.style.cssText =
-        "font-size:clamp(31px,4.2vw,52px);font-weight:500;line-height:1.13;letter-spacing:-.043em;margin-top:0";
-    }
+    if (first && norm(first.textContent) === norm(titles[chapter])) first.hidden = true;
     $("nextChapter").hidden = chapter >= ids.length - 1;
     $("end").hidden = $("nextChapter").hidden;
     buildToc();
     indexText();
     paint();
-    updateNotes();
+    updateList();
     function restore() {
       if (chapter !== data.index) return;
       if (data.search) showSearch(data.search);
@@ -440,7 +684,7 @@
       } else
         reading.scrollTop =
           (data.offset || 0) * (reading.scrollHeight - reading.clientHeight);
-      drawMarks();
+      arrange();
       restoring = false;
     }
     // Await font metrics so position restoration survives the first font swap.
@@ -451,10 +695,12 @@
   function command(name) {
     switch (name) {
       case "toc":
-        showRail("toc", $("toc").hidden);
+      case "aa":
+      case "notes":
+        showPanel(openPanel() === name ? null : name);
         break;
-      case "margin":
-        showRail("margin", $("margin").hidden);
+      case "close":
+        showPanel(null);
         break;
       case "next":
         requestChapter(chapter + 1);
@@ -464,48 +710,57 @@
         break;
       case "bigger":
       case "smaller":
-        post({action: "adjustsize", steps: name === "bigger" ? 1 : -1});
+        post({ action: "adjustsize", steps: name === "bigger" ? 1 : -1 });
         break;
+      case "themes":
+        post({ action: "themes" });
+        break;
+      case "copy": {
+        const copied = marked
+          ? notes.find((n) => n.id === marked)?.exact
+          : getSelection().toString();
+        if (copied) post({ action: "copy", text: copied });
+        hideTools();
+        break;
+      }
       case "annotate":
-        if (selection || anchorSelection())
-          begin(selection || anchorSelection(), null);
+        if (marked) return beginEdit(marked);
+        if (selection || anchorSelection()) {
+          wantEdit = true;
+          send(selection || anchorSelection(), "");
+        }
         break;
       case "highlight": {
         const n = selection || anchorSelection();
-        if (n) {
-          selection = n;
-          submit(n, "");
+        if (n && !marked) send(n, "");
+        break;
+      }
+      case "remove": {
+        const note = notes.find((n) => n.id === marked);
+        if (!note) break;
+        const button = tools.querySelector('[data-command="remove"]');
+        if (note.body && button && button.dataset.sure !== "1") {
+          button.dataset.sure = "1";
+          button.textContent = "Remove the note too";
+          break;
         }
+        post({ action: "remove", id: note.id });
+        hideTools();
         break;
       }
     }
   }
-  document.addEventListener("selectionchange", () => {
-    const n = anchorSelection();
-    if (!n) {
-      selection = null;
-      tools.hidden = true;
-      return;
-    }
-    selection = n;
-    const r = getSelection().getRangeAt(0).getBoundingClientRect();
-    tools.hidden = false;
-    tools.style.left =
-      Math.max(5, Math.min(innerWidth - tools.offsetWidth - 5, r.left)) + "px";
-    tools.style.top =
-      (r.top < 40
-        ? Math.min(innerHeight - 35, r.bottom + 6)
-        : r.top - tools.offsetHeight - 5) + "px";
-  });
-  document.addEventListener("pointerdown", (e) => {
-    if (tools.contains(e.target)) e.preventDefault();
-  });
   document.addEventListener("click", (e) => {
     const cmd = e.target.closest("[data-command]");
     if (cmd && !text.contains(cmd)) {
       command(cmd.dataset.command);
       return;
     }
+    const mode = e.target.closest("[data-mode]");
+    if (mode && $("aa").contains(mode)) return post({ action: "look", mode: mode.dataset.mode });
+    const theme = e.target.closest("[data-theme-id]");
+    if (theme && $("aa").contains(theme))
+      return post({ action: "look", theme: theme.dataset.themeId });
     const a = e.target.closest("a");
     if (a && text.contains(a)) {
       e.preventDefault();
@@ -529,74 +784,90 @@
       !document.caretRangeFromPoint
     )
       return;
+    // A click on a highlight offers what can be done with it.
     const caret = document.caretRangeFromPoint(e.clientX, e.clientY);
     if (!caret) return;
     for (const [id, r] of locations)
       if (r.isPointInRange(caret.startContainer, caret.startOffset)) {
-        showRail("margin", true);
-        active = id;
-        paint();
-        updateNotes();
-        $("notesList")
-          .querySelector(".current")
-          ?.scrollIntoView({ block: "nearest" });
+        const note = notes.find((n) => n.id === id);
+        showTools(
+          [
+            ["annotate", note?.body ? "Edit note" : "Note", "N"],
+            ["remove", "Remove", "⌫"],
+            ["copy", "Copy"],
+          ],
+          { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 },
+        );
+        marked = id;
         return;
       }
   });
-  $("editor").addEventListener("submit", (e) => {
-    e.preventDefault();
-    submit(editing, $("thought").value);
-  });
-  $("remove").onclick = () => {
-    if (!editing?.id || waiting) return;
-    if ($("remove").textContent !== "Delete note?") {
-      $("remove").textContent = "Delete note?";
-      return;
-    }
-    waiting = true;
-    post({ action: "remove", id: editing.id });
-  };
-  $("cancel").onclick = () => {
-    closeEditor();
-    reading.focus();
-  };
   reading.addEventListener("scroll", () => {
-    tools.hidden = true;
+    if (!marked) tools.hidden = true;
+    else hideTools();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(record, 120);
   });
+  let lastStir = 0;
+  for (const kind of ["mousemove"])
+    addEventListener(
+      kind,
+      () => {
+        const now = Date.now();
+        if (now - lastStir < 400) return;
+        lastStir = now;
+        post({ action: "activity" });
+      },
+      { passive: true },
+    );
   document.addEventListener("keydown", (e) => {
+    const typing = e.target.closest?.("textarea,input");
     if ((e.metaKey || e.ctrlKey) && ["=", "+", "-"].includes(e.key)) {
       e.preventDefault();
       command(e.key === "-" ? "smaller" : "bigger");
       return;
     }
-    if (e.target.closest("textarea,input")) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      endEdit();
+      post({ action: "find" });
+      return;
+    }
+    if (typing) {
+      if (e.key === "Escape" || ((e.metaKey || e.ctrlKey) && e.key === "Enter")) {
         e.preventDefault();
-        $("editor").requestSubmit();
+        e.target.blur();
+        reading.focus({ preventScroll: true });
       }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const key = e.key.toLowerCase(),
-      action = {
-        arrowleft: "previous",
-        arrowright: "next",
-        h: "highlight",
-        n: "annotate",
-        "[": "toc",
-        "]": "margin",
-      }[key];
+    const key = e.key.toLowerCase();
+    if (key === "escape") {
+      if (openPanel()) showPanel(null);
+      hideTools();
+      getSelection().removeAllRanges();
+      return;
+    }
+    if (marked && (key === "backspace" || key === "delete")) {
+      e.preventDefault();
+      return command("remove");
+    }
+    const action = {
+      arrowleft: "previous",
+      arrowright: "next",
+      h: "highlight",
+      n: "annotate",
+      "[": "toc",
+      "]": "notes",
+    }[key];
     if (action) {
       e.preventDefault();
       command(action);
     }
-    if (key === "escape") {
-      tools.hidden = true;
-      getSelection().removeAllRanges();
-    }
   });
+
+  // ---- look: the theme's tokens, light or dark, and the size of the type ----
   // Keep the first visible line in place while the new typeface reflows the page.
   let appearanceRevision = 0;
   function reflow(change) {
@@ -614,7 +885,7 @@
       if (revision !== appearanceRevision || text.firstChild !== content) return;
       if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
       else if (scrollTop) reading.scrollTop = position * (reading.scrollHeight - reading.clientHeight);
-      drawMarks();
+      arrange();
     };
     restore();
     const adjusted = reading.scrollTop;
@@ -622,27 +893,43 @@
       if (Math.abs(adjusted - reading.scrollTop) < 2) restore();
     });
   }
-  function setTheme(theme) {
-    if (document.documentElement.dataset.theme !== theme)
-      reflow(() => { document.documentElement.dataset.theme = theme; });
+  function applyLook(look) {
+    for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
+    root.classList.toggle("dark", !!look.dark);
+    root.dataset.theme = look.theme;
+    for (const button of $("modeChoice").querySelectorAll("button"))
+      button.setAttribute("aria-pressed", String(button.dataset.mode === look.mode));
+    $("themeChoice").replaceChildren(
+      ...look.themes.map((theme) => {
+        const button = element("button", theme.name);
+        button.dataset.themeId = theme.id;
+        button.setAttribute("aria-pressed", String(theme.id === look.theme));
+        return button;
+      }),
+    );
+  }
+  function setLook(look) {
+    reflow(() => applyLook(look));
   }
   function applySize(size) {
     fontSize = size;
-    document.documentElement.style.setProperty("--type", size + "px");
-    document.documentElement.style.setProperty("--page-scale", String(size / 21));
+    root.style.setProperty("--type", size + "px");
+    $("sizeValue").textContent = size;
   }
   function setFontSize(size) {
-    if (Number.isInteger(size) && size >= 15 && size <= 34 && size !== fontSize)
+    if (Number.isInteger(size) && size >= 15 && size <= 24 && size !== fontSize)
       reflow(() => applySize(size));
   }
   window.leafdesk = {
-    setTheme, setFontSize,
+    setLook, setFontSize,
     init(data) {
-      document.documentElement.dataset.theme = data.theme || "serif";
-      applySize(data.size || 21);
+      applyLook(data.look);
+      applySize(data.size || 18);
       ids = data.ids;
       titles = data.titles;
       notes = data.notes;
+      savedLine = data.savedLine || "";
+      savedWhere = data.savedWhere || "";
       chapterPage(data.page);
       if (data.error) status(data.error);
     },
@@ -667,19 +954,32 @@
     page: chapterPage,
     command,
     saved(data) {
-      waiting = false;
+      // Notes are saved as they are typed, so a save must never disturb the caret.
+      const typed = editing ? noteNodes.get(editing)?.querySelector("textarea")?.value : null;
       notes = data.notes;
-      active = data.id;
-      selection = null;
-      tools.hidden = true;
-      getSelection().removeAllRanges();
-      closeEditor();
-      paint();
-      updateNotes();
-      status(data.id ? "Saved" : "Note deleted");
+      if (editing && typed !== null) {
+        const mine = notes.find((n) => n.id === editing);
+        if (mine && mine.body && savedLine) savedShown = true;
+      }
+      if (wantEdit && data.id) {
+        wantEdit = false;
+        selection = null;
+        getSelection().removeAllRanges();
+        hideTools();
+        paint();
+        beginEdit(data.id);
+      } else if (!editing) {
+        if (data.id && selection) {
+          selection = null;
+          getSelection().removeAllRanges();
+          hideTools();
+        }
+        paint();
+      } else paint();
+      updateList();
     },
     error(message) {
-      waiting = false;
+      wantEdit = false;
       status(message);
     },
     status,

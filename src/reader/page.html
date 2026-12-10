@@ -13,66 +13,51 @@
     </style>
   </head>
   <body>
-    <div id="layout">
-      <nav id="toc" aria-label="Contents" hidden>
-        <div class="rail-head">
-          <h2>Contents</h2>
-          <button
-            class="dismiss"
-            aria-label="Close contents"
-            data-command="toc"
-          >
-            ×
-          </button>
-        </div>
-        <div id="tocList"></div>
-      </nav>
-      <main id="reading" aria-label="Book text" tabindex="0">
+    <main id="reading" aria-label="Book text" tabindex="0">
+      <div id="page">
         <div id="leaf">
           <div id="highlights" aria-hidden="true"></div>
           <header>
-            <div class="source" id="source"></div>
             <h1 id="chapterTitle"></h1>
+            <div id="chapterNumber"></div>
           </header>
           <article id="text"></article>
           <div id="end">
             <button id="nextChapter" data-command="next">Next chapter →</button>
           </div>
         </div>
-      </main>
-      <aside id="margin" aria-label="Margin notes" hidden>
-        <div class="rail-head">
-          <h2>Marginalia</h2>
-          <button
-            class="dismiss"
-            aria-label="Close marginalia"
-            data-command="margin"
-          >
-            ×
-          </button>
-        </div>
-        <form id="editor" hidden>
-          <div class="source">Selected passage</div>
-          <blockquote id="quote"></blockquote>
-          <label for="thought">Your note</label
-          ><textarea
-            id="thought"
-            placeholder="Write in the margin…"
-            rows="5"
-          ></textarea>
-          <div class="form-actions">
-            <button type="submit" class="primary">Save</button
-            ><button type="button" id="cancel">Cancel</button
-            ><button type="button" id="remove" hidden>Delete</button>
-          </div>
-        </form>
-        <div id="notesList"></div>
-      </aside>
+        <div id="notes" aria-label="Margin notes"></div>
+      </div>
+    </main>
+    <aside id="notesList" class="panel" aria-label="Notes" hidden></aside>
+    <nav id="toc" class="panel pop" aria-label="Contents" hidden></nav>
+    <div id="aa" class="panel pop" aria-label="Text and theme" hidden>
+      <div class="aa-row">
+        <span>Size</span>
+        <span class="seg">
+          <button data-command="smaller" aria-label="Smaller text">A−</button>
+          <b id="sizeValue">18</b>
+          <button data-command="bigger" aria-label="Larger text">A+</button>
+        </span>
+      </div>
+      <div class="aa-row">
+        <span>Page</span>
+        <span class="seg" id="modeChoice">
+          <button data-mode="auto">Auto</button>
+          <button data-mode="light">Light</button>
+          <button data-mode="dark">Dark</button>
+        </span>
+      </div>
+      <div class="aa-row top">
+        <span>Theme</span>
+        <span class="stack" id="themeChoice"></span>
+      </div>
+      <p class="aa-foot">
+        A theme is a small text file you can copy and edit.
+        <button data-command="themes">Show the themes folder</button>
+      </p>
     </div>
-    <div id="selectionTools" role="toolbar" aria-label="Passage actions" hidden>
-      <button data-command="highlight">Highlight</button
-      ><button data-command="annotate">Add note</button>
-    </div>
+    <div id="selectionTools" role="toolbar" aria-label="Passage actions" hidden></div>
     <div id="status" role="status" hidden></div>
   </body>
 </html>

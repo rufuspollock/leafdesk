@@ -1,0 +1,46 @@
+# Mono: clean and computery. White, black, square, labels in a monospace,
+# books in a plain sans, and a soft yellow highlighter as the reader's mark.
+name: Mono
+read: Source Sans 3
+ui: IBM Plex Mono
+note-style: normal
+note-face: ui
+r-control: 0
+r-pop: 0
+r-cover: 0
+float: outline
+ui-scale: 0.88
+title-weight: 500
+heading-weight: 600
+
+[light]
+paper: #FFFFFF
+desk: #F6F6F6
+side: #FFFFFF
+print: #111111
+quiet: #555555
+faint: #858585
+rule: #E3E3E3
+ink: #111111
+tick: #E0B400
+wash: #FFEF9F
+wash-soft: #FFF8D6
+select: #FFE066
+warn: #8A5A00
+stop: #A1271A
+
+[dark]
+paper: #0F0F0F
+desk: #000000
+side: #0F0F0F
+print: #EDEDED
+quiet: #A6A6A6
+faint: #767676
+rule: #2A2A2A
+ink: #EDEDED
+tick: #E0B400
+wash: #5A4A00
+wash-soft: #2B2600
+select: #7A6500
+warn: #D9A441
+stop: #E5766A

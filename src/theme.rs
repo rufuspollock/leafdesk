@@ -1,14 +1,370 @@
+//! A theme is a list of tokens in a small text file: colours, two typefaces, three radii, the
+//! note style and the colour of the reader's mark. Layout never changes with a theme.
 //! Appearance is an app preference. A library can travel between differently themed Macs.
+use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
+pub const MARGIN: &str = include_str!("../assets/themes/margin.theme");
+pub const MONO: &str = include_str!("../assets/themes/mono.theme");
+const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Colors {
+    pub paper: u32,
+    pub desk: u32,
+    pub side: u32,
+    pub print: u32,
+    pub quiet: u32,
+    pub faint: u32,
+    pub rule: u32,
+    pub ink: u32,
+    pub tick: u32,
+    pub wash: u32,
+    pub wash_soft: u32,
+    pub select: u32,
+    pub warn: u32,
+    pub stop: u32,
+}
+
+impl Colors {
+    fn set(&mut self, key: &str, value: u32) -> bool {
+        let slot = match key {
+            "paper" => &mut self.paper,
+            "desk" => &mut self.desk,
+            "side" => &mut self.side,
+            "print" => &mut self.print,
+            "quiet" => &mut self.quiet,
+            "faint" => &mut self.faint,
+            "rule" => &mut self.rule,
+            "ink" => &mut self.ink,
+            "tick" => &mut self.tick,
+            "wash" => &mut self.wash,
+            "wash-soft" => &mut self.wash_soft,
+            "select" => &mut self.select,
+            "warn" => &mut self.warn,
+            "stop" => &mut self.stop,
+            _ => return false,
+        };
+        *slot = value;
+        true
+    }
+    fn pairs(&self) -> [(&'static str, u32); 14] {
+        [
+            ("paper", self.paper),
+            ("desk", self.desk),
+            ("side", self.side),
+            ("print", self.print),
+            ("quiet", self.quiet),
+            ("faint", self.faint),
+            ("rule", self.rule),
+            ("ink", self.ink),
+            ("tick", self.tick),
+            ("wash", self.wash),
+            ("wash-soft", self.wash_soft),
+            ("select", self.select),
+            ("warn", self.warn),
+            ("stop", self.stop),
+        ]
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Theme {
+    /// The file name without `.theme`; what the preference stores.
+    pub id: String,
+    pub name: SharedString,
+    pub read: SharedString,
+    pub ui: SharedString,
+    pub note_italic: bool,
+    /// Notes are set in the interface face instead of the reading face.
+    pub note_ui: bool,
+    pub r_control: f32,
+    pub r_pop: f32,
+    pub r_cover: f32,
+    /// Floating things sit on a shadow; otherwise inside a 1 px outline.
+    pub shadow: bool,
+    pub ui_scale: f32,
+    pub title_weight: f32,
+    pub heading_weight: f32,
+    pub light: Colors,
+    pub dark: Colors,
+}
+
+fn hex(value: &str) -> Option<u32> {
+    let digits = value.strip_prefix('#')?;
+    (digits.len() == 6)
+        .then(|| u32::from_str_radix(digits, 16).ok())
+        .flatten()
+}
+
+impl Theme {
+    fn base() -> Self {
+        Self::parse_over(None, "margin", MARGIN)
+    }
+
+    /// Reads a theme file. Anything missing or unreadable keeps Margin's value, so a theme
+    /// can be three lines long and a typo cannot break a screen.
+    pub fn parse(id: &str, source: &str) -> Self {
+        Self::parse_over(Some(Self::base()), id, source)
+    }
+
+    fn parse_over(base: Option<Self>, id: &str, source: &str) -> Self {
+        let blank = Colors {
+            paper: 0xffffff,
+            desk: 0xf4f4f4,
+            side: 0xffffff,
+            print: 0,
+            quiet: 0x555555,
+            faint: 0x808080,
+            rule: 0xdddddd,
+            ink: 0x1f3fa8,
+            tick: 0x1f3fa8,
+            wash: 0xdfe6fa,
+            wash_soft: 0xeef1fb,
+            select: 0xb9c8f5,
+            warn: 0x8a5a00,
+            stop: 0xa1271a,
+        };
+        let mut theme = base.unwrap_or(Self {
+            id: String::new(),
+            name: id.to_owned().into(),
+            read: "Literata".into(),
+            ui: "Source Sans 3".into(),
+            note_italic: true,
+            note_ui: false,
+            r_control: 2.,
+            r_pop: 4.,
+            r_cover: 1.,
+            shadow: true,
+            ui_scale: 1.,
+            title_weight: 400.,
+            heading_weight: 500.,
+            light: blank,
+            dark: blank,
+        });
+        theme.id = id.to_owned();
+        theme.name = id.to_owned().into();
+        let mut section = "";
+        for line in source.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                section = match name.trim() {
+                    "light" => "light",
+                    "dark" => "dark",
+                    _ => "?",
+                };
+                continue;
+            }
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let (key, value) = (key.trim(), value.trim());
+            let number = value.parse::<f32>().ok().filter(|n| n.is_finite());
+            match section {
+                "light" | "dark" => {
+                    if let Some(color) = hex(value) {
+                        let set = if section == "light" {
+                            &mut theme.light
+                        } else {
+                            &mut theme.dark
+                        };
+                        set.set(key, color);
+                    }
+                }
+                "" => match key {
+                    "name" if !value.is_empty() => theme.name = value.to_owned().into(),
+                    "read" if !value.is_empty() => theme.read = value.to_owned().into(),
+                    "ui" if !value.is_empty() => theme.ui = value.to_owned().into(),
+                    "note-style" => theme.note_italic = value == "italic",
+                    "note-face" => theme.note_ui = value == "ui",
+                    "float" => theme.shadow = value != "outline",
+                    "r-control" => theme.r_control = number.unwrap_or(2.).clamp(0., 12.),
+                    "r-pop" => theme.r_pop = number.unwrap_or(4.).clamp(0., 16.),
+                    "r-cover" => theme.r_cover = number.unwrap_or(1.).clamp(0., 8.),
+                    "ui-scale" => theme.ui_scale = number.unwrap_or(1.).clamp(0.8, 1.2),
+                    "title-weight" => {
+                        theme.title_weight = number.unwrap_or(400.).clamp(100., 900.)
+                    }
+                    "heading-weight" => {
+                        theme.heading_weight = number.unwrap_or(500.).clamp(100., 900.)
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        theme
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Theme {
-    DataDeck,
+pub enum Mode {
+    /// Follow the system's light or dark setting.
     #[default]
-    Serif,
+    Auto,
+    Light,
+    Dark,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Preference {
+    theme: String,
+    #[serde(default)]
+    mode: Mode,
+}
+
+/// The themes on this Mac, which one is chosen, and light or dark.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Look {
+    pub themes: Vec<Theme>,
+    pub current: usize,
+    pub mode: Mode,
+    pub system_dark: bool,
+}
+
+impl gpui::Global for Look {}
+
+impl Look {
+    /// Writes the two built-in themes into `themes/` the first time, so there is a file to
+    /// copy, then reads every `.theme` file there. Built-ins always come first.
+    pub fn load(directory: &Path) -> Self {
+        let folder = directory.join("themes");
+        let _ = std::fs::create_dir_all(&folder);
+        for (id, source) in BUILT_IN {
+            let path = folder.join(format!("{id}.theme"));
+            if !path.exists() {
+                let _ = std::fs::write(path, source);
+            }
+        }
+        let mut themes: Vec<Theme> = BUILT_IN
+            .iter()
+            .map(|(id, source)| {
+                let edited = std::fs::read_to_string(folder.join(format!("{id}.theme")));
+                Theme::parse(id, edited.as_deref().unwrap_or(source))
+            })
+            .collect();
+        let mut extra = std::fs::read_dir(&folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "theme"))
+            .collect::<Vec<_>>();
+        extra.sort();
+        for path in extra {
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if BUILT_IN.iter().any(|(built, _)| *built == id) {
+                continue;
+            }
+            if let Ok(source) = std::fs::read_to_string(&path) {
+                themes.push(Theme::parse(id, &source));
+            }
+        }
+        let saved = std::fs::read(directory.join("appearance.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Preference>(&bytes).ok())
+            .unwrap_or_default();
+        Self {
+            current: themes.iter().position(|t| t.id == saved.theme).unwrap_or(0),
+            themes,
+            mode: saved.mode,
+            system_dark: false,
+        }
+    }
+
+    pub fn save(&self, directory: &Path) -> anyhow::Result<()> {
+        save_value(
+            directory,
+            "appearance.json",
+            &Preference {
+                theme: self.theme().id.clone(),
+                mode: self.mode,
+            },
+        )
+    }
+
+    pub fn theme(&self) -> &Theme {
+        &self.themes[self.current]
+    }
+    pub fn dark(&self) -> bool {
+        match self.mode {
+            Mode::Auto => self.system_dark,
+            Mode::Light => false,
+            Mode::Dark => true,
+        }
+    }
+    pub fn colors(&self) -> Colors {
+        if self.dark() {
+            self.theme().dark
+        } else {
+            self.theme().light
+        }
+    }
+
+    /// Everything the reading page needs, as CSS custom properties.
+    pub fn page(&self) -> serde_json::Value {
+        let theme = self.theme();
+        let mut vars = serde_json::Map::new();
+        for (key, value) in self.colors().pairs() {
+            vars.insert(format!("--{key}"), format!("#{value:06x}").into());
+        }
+        for (key, value) in [
+            ("--wash-light", theme.light.wash),
+            ("--select-light", theme.light.select),
+        ] {
+            vars.insert(key.into(), format!("#{value:06x}").into());
+        }
+        let face = |name: &SharedString| format!("\"{}\"", name.replace(['"', '\\', ';'], ""));
+        let read = format!("{},Georgia,serif", face(&theme.read));
+        let ui = format!("{},-apple-system,sans-serif", face(&theme.ui));
+        vars.insert(
+            "--note-face".into(),
+            if theme.note_ui { &ui } else { &read }.clone().into(),
+        );
+        vars.insert("--read".into(), read.into());
+        vars.insert("--ui".into(), ui.into());
+        vars.insert(
+            "--note-style".into(),
+            if theme.note_italic { "italic" } else { "normal" }.into(),
+        );
+        vars.insert(
+            "--note-size".into(),
+            if theme.note_ui { "12.5px" } else { "14.5px" }.into(),
+        );
+        for (key, value) in [
+            ("--r-control", theme.r_control),
+            ("--r-pop", theme.r_pop),
+            ("--r-cover", theme.r_cover),
+        ] {
+            vars.insert(key.into(), format!("{value}px").into());
+        }
+        vars.insert("--ui-scale".into(), theme.ui_scale.to_string().into());
+        vars.insert(
+            "--heading-weight".into(),
+            theme.heading_weight.to_string().into(),
+        );
+        let lift = match (theme.shadow, self.dark()) {
+            (false, _) => "0 0 0 1px var(--print)",
+            (true, false) => "0 1px 2px rgba(22,23,26,.08),0 10px 32px rgba(22,23,26,.14)",
+            (true, true) => "0 1px 2px rgba(0,0,0,.5),0 10px 32px rgba(0,0,0,.6)",
+        };
+        vars.insert("--lift".into(), lift.into());
+        serde_json::json!({
+            "vars": vars,
+            "dark": self.dark(),
+            "theme": theme.id,
+            "mode": self.mode,
+            "themes": self.themes.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name.as_ref()})).collect::<Vec<_>>(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,9 +373,9 @@ pub struct ReadingSize(pub u8);
 impl gpui::Global for ReadingSize {}
 
 impl ReadingSize {
-    pub const DEFAULT: u8 = 21;
+    pub const DEFAULT: u8 = 18;
     pub const MIN: u8 = 15;
-    pub const MAX: u8 = 34;
+    pub const MAX: u8 = 24;
 
     pub fn load(directory: &Path) -> Self {
         let saved = std::fs::read(directory.join("reading-size.json"))
@@ -50,58 +406,6 @@ fn save_value(directory: &Path, filename: &str, value: &impl Serialize) -> anyho
     Ok(())
 }
 
-impl gpui::Global for Theme {}
-
-impl Theme {
-    pub fn load(directory: &Path) -> Self {
-        std::fs::read(directory.join("appearance.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
-    }
-
-    pub fn save(self, directory: &Path) -> anyhow::Result<()> {
-        save_value(directory, "appearance.json", &self)
-    }
-
-    pub fn palette(self) -> Palette {
-        match self {
-            Self::Serif => Palette {
-                paper: 0xfcfbf8,
-                rail: 0xf8f7f1,
-                ink: 0x26241f,
-                muted: 0x696b61,
-                rule: 0xdedbd4,
-                hover: 0xf2eee6,
-                accent: 0x9b461a,
-                heading: "Georgia",
-            },
-            Self::DataDeck => Palette {
-                paper: 0xffffff,
-                rail: 0xffffff,
-                ink: 0x151515,
-                muted: 0x595959,
-                rule: 0xdedede,
-                hover: 0xfff7ed,
-                accent: 0xb8410c,
-                heading: "IBM Plex Sans",
-            },
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Palette {
-    pub paper: u32,
-    pub rail: u32,
-    pub ink: u32,
-    pub muted: u32,
-    pub rule: u32,
-    pub hover: u32,
-    pub accent: u32,
-    pub heading: &'static str,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,22 +413,85 @@ mod tests {
     fn reading_size_is_bounded_and_survives_restart() {
         let dir = tempfile::tempdir().unwrap();
         let initial = ReadingSize::load(dir.path());
-        assert_eq!(initial.0, 21);
+        assert_eq!(initial.0, 18);
         assert_eq!(initial.adjusted(-100).0, ReadingSize::MIN);
         assert_eq!(initial.adjusted(100).0, ReadingSize::MAX);
         initial.adjusted(3).save(dir.path()).unwrap();
-        assert_eq!(ReadingSize::load(dir.path()).0, 24);
+        assert_eq!(ReadingSize::load(dir.path()).0, 21);
     }
 
     #[test]
-    fn appearance_is_local_and_survives_restart() {
+    fn built_in_themes_match_the_design_tokens() {
+        let margin = Theme::parse("margin", MARGIN);
+        assert_eq!(margin.name.as_ref(), "Margin");
+        assert_eq!(margin.read.as_ref(), "Literata");
+        assert_eq!(margin.ui.as_ref(), "Source Sans 3");
+        assert_eq!(margin.light.paper, 0xfbfbf8);
+        assert_eq!(margin.light.ink, 0x1f3fa8);
+        assert_eq!(margin.dark.ink, 0x9db2ff);
+        assert_eq!((margin.r_control, margin.r_pop, margin.r_cover), (2., 4., 1.));
+        assert!(margin.note_italic && margin.shadow && !margin.note_ui);
+        let mono = Theme::parse("mono", MONO);
+        assert_eq!(mono.ui.as_ref(), "IBM Plex Mono");
+        assert_eq!(mono.read.as_ref(), "Source Sans 3");
+        assert_eq!(mono.light.wash, 0xffef9f);
+        assert_eq!(mono.light.tick, 0xe0b400);
+        assert_eq!(mono.r_control, 0.);
+        assert!(!mono.note_italic && !mono.shadow && mono.note_ui);
+        // The reader's colour is never the label colour's job in Margin.
+        assert_ne!(margin.light.ink, margin.light.print);
+    }
+
+    #[test]
+    fn a_short_or_broken_theme_file_keeps_margin_values() {
+        let theme = Theme::parse("mine", "name: Mine\n[light]\nink: #AA0000\nwash: nonsense\n");
+        assert_eq!(theme.name.as_ref(), "Mine");
+        assert_eq!(theme.light.ink, 0xaa0000);
+        assert_eq!(theme.light.wash, 0xdfe6fa);
+        assert_eq!(theme.dark.paper, 0x17181b);
+        assert_eq!(theme.read.as_ref(), "Literata");
+    }
+
+    #[test]
+    fn themes_are_files_you_can_copy_and_the_choice_survives_restart() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(Theme::load(dir.path()), Theme::Serif);
-        Theme::DataDeck.save(dir.path()).unwrap();
-        assert_eq!(Theme::load(dir.path()), Theme::DataDeck);
-        Theme::Serif.save(dir.path()).unwrap();
-        assert_eq!(Theme::load(dir.path()), Theme::Serif);
-        std::fs::write(dir.path().join("appearance.json"), b"bad").unwrap();
-        assert_eq!(Theme::load(dir.path()), Theme::Serif);
+        let mut look = Look::load(dir.path());
+        assert_eq!(look.theme().id, "margin");
+        assert_eq!(look.mode, Mode::Auto);
+        assert!(dir.path().join("themes/margin.theme").is_file());
+        assert!(dir.path().join("themes/mono.theme").is_file());
+        std::fs::write(
+            dir.path().join("themes/sepia.theme"),
+            "name: Sepia\n[light]\npaper: #F4ECD8\n",
+        )
+        .unwrap();
+        look.current = 1;
+        look.mode = Mode::Dark;
+        look.save(dir.path()).unwrap();
+        let look = Look::load(dir.path());
+        assert_eq!(look.theme().id, "mono");
+        assert!(look.dark());
+        assert_eq!(look.colors().paper, 0x0f0f0f);
+        assert_eq!(look.themes.len(), 3);
+        assert_eq!(look.themes[2].light.paper, 0xf4ecd8);
+        // An older preference file from the prototype falls back to the default.
+        std::fs::write(dir.path().join("appearance.json"), b"\"serif\"").unwrap();
+        assert_eq!(Look::load(dir.path()).theme().id, "margin");
+    }
+
+    #[test]
+    fn the_reading_page_receives_the_theme_as_css_variables() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut look = Look::load(dir.path());
+        let page = look.page();
+        assert_eq!(page["vars"]["--paper"], "#fbfbf8");
+        assert_eq!(page["vars"]["--note-style"], "italic");
+        assert_eq!(page["dark"], false);
+        look.current = 1;
+        let page = look.page();
+        assert_eq!(page["vars"]["--wash"], "#ffef9f");
+        assert_eq!(page["vars"]["--r-pop"], "0px");
+        assert!(page["vars"]["--ui"].as_str().unwrap().contains("IBM Plex Mono"));
+        assert_eq!(page["themes"][1]["name"], "Mono");
     }
 }

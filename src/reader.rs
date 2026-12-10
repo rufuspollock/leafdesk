@@ -1,5 +1,6 @@
 use crate::book::Book;
 use crate::store::{Note, State};
+use crate::ui::Skin;
 use gpui::{prelude::*, *};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -11,11 +12,18 @@ mod native;
 #[path = "reader/platform.rs"]
 mod native;
 mod shell;
+pub(crate) use shell::FACES;
 use native::Surface;
 
 pub enum ReaderEvent {
     Open(PathBuf),
     AdjustSize(i8),
+    Library,
+    Find,
+    Look {
+        theme: Option<String>,
+        mode: Option<crate::theme::Mode>,
+    },
 }
 impl EventEmitter<ReaderEvent> for Reader {}
 
@@ -32,7 +40,8 @@ enum Message {
     },
     Rails {
         toc: bool,
-        margin: bool,
+        aa: bool,
+        notes: bool,
     },
     Open {
         path: PathBuf,
@@ -59,10 +68,28 @@ enum Message {
     Remove {
         id: String,
     },
+    Look {
+        theme: Option<String>,
+        mode: Option<crate::theme::Mode>,
+    },
+    Copy {
+        text: String,
+    },
+    Find,
+    Activity,
+    Themes,
     SurfaceError {
         message: String,
     },
     Terminated,
+}
+
+/// Which of the page's panels is open, so its word in the top line can be set in print.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct Rails {
+    toc: bool,
+    aa: bool,
+    notes: bool,
 }
 
 pub struct Reader {
@@ -73,10 +100,13 @@ pub struct Reader {
     tx: async_channel::Sender<String>,
     surface: Rc<RefCell<Option<Surface>>>,
     chapter: usize,
+    offset: f32,
     search_quote: Option<String>,
-    toc: bool,
-    margin: bool,
+    rails: Rails,
     ready: bool,
+    /// The top and bottom lines fade after two seconds without pointer movement.
+    resting: bool,
+    stirred: u64,
 }
 impl Reader {
     pub fn new(book: Book, cx: &mut Context<Self>) -> Self {
@@ -101,7 +131,8 @@ impl Reader {
             .as_ref()
             .map_or(0, |s| s.position.chapter)
             .min(book.chapters.len().saturating_sub(1));
-        Self {
+        let offset = state.as_ref().map_or(0., |s| s.position.offset);
+        let mut reader = Self {
             book,
             state,
             warning,
@@ -109,15 +140,25 @@ impl Reader {
             tx,
             surface: Default::default(),
             chapter,
+            offset,
             search_quote: None,
-            toc: false,
-            margin: false,
+            rails: Rails::default(),
             ready: false,
-        }
+            resting: false,
+            stirred: 0,
+        };
+        reader.stir(cx);
+        reader
     }
-    pub fn set_theme(&self, theme: crate::Theme, cx: &mut Context<Self>) {
+    pub fn path(&self) -> &std::path::Path {
+        &self.book.path
+    }
+    pub fn is_paper(&self) -> bool {
+        self.book.format == "PDF"
+    }
+    pub fn set_look(&self, cx: &mut Context<Self>) {
         if self.ready {
-            self.eval("setTheme", json!(theme));
+            self.eval("setLook", cx.global::<crate::theme::Look>().page());
         }
         cx.notify();
     }
@@ -137,12 +178,35 @@ impl Reader {
     pub fn open_passage(&mut self, chapter: &str, quote: &str) {
         if let Some(index) = self.book.chapters.iter().position(|c| c.id == chapter) {
             self.chapter = index;
+            self.offset = 0.;
             self.search_quote = Some(quote.to_owned());
             if self.ready {
                 self.eval("page", self.page(0., None, None));
                 self.search_quote = None;
             }
         }
+    }
+    /// Pointer movement brings the top and bottom lines back; two quiet seconds fade them.
+    pub fn stir(&mut self, cx: &mut Context<Self>) {
+        self.stirred += 1;
+        let stirred = self.stirred;
+        if self.resting {
+            self.resting = false;
+            cx.notify();
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, |reader, cx| {
+                let open = reader.rails.toc || reader.rails.aa || reader.rails.notes;
+                if reader.stirred == stirred && !open && reader.ready {
+                    reader.resting = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
     fn eval(&self, name: &str, arg: Value) {
         if let Some(view) = self.surface.borrow().as_ref() {
@@ -151,16 +215,7 @@ impl Reader {
     }
     fn page(&self, offset: f32, note: Option<String>, fragment: Option<String>) -> Value {
         let chapter = &self.book.chapters[self.chapter];
-        let source = if self.book.title.eq_ignore_ascii_case(&chapter.title) {
-            if self.book.author.is_empty() {
-                self.book.format.clone()
-            } else {
-                self.book.author.clone()
-            }
-        } else {
-            self.book.title.clone()
-        };
-        let page = if self.book.format == "PDF" {
+        let page = if self.is_paper() {
             crate::book::pdf_page_html(&self.book, self.chapter).map(std::borrow::Cow::Owned)
         } else {
             Ok(std::borrow::Cow::Borrowed(chapter.html.as_str()))
@@ -172,7 +227,54 @@ impl Reader {
                 Some(format!("Couldn’t render this page. {error:#}")),
             ),
         };
-        json!({"index":self.chapter,"source":source,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote})
+        json!({"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote})
+    }
+    /// How far through the book, by length of text, and the minutes left in this chapter.
+    fn progress(&self) -> (f32, usize) {
+        let lengths: Vec<usize> = self.book.chapters.iter().map(|c| c.text.len()).collect();
+        let total: usize = lengths.iter().sum();
+        let here = lengths.get(self.chapter).copied().unwrap_or(0) as f32;
+        let offset = self.offset.clamp(0., 1.);
+        let fraction = if total == 0 {
+            (self.chapter as f32 + offset) / self.book.chapters.len().max(1) as f32
+        } else {
+            (lengths[..self.chapter].iter().sum::<usize>() as f32 + here * offset) / total as f32
+        };
+        // About six characters to a word and 240 words a minute.
+        let minutes = (here * (1. - offset) / 6. / 240.).ceil() as usize;
+        (fraction.clamp(0., 1.), minutes)
+    }
+    /// Where notes on this book are saved, as the page says it and as a path.
+    fn saved_to(&self) -> (String, String) {
+        let path = crate::store::write_path(&self.book);
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let place = if self.book.path.is_dir() && path.starts_with(&self.book.path) {
+            "in the book’s folder"
+        } else if path.parent() == self.book.path.parent() {
+            "beside the book"
+        } else {
+            "in your library’s Notes folder"
+        };
+        (
+            format!("Saved to {name}, {place}"),
+            crate::ui::tilde(&path),
+        )
+    }
+    fn save_position(&mut self) {
+        if let Some(state) = self.state.as_mut() {
+            state.position.chapter = self.chapter;
+            state.position.offset = self.offset.clamp(0., 1.);
+            if let Err(e) = state.save(&self.book) {
+                self.eval(
+                    "error",
+                    json!(format!("Couldn’t save your reading position: {e:#}")),
+                );
+            }
+        }
     }
     fn receive(&mut self, message: Message, cx: &mut Context<Self>) {
         match message {
@@ -186,6 +288,11 @@ impl Reader {
                 }
             }
             Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
+            Message::Find => cx.emit(ReaderEvent::Find),
+            Message::Look { theme, mode } => cx.emit(ReaderEvent::Look { theme, mode }),
+            Message::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            Message::Activity => self.stir(cx),
+            Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),
             Message::Ready => {
                 self.ready = true;
                 let ids = self.book.chapters.iter().map(|c| &c.id).collect::<Vec<_>>();
@@ -196,33 +303,26 @@ impl Reader {
                     .map(|c| &c.title)
                     .collect::<Vec<_>>();
                 let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
-                let offset = self.state.as_ref().map_or(0., |s| s.position.offset);
-                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"theme":cx.global::<crate::Theme>(),"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
+                let (saved_line, saved_where) = self.saved_to();
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":self.page(self.offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }
                 self.search_quote = None;
                 cx.notify();
             }
-            Message::Rails { toc, margin } => {
-                self.toc = toc;
-                self.margin = margin;
+            Message::Rails { toc, aa, notes } => {
+                self.rails = Rails { toc, aa, notes };
+                self.stir(cx);
                 cx.notify();
             }
             Message::Position { chapter, offset } => {
                 if chapter != self.chapter || !offset.is_finite() {
                     return;
                 }
-                if let Some(state) = self.state.as_mut() {
-                    state.position.chapter = chapter;
-                    state.position.offset = offset.clamp(0., 1.);
-                    if let Err(e) = state.save(&self.book) {
-                        self.eval(
-                            "error",
-                            json!(format!("Couldn’t save your reading position: {e:#}")),
-                        );
-                    }
-                }
+                self.offset = offset.clamp(0., 1.);
+                self.save_position();
+                cx.notify();
             }
             Message::Chapter {
                 index,
@@ -233,16 +333,8 @@ impl Reader {
                     return;
                 }
                 self.chapter = index;
-                if let Some(state) = self.state.as_mut() {
-                    state.position.chapter = index;
-                    state.position.offset = 0.;
-                    if let Err(e) = state.save(&self.book) {
-                        self.eval(
-                            "error",
-                            json!(format!("Couldn’t save your reading position: {e:#}")),
-                        );
-                    }
-                }
+                self.offset = 0.;
+                self.save_position();
                 self.eval("page", self.page(0., note, fragment));
                 cx.notify();
             }
@@ -325,36 +417,42 @@ impl Reader {
             }
         }
     }
-    fn button(
+    /// One of the words in the top line. Words, not buttons: print when its panel is open.
+    fn word(
         &self,
         id: &'static str,
         label: impl Into<SharedString>,
         active: bool,
-        enabled: bool,
+        skin: &Skin,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let colors = cx.global::<crate::Theme>().palette();
+        let print = skin.c.print;
         div()
             .id(id)
-            .px_2()
-            .py_1()
-            .rounded_sm()
-            .text_size(px(12.))
-            .when(active, |d| {
-                d.bg(rgb(colors.hover)).text_color(rgb(colors.accent))
-            })
-            .when(!enabled, |d| d.text_color(rgb(0xa6a59c)))
-            .when(enabled, |d| {
-                d.cursor_pointer()
-                    .hover(move |s| s.bg(rgb(colors.hover)))
-                    .on_click(cx.listener(move |this, _, _, _| this.eval("command", json!(id))))
-            })
+            .h(px(32.))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .when(active, |d| d.text_color(rgb(print)))
+            .hover(move |s| s.text_color(rgb(print)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if id == "library" {
+                    cx.emit(ReaderEvent::Library)
+                } else {
+                    this.eval("command", json!(id))
+                }
+            }))
             .child(label.into())
     }
 }
 impl Render for Reader {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = cx.global::<crate::Theme>().palette();
+        let skin = Skin::of(cx);
+        let paper = rgb(if self.is_paper() {
+            skin.c.desk
+        } else {
+            skin.c.paper
+        });
         if let Some(message) = &self.surface_error {
             return div()
                 .p_6()
@@ -365,47 +463,132 @@ impl Render for Reader {
         let tx = self.tx.clone();
         let total = self.book.chapters.len();
         let notes = self.state.as_ref().map_or(0, |s| s.notes.len());
-        let meta = format!("{}  /  {}", self.chapter + 1, total);
-        let footer = div()
+        let chapter_title = self
+            .book
+            .chapters
+            .get(self.chapter)
+            .map(|c| c.title.as_str())
+            .unwrap_or_default();
+        let middle = if self.is_paper() {
+            if self.book.author.is_empty() {
+                self.book.title.clone()
+            } else {
+                format!("{} · {}", self.book.title, self.book.author)
+            }
+        } else if chapter_title.is_empty() || chapter_title.eq_ignore_ascii_case(&self.book.title)
+        {
+            self.book.title.clone()
+        } else {
+            format!("{} · {}", self.book.title, chapter_title)
+        };
+        let (fraction, minutes) = self.progress();
+        let (left, right) = if self.is_paper() {
+            (
+                format!("Page {} of {total}", self.chapter + 1),
+                crate::ui::tilde(&self.book.path),
+            )
+        } else {
+            (
+                format!("{}% of the book", (fraction * 100.).round() as usize),
+                match minutes {
+                    0 => "End of this chapter".to_owned(),
+                    1 => "1 minute left in this chapter".to_owned(),
+                    n => format!("{n} minutes left in this chapter"),
+                },
+            )
+        };
+        let top = div()
+            .h(px(52.))
+            .w_full()
             .flex()
-            .flex_none()
             .items_center()
-            .h(px(38.))
-            .px_3()
-            .bg(rgb(colors.rail))
-            .border_t_1()
-            .border_color(rgb(colors.rule))
-            .text_color(rgb(colors.muted))
-            .child(self.button("toc", "Contents", self.toc, self.ready, cx))
-            .child(self.button("previous", "←", false, self.ready && self.chapter > 0, cx))
+            .gap(px(18.))
+            .pl(px(92.))
+            .pr(px(20.))
+            .text_size(skin.label(13.5))
+            .text_color(rgb(skin.c.faint))
+            .child(self.word("library", "‹ Library", false, &skin, cx))
             .child(
                 div()
-                    .font_family("IBM Plex Mono")
-                    .text_size(px(11.))
-                    .px_1()
-                    .child(meta),
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(rgb(skin.c.quiet))
+                            .child(middle),
+                    ),
             )
-            .child(self.button(
-                "next",
-                "→",
-                false,
-                self.ready && self.chapter + 1 < total,
+            .child(self.word(
+                "toc",
+                if self.is_paper() { "Pages" } else { "Contents" },
+                self.rails.toc,
+                &skin,
                 cx,
             ))
-            .child(div().flex_1())
-            .child(div().h(px(14.)).w(px(1.)).mx_2().bg(rgb(colors.rule)))
-            .child(self.button(
-                "margin",
-                format!("Marginalia · {notes}"),
-                self.margin,
-                self.ready,
+            .child(self.word("aa", "Aa", self.rails.aa, &skin, cx))
+            .child(self.word(
+                "notes",
+                format!("Notes {notes}"),
+                self.rails.notes,
+                &skin,
                 cx,
             ));
+        let foot = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .h(px(40.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(24.))
+                    .px(px(20.))
+                    .text_size(skin.label(12.5))
+                    .text_color(rgb(skin.c.faint))
+                    .child(div().flex_none().child(left))
+                    .child(div().min_w_0().truncate().child(right)),
+            )
+            .when(!self.is_paper(), |foot| {
+                foot.child(
+                    div().h(px(2.)).w_full().bg(rgb(skin.c.rule)).child(
+                        div()
+                            .h_full()
+                            .w(gpui::relative(fraction))
+                            .bg(rgb(skin.c.print)),
+                    ),
+                )
+            });
+        // Fading is the one piece of motion here: 400 ms out, and straight back in.
+        let fade = |content: Div, key: &'static str| {
+            if self.resting {
+                content
+                    .with_animation(
+                        (key, self.stirred as usize),
+                        Animation::new(std::time::Duration::from_millis(400)),
+                        |el, t| el.opacity(1. - t),
+                    )
+                    .into_any_element()
+            } else {
+                content.into_any_element()
+            }
+        };
         div()
+            .id("reader")
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(colors.paper))
+            .bg(paper)
+            .font_family(skin.ui.clone())
+            .on_mouse_move(cx.listener(|this, _, _, cx| this.stir(cx)))
+            .child(div().h(px(52.)).flex_none().child(fade(top, "top")))
             .child(
                 canvas(
                     move |bounds, window, cx| {
@@ -426,6 +609,7 @@ impl Render for Reader {
                 .flex_1()
                 .min_h_0(),
             )
-            .child(footer).into_any_element()
+            .child(div().flex_none().child(fade(foot, "foot")))
+            .into_any_element()
     }
 }

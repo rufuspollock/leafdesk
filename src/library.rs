@@ -1,3 +1,7 @@
+//! The library: folders down the left, every book in them, the selected book's margin on the
+//! right, and the find bar over all of it. Drawn to docs/design/mockups/library.html and
+//! adding.html. The index, capture and import engines live in the modules below and are
+//! untouched by how this is drawn.
 #[cfg(target_os = "macos")]
 mod browser_drop;
 pub mod capture;
@@ -7,16 +11,22 @@ pub mod covers;
 mod field;
 pub(crate) mod identifiers;
 mod index;
+mod parts;
+mod sheet;
+use crate::ui::{Skin, count, hsl, tilde};
 use field::{QueryEvent, QueryField};
 use gpui::{
-    App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, KeyBinding, PathPromptOptions,
-    Stateful, Task, Window, actions, div, prelude::*, px, rgb, uniform_list,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
+    FontWeight, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString,
+    Stateful, Task, UniformListScrollHandle, Window, WindowControlArea, actions, div,
+    prelude::*, px, relative, rgb, uniform_list,
 };
 use index::SearchHit;
-pub use index::{Passage, index_path, search};
+pub use index::{Passage, Shelf, Tally, index_path, search};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq)]
 enum SourceInput {
@@ -41,23 +51,13 @@ fn source_input(text: &str) -> Option<SourceInput> {
     };
     (path.is_absolute() && path.exists()).then_some(SourceInput::File(path))
 }
-fn clipboard_sources(cx: &App) -> Option<Vec<SourceInput>> {
+/// Book files copied in Finder or a browser, if that is what the clipboard holds.
+fn clipboard_files() -> Option<Vec<SourceInput>> {
     #[cfg(target_os = "macos")]
-    {
-        let files = browser_drop::clipboard_files();
-        if !files.is_empty() {
-            return Some(files.into_iter().map(SourceInput::File).collect());
-        }
-    }
+    let files = browser_drop::clipboard_files();
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    {
-        let files = clipboard_files::read();
-        if !files.is_empty() {
-            return Some(files.into_iter().map(SourceInput::File).collect());
-        }
-    }
-    let text = cx.read_from_clipboard()?.text()?;
-    pasted_text(&text)
+    let files = clipboard_files::read();
+    (!files.is_empty()).then(|| files.into_iter().map(SourceInput::File).collect())
 }
 fn pasted_text(text: &str) -> Option<Vec<SourceInput>> {
     let mut lines = text.trim().lines();
@@ -76,78 +76,229 @@ fn pasted_text(text: &str) -> Option<Vec<SourceInput>> {
         .collect::<Option<Vec<_>>>()?;
     (!inputs.is_empty()).then_some(inputs)
 }
+/// What a pasted line is, in the reader's words.
+fn kind_of(text: &str, input: &SourceInput) -> (&'static str, &'static str) {
+    match input {
+        SourceInput::File(path) if path.is_dir() => ("a folder", "Add this folder"),
+        SourceInput::File(_) => ("a file", "Add this file"),
+        SourceInput::Markdown(_) => ("Markdown", "Add this text"),
+        SourceInput::Url(_) => {
+            let text = text.trim();
+            if identifiers::isbn(text).is_some() {
+                ("an ISBN", "Add the book with this ISBN")
+            } else if text.starts_with("10.") || text.to_ascii_lowercase().contains("doi") {
+                ("a DOI", "Add the paper with this DOI")
+            } else {
+                ("a link", "Add what is at this link")
+            }
+        }
+    }
+}
 
 pub struct OpenBook(pub PathBuf, pub Option<Passage>);
-actions!(leafdesk_library, [FocusSearch, CapturePaste]);
+/// The find bar closed without opening anything.
+pub struct FindClosed;
+actions!(
+    leafdesk_library,
+    [
+        CapturePaste,
+        Up,
+        Down,
+        OpenChosen,
+        Reveal,
+        Dismiss,
+        ListView,
+        CoversView
+    ]
+);
 
 pub fn bind_keys(cx: &mut App) {
     field::bind(cx);
-    cx.bind_keys([KeyBinding::new(
-        "secondary-f",
-        FocusSearch,
-        Some("LeafdeskLibrary"),
-    )]);
+    let library = Some("LeafdeskLibrary");
+    cx.bind_keys([
+        KeyBinding::new("up", Up, library),
+        KeyBinding::new("down", Down, library),
+        KeyBinding::new("enter", OpenChosen, Some("LeafdeskLibrary && !LeafdeskQuery")),
+        KeyBinding::new("secondary-enter", Reveal, library),
+        KeyBinding::new("escape", Dismiss, Some("LeafdeskLibrary && !LeafdeskQuery")),
+        KeyBinding::new("secondary-1", ListView, library),
+        KeyBinding::new("secondary-2", CoversView, library),
+    ]);
 }
 
-const PAGE: usize = 250;
+const PAGE: usize = 5000;
+const SIDEBAR: f32 = 216.;
+const MARGIN: f32 = 300.;
+const ROW: f32 = 70.;
+
+#[derive(Clone, Copy, PartialEq)]
+enum View {
+    List,
+    Covers,
+}
+
+/// An imported Zotero collection: a page in the library's `Collections` folder.
+#[derive(Clone)]
+struct Collection {
+    name: String,
+    works: Vec<PathBuf>,
+}
+
+/// What the find bar is showing.
+#[derive(Default)]
+struct Find {
+    query: String,
+    hits: Vec<SearchHit>,
+    picked: usize,
+    took: Option<Duration>,
+    /// The query is something to add, not something to look for.
+    offer: Option<(SourceInput, &'static str, &'static str)>,
+}
+
+/// One line at the foot, only while something is happening and for five seconds after.
+struct Status {
+    parts: Vec<(String, bool)>,
+    busy: bool,
+}
 
 pub struct Library {
     field: Entity<QueryField>,
+    focus: FocusHandle,
     #[cfg(target_os = "macos")]
     drop_installed: bool,
-    roots: Vec<PathBuf>,
-    selected: Option<PathBuf>,
+    shelf: Shelf,
+    view: View,
     hits: Vec<SearchHit>,
-    limit: usize,
-    more: bool,
-    query: String,
-    status: Option<String>,
+    tally: Tally,
+    collections: Vec<Collection>,
+    more_collections: bool,
+    chosen: Option<PathBuf>,
+    latest: Vec<(String, String)>,
+    find: Option<Find>,
+    find_task: Option<Task<()>>,
+    status: Option<Status>,
+    status_turn: u64,
     indexing: Option<PathBuf>,
     progress: Option<(usize, usize)>,
     pending: VecDeque<(PathBuf, bool)>,
     read_task: Option<Task<()>>,
     initial_load: bool,
-    pending_submit: bool,
+    scroll: UniformListScrollHandle,
+    sheet: Option<sheet::Sheet>,
+    receipt: Option<sheet::Receipt>,
 }
 impl EventEmitter<OpenBook> for Library {}
+impl EventEmitter<FindClosed> for Library {}
+impl Focusable for Library {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+fn leaf_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+/// The folder dropped and pasted things are saved to. An ordinary folder.
+fn inbox() -> Option<PathBuf> {
+    capture::vault_root().ok()
+}
+/// A folder by its own name. The managed folder's records are shown as the Inbox.
+fn folder_name(path: &Path) -> String {
+    if inbox().is_some_and(|root| root.join("Sources") == path) {
+        "Inbox".into()
+    } else {
+        leaf_name(path)
+    }
+}
+fn folder_path(path: &Path) -> String {
+    match inbox() {
+        Some(root) if root.join("Sources") == path => tilde(&root),
+        _ => tilde(path),
+    }
+}
+fn format_name(format: &str) -> &str {
+    match format {
+        "Markdown" => "Markdown",
+        "EPUB" => "EPUB",
+        "PDF" => "PDF",
+        other => other,
+    }
+}
+fn read_collections(root: &Path) -> Vec<Collection> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root.join("Collections")) else {
+        return found;
+    };
+    let link = regex::Regex::new(r"\[\[([^\]|]+)\|").unwrap();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "md") {
+            continue;
+        }
+        let Ok(page) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let name = page
+            .lines()
+            .find_map(|l| l.strip_prefix("title: "))
+            .map(|t| t.trim().trim_matches(['"', '\'']).to_owned())
+            .unwrap_or_else(|| leaf_name(&path.with_extension("")));
+        let works = page
+            .split_once("\n## Works\n")
+            .map(|(_, list)| {
+                link.captures_iter(list)
+                    .map(|c| root.join("Sources").join(format!("{}.md", &c[1])))
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.push(Collection { name, works });
+    }
+    found.sort_by_key(|c| c.name.to_lowercase());
+    found
+}
 
 impl Library {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| QueryField::new("Search titles, authors, or passages", cx));
+        let field = cx.new(|cx| QueryField::new("Find a book, an author or a phrase", cx));
         cx.subscribe(&field, |this, _, event, cx| match event {
-            QueryEvent::Change(query) => {
-                this.query = query.clone();
-                this.limit = PAGE;
-                this.pending_submit = false;
-                this.read(cx);
+            QueryEvent::Change(query) => this.look_for(query.clone(), cx),
+            QueryEvent::Capture(inputs) => {
+                this.find = None;
+                cx.emit(FindClosed);
+                this.capture_inputs(inputs.clone(), cx)
             }
-            QueryEvent::Capture(inputs) => this.capture_inputs(inputs.clone(), cx),
-            QueryEvent::Submit => {
-                if this.read_task.is_some() {
-                    this.pending_submit = true;
-                } else {
-                    this.open_first(cx);
-                }
-            }
+            QueryEvent::Submit => this.accept(false, cx),
+            QueryEvent::Cancel => this.close_find(cx),
         })
         .detach();
         let mut library = Self {
             field,
+            focus: cx.focus_handle(),
             #[cfg(target_os = "macos")]
             drop_installed: false,
-            roots: Vec::new(),
-            selected: None,
+            shelf: Shelf::All,
+            view: View::List,
             hits: Vec::new(),
-            limit: PAGE,
-            more: false,
-            query: String::new(),
+            tally: Tally::default(),
+            collections: Vec::new(),
+            more_collections: false,
+            chosen: None,
+            latest: Vec::new(),
+            find: None,
+            find_task: None,
             status: None,
+            status_turn: 0,
             indexing: None,
             progress: None,
             pending: VecDeque::new(),
             read_task: None,
             initial_load: true,
-            pending_submit: false,
+            scroll: UniformListScrollHandle::new(),
+            sheet: None,
+            receipt: None,
         };
         if let Ok(vault) = capture::vault_root() {
             let sources = vault.join("Sources");
@@ -156,24 +307,231 @@ impl Library {
             }
         }
         library.read(cx);
+        library.offer_zotero_once(cx);
         library
     }
-    fn open_first(&self, cx: &mut Context<Self>) {
-        if let Some(hit) = self.hits.first() {
-            cx.emit(OpenBook(hit.reading_path.clone(), hit.passage.clone()));
-        }
-    }
+
+    // ---- what the list shows ----
     pub fn browse_all(&mut self, cx: &mut Context<Self>) {
-        self.field.update(cx, |field, cx| field.clear(cx));
-        self.choose(None, cx);
+        self.choose_shelf(Shelf::All, cx);
     }
-    pub fn paste_source(&mut self, cx: &mut Context<Self>) {
-        if let Some(inputs) = clipboard_sources(cx) {
-            self.capture_inputs(inputs, cx);
-        } else {
-            self.status = Some("Copy a link, DOI, ISBN or book file to add it.".into());
+    fn choose_shelf(&mut self, shelf: Shelf, cx: &mut Context<Self>) {
+        self.shelf = shelf;
+        self.chosen = None;
+        self.latest.clear();
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.read(cx);
+        cx.notify();
+    }
+    /// Reads the shelf, the counts and the reader's marks again. Called when anything on
+    /// disk may have changed: a folder soaked up, a note written, a book opened.
+    pub fn read(&mut self, cx: &mut Context<Self>) {
+        let shelf = self.shelf.clone();
+        let work = cx.background_executor().spawn(async move {
+            let conn = index::connect()?;
+            index::refresh_marks(&conn)?;
+            let collections = inbox().map(|root| read_collections(&root)).unwrap_or_default();
+            anyhow::Ok((
+                index::shelf(&conn, &shelf, PAGE)?,
+                index::tally(&conn)?,
+                index::roots(&conn)?,
+                collections,
+            ))
+        });
+        self.read_task = Some(cx.spawn(async move |this, cx| {
+            let loaded = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.read_task = None;
+                match loaded {
+                    Ok((hits, tally, roots, collections)) => {
+                        this.hits = hits;
+                        this.tally = tally;
+                        this.collections = collections;
+                        if this.initial_load {
+                            this.initial_load = false;
+                            for (path, collection) in roots {
+                                this.queue(path, collection);
+                            }
+                            this.advance(cx);
+                        }
+                        if let Some(chosen) = this.chosen.clone() {
+                            this.load_latest(chosen, cx);
+                        }
+                    }
+                    Err(e) => {
+                        this.initial_load = false;
+                        this.say(format!("Couldn’t read the library index. {e:#}"), cx);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+    fn chosen_hit(&self) -> Option<&SearchHit> {
+        let chosen = self.chosen.as_ref()?;
+        self.hits.iter().find(|h| &h.path == chosen)
+    }
+    fn choose(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.receipt = None;
+        self.latest.clear();
+        self.chosen = Some(path.clone());
+        self.load_latest(path, cx);
+        cx.notify();
+    }
+    fn load_latest(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let wanted = path.clone();
+        let work = cx
+            .background_executor()
+            .spawn(async move { index::latest_notes(&path, 3) });
+        cx.spawn(async move |this, cx| {
+            let latest = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.chosen.as_ref() == Some(&wanted) {
+                    this.latest = latest;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        if let Some(find) = self.find.as_mut() {
+            let last = find.hits.len().saturating_sub(1);
+            find.picked = find.picked.saturating_add_signed(by).min(last);
+            return cx.notify();
+        }
+        if self.hits.is_empty() {
+            return;
+        }
+        let at = self
+            .chosen
+            .as_ref()
+            .and_then(|c| self.hits.iter().position(|h| &h.path == c));
+        let next = match at {
+            Some(i) => i.saturating_add_signed(by).min(self.hits.len() - 1),
+            None => 0,
+        };
+        if self.view == View::List {
+            self.scroll.scroll_to_item(next, ScrollStrategy::Top);
+        }
+        self.choose(self.hits[next].path.clone(), cx);
+    }
+    fn open_hit(&self, hit: &SearchHit, cx: &mut Context<Self>) {
+        cx.emit(OpenBook(hit.reading_path.clone(), hit.passage.clone()));
+    }
+
+    // ---- the find bar ----
+    pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sheet.is_some() {
+            return;
+        }
+        if self.find.is_none() {
+            self.find = Some(Find::default());
+            self.field.update(cx, |field, cx| field.clear(cx));
+        }
+        window.focus(&self.field.read(cx).focus_handle(cx));
+        cx.notify();
+    }
+    pub fn finding(&self) -> bool {
+        self.find.is_some()
+    }
+    fn close_find(&mut self, cx: &mut Context<Self>) {
+        if self.find.take().is_some() {
+            self.find_task = None;
+            cx.emit(FindClosed);
             cx.notify();
         }
+    }
+    fn look_for(&mut self, query: String, cx: &mut Context<Self>) {
+        let Some(find) = self.find.as_mut() else {
+            return;
+        };
+        find.query = query.clone();
+        find.picked = 0;
+        find.offer = None;
+        if query.trim().is_empty() {
+            find.hits.clear();
+            find.took = None;
+            self.find_task = None;
+            return cx.notify();
+        }
+        if let Some(input) = source_input(&query) {
+            let (what, action) = kind_of(&query, &input);
+            find.hits.clear();
+            find.took = None;
+            find.offer = Some((input, what, action));
+            self.find_task = None;
+            return cx.notify();
+        }
+        let asked = query.clone();
+        let work = cx.background_executor().spawn(async move {
+            let started = Instant::now();
+            let conn = index::connect()?;
+            let mut hits = index::results(&conn, &query, None, Some(7))?;
+            let mine = index::note_hits(&conn, &query, 3)?;
+            hits.truncate(if mine.is_empty() { 7 } else { 5 });
+            hits.extend(mine);
+            anyhow::Ok((hits, started.elapsed()))
+        });
+        self.find_task = Some(cx.spawn(async move |this, cx| {
+            let found = work.await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(find) = this.find.as_mut() else {
+                    return;
+                };
+                if find.query != asked {
+                    return;
+                }
+                match found {
+                    Ok((hits, took)) => {
+                        find.hits = hits;
+                        find.took = Some(took);
+                    }
+                    Err(_) => find.hits.clear(),
+                }
+                cx.notify();
+            });
+        }));
+    }
+    /// Return in the find bar: open the picked result, or add what was pasted.
+    fn accept(&mut self, reveal: bool, cx: &mut Context<Self>) {
+        let Some(find) = self.find.as_ref() else {
+            return;
+        };
+        if let Some((input, ..)) = find.offer.clone() {
+            self.find = None;
+            cx.emit(FindClosed);
+            self.capture_inputs(vec![input], cx);
+            return cx.notify();
+        }
+        let Some(hit) = find.hits.get(find.picked).cloned() else {
+            return;
+        };
+        if reveal {
+            return cx.reveal_path(&hit.reading_path);
+        }
+        self.find = None;
+        self.open_hit(&hit, cx);
+        cx.notify();
+    }
+
+    // ---- adding ----
+    /// ⌘V anywhere in the library: copied files are added; copied text opens the find bar,
+    /// which says what it is and offers the one action.
+    pub fn paste_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(files) = clipboard_files() {
+            return self.capture_inputs(files, cx);
+        }
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return self.say("Copy a link, a DOI, an ISBN or a book file to add it.", cx);
+        };
+        if let Some(inputs) = pasted_text(&text)
+            && (inputs.len() > 1 || matches!(inputs[0], SourceInput::Markdown(_)))
+        {
+            return self.capture_inputs(inputs, cx);
+        }
+        self.open_find(window, cx);
+        self.field.update(cx, |field, cx| field.set(text.trim(), cx));
     }
     fn capture_inputs(&mut self, inputs: Vec<SourceInput>, cx: &mut Context<Self>) {
         for input in inputs {
@@ -196,7 +554,12 @@ impl Library {
         }
     }
     fn capture(&mut self, input: SourceInput, cx: &mut Context<Self>) {
-        self.status = Some("Saving source…".into());
+        let what = match &input {
+            SourceInput::File(path) => leaf_name(path),
+            SourceInput::Url(url) => url.clone(),
+            SourceInput::Markdown(_) => "the pasted text".into(),
+        };
+        self.busy(vec![("Adding ".into(), false), (what, true), ("…".into(), false)], cx);
         let job = cx.background_executor().spawn(async move {
             let vault = capture::vault_root()?;
             let saved = match input {
@@ -221,74 +584,31 @@ impl Library {
                             }
                         })
                         .detach();
-                        this.status = Some(
-                            saved
-                                .warning
-                                .unwrap_or_else(|| format!("Saved {}", saved.title)),
-                        );
-                        this.selected = None;
+                        match saved.warning {
+                            Some(warning) => this.say(warning, cx),
+                            None => this.settle(
+                                vec![
+                                    ("Added ".into(), false),
+                                    (saved.title.clone(), true),
+                                    (format!(" to the Inbox, {}.", tilde(&vault)), false),
+                                ],
+                                cx,
+                            ),
+                        }
+                        this.chosen = Some(saved.record.clone());
                         let next = (vault.join("Sources"), true);
                         if !this.pending.contains(&next) {
                             this.pending.push_back(next);
                         }
                         this.advance(cx);
                     }
-                    Err(e) => this.status = Some(format!("Couldn’t save source · {e:#}")),
+                    Err(e) => this.say(format!("Couldn’t add that. {e:#}"), cx),
                 }
                 cx.notify();
             });
         })
         .detach();
         cx.notify();
-    }
-    pub fn focus_search(&self, window: &mut Window, cx: &App) {
-        window.focus(&self.field.read(cx).focus_handle(cx));
-    }
-    fn read(&mut self, cx: &mut Context<Self>) {
-        let query = self.query.clone();
-        let limit = self.limit;
-        let root = self.selected.clone();
-        let work = cx.background_executor().spawn(async move {
-            let conn = index::connect()?;
-            anyhow::Ok((
-                index::results(&conn, &query, root.as_deref(), Some(limit + 1))?,
-                index::roots(&conn)?,
-            ))
-        });
-        self.read_task = Some(cx.spawn(async move |this, cx| {
-            let loaded = work.await;
-            let _ = this.update(cx, |this, cx| {
-                this.read_task = None;
-                match loaded {
-                    Ok((mut hits, roots)) => {
-                        this.more = hits.len() > limit;
-                        hits.truncate(limit);
-                        this.roots = roots
-                            .iter()
-                            .filter(|(_, directory)| *directory)
-                            .map(|(p, _)| p.clone())
-                            .collect();
-                        this.hits = hits;
-                        if this.initial_load {
-                            this.initial_load = false;
-                            for (path, collection) in roots {
-                                this.queue(path, collection);
-                            }
-                            this.advance(cx);
-                        }
-                        if this.pending_submit {
-                            this.pending_submit = false;
-                            this.open_first(cx);
-                        }
-                    }
-                    Err(e) => {
-                        this.initial_load = false;
-                        this.status = Some(format!("Couldn't read the library index · {e}"));
-                    }
-                }
-                cx.notify();
-            });
-        }));
     }
     fn queue(&mut self, path: PathBuf, collection: bool) {
         if self.indexing.as_ref() != Some(&path)
@@ -306,6 +626,7 @@ impl Library {
         };
         self.indexing = Some(path.clone());
         let (progress_tx, progress_rx) = async_channel::bounded(1);
+        let folder = path.clone();
         let job = cx.background_executor().spawn(async move {
             index::index_as(&mut index::connect()?, &path, collection, |i, total| {
                 let _ = progress_tx.try_send((i, total));
@@ -315,6 +636,16 @@ impl Library {
             while let Ok(progress) = progress_rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
                     this.progress = Some(progress);
+                    if collection {
+                        this.busy(
+                            vec![
+                                (format!("Found {} books so far in ", count(progress.0)), false),
+                                (folder_name(&folder), true),
+                                (". Nothing is moved or renamed.".into(), false),
+                            ],
+                            cx,
+                        );
+                    }
                     this.read(cx);
                     cx.notify();
                 });
@@ -322,17 +653,28 @@ impl Library {
             let outcome = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.indexing = None;
-                this.progress = None;
+                let watched = this.progress.take().is_some();
                 match outcome {
-                    Ok(errors) if !errors.is_empty() => {
-                        this.status = Some(format!(
-                            "{} file(s) could not be indexed · {}",
-                            errors.len(),
+                    Ok(errors) if !errors.is_empty() => this.say(
+                        format!(
+                            "{} could not be read. The first: {}",
+                            if errors.len() == 1 {
+                                "One file".to_owned()
+                            } else {
+                                format!("{} files", errors.len())
+                            },
                             errors[0]
-                        ))
+                        ),
+                        cx,
+                    ),
+                    Err(error) => this.say(format!("{error:#}"), cx),
+                    Ok(_) if collection && watched => this.receipt_for(folder.clone(), cx),
+                    _ => {
+                        if this.status.as_ref().is_some_and(|s| s.busy) && this.pending.is_empty()
+                        {
+                            this.status = None;
+                        }
                     }
-                    Err(error) => this.status = Some(format!("{error:#}")),
-                    _ => {}
                 }
                 this.read(cx);
                 this.advance(cx);
@@ -342,203 +684,1027 @@ impl Library {
         .detach();
         cx.notify();
     }
+    /// The line a finished folder leaves for five seconds: "214 books in library. Nothing was moved."
+    fn receipt_for(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let work = cx.background_executor().spawn({
+            let folder = folder.clone();
+            async move {
+                let conn = index::connect().ok()?;
+                let canonical = folder.canonicalize().unwrap_or(folder);
+                index::tally(&conn)
+                    .ok()?
+                    .folders
+                    .into_iter()
+                    .find(|(path, _)| *path == canonical)
+                    .map(|(_, n)| n)
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let found = work.await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(n) = found else { return };
+                this.settle(
+                    vec![
+                        (
+                            format!("{} {} in ", count(n), if n == 1 { "book" } else { "books" }),
+                            false,
+                        ),
+                        (folder_name(&folder), true),
+                        (". Nothing was moved.".into(), false),
+                    ],
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
     pub fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.status = None;
-        self.selected = Some(path.canonicalize().unwrap_or_else(|_| path.clone()));
+        let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
+        self.busy(
+            vec![
+                ("Looking in ".into(), false),
+                (folder_name(&canonical), true),
+                (". Nothing is moved or renamed.".into(), false),
+            ],
+            cx,
+        );
+        self.shelf = Shelf::Folder(canonical.clone());
+        self.chosen = None;
+        // The folder is in the sidebar at once; its books arrive as they are read.
+        if !self.tally.folders.iter().any(|(p, _)| *p == canonical) {
+            self.tally.folders.push((canonical, 0));
+        }
         self.hits.clear();
         self.queue(path, true);
         self.advance(cx);
     }
     pub fn add_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.queue(capture::managed_record(&path).unwrap_or(path), false);
-        self.advance(cx);
+        let record = capture::managed_record(&path).unwrap_or(path.clone());
+        let opened = cx.background_executor().spawn(async move {
+            if let Ok(conn) = index::connect() {
+                let _ = index::opened(&conn, &path);
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            opened.await;
+            let _ = this.update(cx, |this, cx| {
+                this.queue(record, false);
+                this.advance(cx);
+                this.read(cx);
+            });
+        })
+        .detach();
     }
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.status = None;
-        self.initial_load = true;
-        self.read(cx);
-    }
-    fn choose(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.selected = path;
-        self.limit = PAGE;
-        self.pending_submit = false;
-        self.read(cx);
-        cx.notify();
-    }
-    fn picker(&mut self, folder: bool, cx: &mut Context<Self>) {
-        let selection = cx.prompt_for_paths(PathPromptOptions {
-            files: !folder,
-            directories: folder,
-            multiple: false,
-            prompt: Some(
-                if folder {
-                    "Add collection"
-                } else {
-                    "Open book"
+    fn forget(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let name = folder_name(&folder);
+        let work = cx.background_executor().spawn(async move {
+            index::forget_folder(&mut index::connect()?, &folder)
+        });
+        cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let _ = this.update(cx, |this, cx| {
+                match done {
+                    Ok(()) => this.settle(
+                        vec![
+                            (name, true),
+                            (" is no longer shown. Its files are untouched.".into(), false),
+                        ],
+                        cx,
+                    ),
+                    Err(e) => this.say(format!("{e:#}"), cx),
                 }
-                .into(),
-            ),
+                this.choose_shelf(Shelf::All, cx);
+            });
+        })
+        .detach();
+    }
+    pub fn pick_folder(&mut self, cx: &mut Context<Self>) {
+        let selection = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Add folder".into()),
         });
         cx.spawn(async move |this, cx| {
             let result = selection.await;
             let _ = this.update(cx, |this, cx| match result {
                 Ok(Ok(Some(mut p))) => {
                     if let Some(path) = p.pop() {
-                        if folder {
-                            this.add_folder(path, cx);
-                        } else {
-                            cx.emit(OpenBook(path, None));
-                        }
+                        this.add_folder(path, cx);
                     }
                 }
-                Ok(Err(e)) => {
-                    this.status = Some(e.to_string());
-                    cx.notify();
-                }
+                Ok(Err(e)) => this.say(e.to_string(), cx),
                 _ => {}
             });
         })
         .detach();
     }
 
-    fn filter(
+    // ---- the status line ----
+    fn busy(&mut self, parts: Vec<(String, bool)>, cx: &mut Context<Self>) {
+        self.status_turn += 1;
+        self.status = Some(Status { parts, busy: true });
+        cx.notify();
+    }
+    /// A finished line: stays five seconds as a receipt, then goes.
+    fn settle(&mut self, parts: Vec<(String, bool)>, cx: &mut Context<Self>) {
+        self.status_turn += 1;
+        let turn = self.status_turn;
+        self.status = Some(Status { parts, busy: false });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(5)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.status_turn == turn {
+                    this.status = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+    pub fn say(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.settle(vec![(text.into(), false)], cx);
+    }
+    pub fn working(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.busy(vec![(text.into(), false)], cx);
+    }
+    pub fn quiet(&mut self, cx: &mut Context<Self>) {
+        if self.indexing.is_none() {
+            self.status = None;
+            cx.notify();
+        }
+    }
+
+    // ---- drawing ----
+    fn shelf_title(&self) -> String {
+        match &self.shelf {
+            Shelf::All => "All books".into(),
+            Shelf::Reading => "Reading".into(),
+            Shelf::WithNotes => "With notes".into(),
+            Shelf::AddedLately => "Added lately".into(),
+            Shelf::Folder(path) => folder_name(path),
+            Shelf::Set(name, _) => name.clone(),
+        }
+    }
+    fn item(
         &self,
-        id: usize,
-        label: String,
-        path: Option<PathBuf>,
+        id: impl Into<gpui::ElementId>,
+        name: String,
+        path: Option<String>,
+        n: Option<usize>,
+        shelf: Shelf,
+        skin: &Skin,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let colors = cx.global::<crate::Theme>().palette();
-        let active = path == self.selected;
+        let on = self.shelf == shelf && self.receipt.is_none();
+        let soft = skin.c.wash_soft;
         div()
-            .id(("collection", id))
-            .tab_index(0)
-            .cursor_pointer()
-            .flex_shrink_0()
-            .px_3()
-            .py_2()
-            .border_b_2()
-            .border_color(rgb(if active { colors.accent } else { colors.paper }))
-            .text_size(px(13.))
-            .font_weight(if active {
-                FontWeight::SEMIBOLD
-            } else {
-                FontWeight::NORMAL
-            })
-            .text_color(rgb(if active { colors.ink } else { colors.muted }))
-            .hover(move |s| s.bg(rgb(colors.hover)))
-            .child(label)
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(path.clone(), cx)))
-    }
-    fn row(&self, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let colors = cx.global::<crate::Theme>().palette();
-        let hit = &self.hits[i];
-        let path = hit.reading_path.clone();
-        let passage = hit.passage.clone();
-        let details = if !self.query.is_empty() && !hit.snippet.is_empty() {
-            hit.snippet.clone()
-        } else {
-            let parent = path
-                .parent()
-                .and_then(Path::file_name)
-                .and_then(|s| s.to_str())
-                .unwrap_or("");
-            if hit.author.is_empty() {
-                parent.to_owned()
-            } else {
-                format!("{}  ·  {}", hit.author, parent)
-            }
-        };
-        div()
-            .id(("work", i))
-            .tab_index(0)
-            .cursor_pointer()
-            .h(px(73.))
-            .w_full()
+            .id(id)
             .flex()
-            .items_center()
-            .gap_4()
-            .px_3()
-            .border_b_1()
-            .border_color(rgb(colors.rule))
-            .hover(move |row| row.bg(rgb(colors.hover)))
+            .justify_between()
+            .gap(px(8.))
+            .px(px(10.))
+            .py(px(6.))
+            .min_h(px(32.))
+            .rounded(skin.r_control)
+            .cursor_pointer()
+            .text_size(skin.label(14.))
+            .line_height(px(20.))
+            .when(on, |d| d.bg(rgb(soft)))
+            .when(!on, |d| d.hover(move |s| s.bg(hsl(soft).opacity(0.55))))
+            .on_click(cx.listener(move |this, _, _, cx| this.choose_shelf(shelf.clone(), cx)))
             .child(
                 div()
-                    .w(px(52.))
-                    .flex_shrink_0()
+                    .min_w_0()
                     .flex()
-                    .justify_center()
-                    .when_some(hit.cover.as_ref(), |s, path| {
-                        s.child(
-                            gpui::img(path.clone())
-                                .w(px(37.))
-                                .h(px(54.))
-                                .object_fit(gpui::ObjectFit::Contain),
-                        )
-                    })
-                    .when(hit.cover.is_none(), |s| {
-                        s.child(
+                    .flex_col()
+                    .child(div().truncate().child(name))
+                    .when_some(path, |d, path| {
+                        d.child(
                             div()
-                                .font_family("Menlo")
-                                .text_size(px(10.))
-                                .text_color(rgb(colors.accent))
-                                .child(hit.format.to_uppercase()),
+                                .max_w(px(140.))
+                                .truncate()
+                                .text_size(skin.label(11.5))
+                                .line_height(px(15.))
+                                .text_color(rgb(skin.c.faint))
+                                .child(path),
                         )
                     }),
+            )
+            .when_some(n, |d, n| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_color(rgb(skin.c.faint))
+                        .child(count(n)),
+                )
+            })
+    }
+    fn heading(&self, text: &'static str, first: bool, skin: &Skin) -> Div {
+        div()
+            .mt(px(if first { 0. } else { 18. }))
+            .mx(px(10.))
+            .mb(px(4.))
+            .text_size(skin.label(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(skin.c.faint))
+            .child(text)
+    }
+    fn sidebar(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let t = &self.tally;
+        let mut side = div()
+            .w(px(SIDEBAR))
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .bg(rgb(skin.c.side))
+            .border_r_1()
+            .border_color(rgb(skin.c.rule))
+            .px(px(10.))
+            .pb(px(12.))
+            .child(
+                div()
+                    .h(px(52.))
+                    .flex_none()
+                    .window_control_area(WindowControlArea::Drag),
+            )
+            .child(self.heading("Library", true, skin))
+            .child(self.item("all", "All books".into(), None, Some(t.all), Shelf::All, skin, cx))
+            .child(self.item(
+                "reading",
+                "Reading".into(),
+                None,
+                Some(t.reading),
+                Shelf::Reading,
+                skin,
+                cx,
+            ))
+            .child(self.item(
+                "noted",
+                "With notes".into(),
+                None,
+                Some(t.with_notes),
+                Shelf::WithNotes,
+                skin,
+                cx,
+            ))
+            .child(self.item(
+                "lately",
+                "Added lately".into(),
+                None,
+                Some(t.added),
+                Shelf::AddedLately,
+                skin,
+                cx,
+            ));
+        let mut scroll = div()
+            .id("folders")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .overflow_y_scroll();
+        if !t.folders.is_empty() {
+            scroll = scroll.child(self.heading("Folders", false, skin));
+        }
+        for (i, (path, n)) in t.folders.iter().enumerate() {
+            scroll = scroll.child(self.item(
+                ("folder", i),
+                folder_name(path),
+                Some(folder_path(path)),
+                Some(*n),
+                Shelf::Folder(path.clone()),
+                skin,
+                cx,
+            ));
+        }
+        if !self.collections.is_empty() {
+            scroll = scroll.child(self.heading("From Zotero", false, skin));
+            let shown = if self.more_collections {
+                self.collections.len()
+            } else {
+                self.collections.len().min(6)
+            };
+            for (i, c) in self.collections.iter().take(shown).enumerate() {
+                scroll = scroll.child(self.item(
+                    ("collection", i),
+                    c.name.clone(),
+                    None,
+                    Some(c.works.len()),
+                    Shelf::Set(c.name.clone(), c.works.clone()),
+                    skin,
+                    cx,
+                ));
+            }
+            if shown < self.collections.len() {
+                scroll = scroll.child(
+                    div()
+                        .id("more-collections")
+                        .px(px(10.))
+                        .py(px(6.))
+                        .cursor_pointer()
+                        .text_size(skin.label(14.))
+                        .text_color(rgb(skin.c.faint))
+                        .child(format!("{} more…", self.collections.len() - shown))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.more_collections = true;
+                            cx.notify()
+                        })),
+                );
+            }
+        }
+        side = side.child(scroll);
+        let print = skin.c.print;
+        side.child(
+            div()
+                .id("add-folder")
+                .flex_none()
+                .px(px(10.))
+                .py(px(8.))
+                .border_t_1()
+                .border_color(rgb(skin.c.rule))
+                .text_size(skin.label(13.))
+                .text_color(rgb(skin.c.quiet))
+                .cursor_pointer()
+                .hover(move |s| s.text_color(rgb(print)))
+                .child("Add a folder…")
+                .on_click(cx.listener(|this, _, _, cx| this.pick_folder(cx))),
+        )
+    }
+    fn bar(&self, side: bool, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let seg = |id: &'static str, label: &'static str, view: View, cx: &mut Context<Self>| {
+            let on = self.view == view;
+            let print = skin.c.print;
+            div()
+                .id(id)
+                .h(px(32.))
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .hover(move |s| s.text_color(rgb(print)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.view = view;
+                    cx.notify()
+                }))
+                .child(
+                    div()
+                        .pb(px(2.))
+                        .when(on, |d| {
+                            d.text_color(rgb(print))
+                                .font_weight(FontWeight::MEDIUM)
+                                .border_b(px(1.5))
+                                .border_color(rgb(print))
+                        })
+                        .child(label),
+                )
+        };
+        div()
+            .h(px(52.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(16.))
+            .pr(px(20.))
+            .pl(px(if side { 20. } else { 84. }))
+            .child(
+                div()
+                    .id("find")
+                    .flex_1()
+                    .max_w(px(460.))
+                    .h(px(32.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(px(10.))
+                    .rounded(skin.r_control)
+                    .border_1()
+                    .border_color(rgb(skin.c.rule))
+                    .text_size(skin.label(14.))
+                    .text_color(rgb(skin.c.faint))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| this.open_find(window, cx)))
+                    .child(div().truncate().child("Find a book, an author or a phrase"))
+                    .child(parts::key("⌘K", skin)),
             )
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .truncate()
-                            .font_family(colors.heading)
-                            .text_size(px(20.))
-                            .child(hit.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(12.))
-                            .text_color(rgb(colors.muted))
-                            .child(details),
-                    ),
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag),
             )
-            .on_click(
-                cx.listener(move |_, _, _, cx| cx.emit(OpenBook(path.clone(), passage.clone()))),
+            .child(
+                div()
+                    .flex()
+                    .gap(px(14.))
+                    .text_size(skin.label(14.))
+                    .text_color(rgb(skin.c.faint))
+                    .child(seg("view-list", "List", View::List, cx))
+                    .child(seg("view-covers", "Covers", View::Covers, cx)),
             )
     }
-}
-fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
-    div()
-        .id(id)
-        .tab_index(0)
-        .px_3()
-        .py_2()
-        .border_1()
-        .border_color(rgb(0xc7c0b5))
-        .bg(rgb(0xffffff))
-        .cursor_pointer()
-        .text_size(px(13.))
-        .hover(|s| s.bg(rgb(0xf2eee6)))
-        .child(label)
-}
-fn leaf_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+    fn sub_line(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let n = self.hits.len();
+        let soaking = match (&self.shelf, &self.indexing) {
+            (Shelf::Folder(shown), Some(busy)) => {
+                busy.canonicalize().ok().as_ref() == Some(shown) || busy == shown
+            }
+            _ => false,
+        };
+        let line = div()
+            .flex()
+            .gap(px(5.))
+            .mb(px(14.))
+            .text_size(skin.label(13.))
+            .text_color(rgb(skin.c.faint));
+        match &self.shelf {
+            Shelf::Folder(path) => {
+                let folder = path.clone();
+                let print = skin.c.print;
+                line.child(if soaking {
+                    format!("{} so far ·", count(n))
+                } else {
+                    format!("{} {} ·", count(n), if n == 1 { "book" } else { "books" })
+                })
+                .child(
+                    div()
+                        .id("folder-path")
+                        .text_color(rgb(skin.c.quiet))
+                        .cursor_pointer()
+                        .hover(move |s| s.text_color(rgb(print)))
+                        .child(folder_path(path))
+                        .on_click(cx.listener({
+                            let folder = folder.clone();
+                            move |_, _, _, cx| cx.open_with_system(&folder)
+                        })),
+                )
+                .when(!soaking && inbox().is_none_or(|r| r.join("Sources") != *path), |d| {
+                    d.child("·").child(
+                        div()
+                            .id("forget")
+                            .cursor_pointer()
+                            .hover(move |s| s.text_color(rgb(print)))
+                            .child("Stop showing this folder")
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.forget(folder.clone(), cx)),
+                            ),
+                    )
+                })
+            }
+            Shelf::All => {
+                let folders = self.tally.folders.len();
+                line.child(match folders {
+                    0 => format!("{}", count(n)),
+                    1 => format!("{} in 1 folder ·", count(n)),
+                    f => format!("{} in {f} folders ·", count(n)),
+                })
+                .when(folders > 0, |d| {
+                    d.child(
+                        div()
+                            .text_color(rgb(skin.c.quiet))
+                            .child("sorted by last opened"),
+                    )
+                })
+            }
+            Shelf::AddedLately => line
+                .child(format!("{} in the last two weeks ·", count(n)))
+                .child(div().text_color(rgb(skin.c.quiet)).child("newest first")),
+            _ => line.child(format!("{} {}", count(n), if n == 1 { "book" } else { "books" })),
+        }
+    }
+    fn where_line(&self, hit: &SearchHit) -> String {
+        let place = match &hit.root {
+            Some(root) => folder_name(root),
+            None => hit
+                .reading_path
+                .parent()
+                .map(leaf_name)
+                .unwrap_or_default(),
+        };
+        format!("{place} · {}", format_name(&hit.format))
+    }
+    fn row(&self, i: usize, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
+        let hit = &self.hits[i];
+        let selected = self.chosen.as_ref() == Some(&hit.path);
+        let after_selected = i > 0 && self.chosen.as_ref() == Some(&self.hits[i - 1].path);
+        let path = hit.path.clone();
+        let (reading, passage) = (hit.reading_path.clone(), hit.passage.clone());
+        let soft = skin.c.wash_soft;
+        let line = if selected || after_selected || i == 0 {
+            hsl(skin.c.rule).opacity(if i == 0 && !selected { 1. } else { 0. })
+        } else {
+            hsl(skin.c.rule)
+        };
+        div().id(("work", i)).h(px(ROW)).w_full().px(px(18.)).child(
+            div()
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .px(px(10.))
+                .border_t_1()
+                .border_color(line)
+                .cursor_pointer()
+                .when(selected, |d| d.bg(rgb(soft)).rounded(skin.r_control))
+                .child(parts::small_cover(hit, skin))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .truncate()
+                                .font_family(skin.read.clone())
+                                .font_weight(skin.title_weight)
+                                .text_size(px(16.5))
+                                .line_height(px(21.))
+                                .child(hit.title.clone()),
+                        )
+                        .when(!hit.author.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .truncate()
+                                    .mt(px(2.))
+                                    .text_size(skin.label(13.))
+                                    .line_height(px(18.))
+                                    .text_color(rgb(skin.c.quiet))
+                                    .child(hit.author.clone()),
+                            )
+                        })
+                        .when_some(
+                            hit.progress.filter(|p| (0.004..0.995).contains(p)),
+                            |d, through| {
+                                d.child(
+                                    div()
+                                        .mt(px(6.))
+                                        .w(px(120.))
+                                        .h(px(2.))
+                                        .bg(rgb(skin.c.rule))
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .w(relative(through))
+                                                .bg(rgb(skin.c.print)),
+                                        ),
+                                )
+                            },
+                        ),
+                )
+                .child(
+                    div()
+                        .w(px(150.))
+                        .flex_none()
+                        .truncate()
+                        .text_size(skin.label(12.5))
+                        .text_color(rgb(skin.c.faint))
+                        .child(self.where_line(hit)),
+                )
+                .child(
+                    div()
+                        .w(px(84.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .child(parts::note_count(hit.notes, skin)),
+                ),
+        )
+        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+            window.focus(&this.focus);
+            if event.click_count() >= 2 || !this.margin_fits(window) {
+                cx.emit(OpenBook(reading.clone(), passage.clone()));
+            } else {
+                this.choose(path.clone(), cx);
+            }
+        }))
+    }
+    fn margin_fits(&self, window: &Window) -> bool {
+        f32::from(window.viewport_size().width) >= 1000.
+    }
+    fn wall_row(
+        &self,
+        row: usize,
+        columns: usize,
+        cell: f32,
+        skin: &Skin,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut line = div()
+            .w_full()
+            .px(px(28.))
+            .flex()
+            .gap(px(22.))
+            .pb(px(26.));
+        for i in row * columns..((row + 1) * columns).min(self.hits.len()) {
+            let hit = &self.hits[i];
+            let path = hit.path.clone();
+            let (reading, passage) = (hit.reading_path.clone(), hit.passage.clone());
+            let selected = self.chosen.as_ref() == Some(&hit.path);
+            line = line.child(
+                div()
+                    .id(("book", i))
+                    .w(px(cell))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .cursor_pointer()
+                    .child(parts::wall_cover(hit, cell, selected, skin))
+                    .child(
+                        div()
+                            .h(px(52.))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .line_clamp(2)
+                                    .font_family(skin.read.clone())
+                                    .font_weight(skin.title_weight)
+                                    .text_size(px(14.))
+                                    .line_height(px(17.))
+                                    .child(hit.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(skin.label(12.))
+                                    .line_height(px(17.))
+                                    .text_color(rgb(skin.c.quiet))
+                                    .child(hit.author.clone()),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        window.focus(&this.focus);
+                        if event.click_count() >= 2 || !this.margin_fits(window) {
+                            cx.emit(OpenBook(reading.clone(), passage.clone()));
+                        } else {
+                            this.choose(path.clone(), cx);
+                        }
+                    })),
+            );
+        }
+        line
+    }
+    fn book_margin(&self, hit: &SearchHit, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let started = hit.progress.is_some_and(|p| p > 0.004);
+        let (reading, passage) = (hit.reading_path.clone(), hit.passage.clone());
+        let file = hit.reading_path.clone();
+        let notes_file = index::notes_file(&hit.path);
+        let kind = {
+            let n = hit.chapters;
+            match hit.format.as_str() {
+                "PDF" if n == 1 => "PDF, 1 page".to_owned(),
+                "PDF" => format!("PDF, {n} pages"),
+                "Markdown" if hit.reading_path.is_dir() => {
+                    format!("Markdown book, {n} chapters")
+                }
+                "Markdown" => "Markdown".to_owned(),
+                other if n > 1 => format!("{other}, {n} chapters"),
+                other => other.to_owned(),
+            }
+        };
+        let notes_line = if notes_file.is_file() {
+            format!(
+                "{}, {}",
+                leaf_name(&notes_file),
+                if hit.reading_path.is_dir() {
+                    "in the book’s folder"
+                } else {
+                    "beside the book"
+                }
+            )
+        } else {
+            "None yet. They are saved as Markdown beside the book.".to_owned()
+        };
+        let print = skin.c.print;
+        let kv = |key: &'static str, value: gpui::AnyElement| {
+            div()
+                .flex()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .w(px(54.))
+                        .flex_none()
+                        .text_color(rgb(skin.c.faint))
+                        .child(key),
+                )
+                .child(div().flex_1().min_w_0().child(value))
+        };
+        let mut margin = div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(parts::big_cover(hit, skin))
+            .child(
+                div()
+                    .child(
+                        div()
+                            .font_family(skin.read.clone())
+                            .font_weight(skin.title_weight)
+                            .text_size(px(19.))
+                            .line_height(px(24.))
+                            .child(hit.title.clone()),
+                    )
+                    .when(!hit.author.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .mt(px(2.))
+                                .text_size(skin.label(13.))
+                                .text_color(rgb(skin.c.quiet))
+                                .child(hit.author.clone()),
+                        )
+                    }),
+            )
+            .child(
+                div().flex().child(
+                    parts::button(
+                        "read",
+                        if started { "Continue reading" } else { "Read" },
+                        parts::Kind::Solid,
+                        skin,
+                    )
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(OpenBook(reading.clone(), passage.clone()))
+                    })),
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.))
+                    .text_size(skin.label(13.))
+                    .line_height(px(18.))
+                    .text_color(rgb(skin.c.quiet))
+                    .child(kv(
+                        "File",
+                        div()
+                            .id("file-path")
+                            .cursor_pointer()
+                            .hover(move |s| s.text_color(rgb(print)))
+                            .child(tilde(&file))
+                            .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&file)))
+                            .into_any_element(),
+                    ))
+                    .child(kv("Kind", div().child(kind).into_any_element()))
+                    .child(kv("Notes", div().child(notes_line).into_any_element())),
+            );
+        if !self.latest.is_empty() {
+            let mut hand = div().flex().flex_col().gap(px(10.));
+            for (quote, body) in &self.latest {
+                let mut short: String = quote.chars().take(46).collect();
+                if short.len() < quote.len() {
+                    short.push('…');
+                }
+                hand = hand.child(
+                    div().child(skin.hand(14.5).child(body.clone())).child(
+                        div()
+                            .mt(px(2.))
+                            .truncate()
+                            .text_size(skin.label(12.))
+                            .text_color(rgb(skin.c.faint))
+                            .child(format!("on “{short}”")),
+                    ),
+                );
+            }
+            margin = margin.child(hand);
+        }
+        margin
+    }
+    fn find_bar(&self, find: &Find, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let right = if let Some((_, what, _)) = &find.offer {
+            (*what).to_owned()
+        } else if let Some(took) = find.took {
+            format!(
+                "{} of {} · {} ms",
+                count(find.hits.len()),
+                count(self.tally.all),
+                took.as_millis().max(1)
+            )
+        } else {
+            String::new()
+        };
+        let mut bar = div()
+            .w(px(620.))
+            .max_w(relative(0.92))
+            .flex()
+            .flex_col()
+            .bg(rgb(skin.c.paper))
+            .rounded(skin.r_pop)
+            .border_1()
+            .border_color(skin.float_edge())
+            .shadow(skin.lift())
+            .overflow_hidden()
+            .occlude()
+            .child(
+                div()
+                    .h(px(52.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(18.))
+                    .text_size(px(18.))
+                    .child(self.field.clone())
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(skin.label(12.5))
+                            .text_color(rgb(skin.c.faint))
+                            .child(right),
+                    ),
+            );
+        let result = |on: bool| {
+            div()
+                .px(px(18.))
+                .py(px(10.))
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .border_t_1()
+                .border_color(rgb(skin.c.rule))
+                .when(on, |d| d.bg(rgb(skin.c.wash_soft)))
+        };
+        let title = |text: String| {
+            div()
+                .truncate()
+                .font_family(skin.read.clone())
+                .font_weight(skin.title_weight)
+                .text_size(px(16.))
+                .line_height(px(21.))
+                .child(text)
+        };
+        let small = |text: String| {
+            div()
+                .truncate()
+                .text_size(skin.label(12.))
+                .text_color(rgb(skin.c.faint))
+                .child(text)
+        };
+        let mut hint = vec!["esc Close"];
+        if let Some((input, _, action)) = &find.offer {
+            let detail = match input {
+                SourceInput::File(path) if path.is_dir() => {
+                    "Its books appear in the list as they are read. Nothing is moved or renamed."
+                        .to_owned()
+                }
+                SourceInput::File(_) => {
+                    "A copy is saved to the Inbox. The original stays where it is.".to_owned()
+                }
+                _ => "The details are looked up for you, and the file is saved to the Inbox when one is free to read. Nothing to fill in.".to_owned(),
+            };
+            bar = bar.child(
+                result(true)
+                    .child(title((*action).to_owned()))
+                    .child(
+                        div()
+                            .font_family(skin.read.clone())
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .text_color(rgb(skin.c.quiet))
+                            .child(detail),
+                    )
+                    .child(small(match input {
+                        SourceInput::File(path) if path.is_dir() => tilde(path),
+                        _ => inbox().map(|p| tilde(&p)).unwrap_or_default(),
+                    })),
+            );
+            hint.insert(0, "↵ Add");
+        } else {
+            for (i, hit) in find.hits.iter().enumerate() {
+                let mut row = result(i == find.picked).id(("found", i)).cursor_pointer().child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap(px(8.))
+                                .min_w_0()
+                                .child(title(hit.title.clone()))
+                                .when(hit.note.is_some(), |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .text_size(skin.label(12.))
+                                            .text_color(rgb(skin.c.ink))
+                                            .child("your note"),
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .max_w(px(200.))
+                                .truncate()
+                                .text_size(skin.label(13.))
+                                .text_color(rgb(skin.c.quiet))
+                                .child(hit.author.clone()),
+                        ),
+                );
+                if let Some(note) = &hit.note {
+                    row = row.child(skin.hand(14.).line_clamp(2).child(parts::marked(
+                        note,
+                        &find.query,
+                        skin,
+                    )));
+                } else if !hit.snippet.is_empty() {
+                    row = row.child(
+                        div()
+                            .font_family(skin.read.clone())
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .text_color(rgb(skin.c.quiet))
+                            .line_clamp(2)
+                            .child(parts::marked(&hit.snippet, &find.query, skin)),
+                    );
+                }
+                let place = if hit.note.is_some() {
+                    leaf_name(&index::notes_file(&hit.path))
+                } else {
+                    tilde(&hit.reading_path)
+                };
+                row = row.child(small(place));
+                bar = bar.child(row.on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(find) = this.find.as_mut() {
+                        find.picked = i;
+                    }
+                    this.accept(false, cx)
+                })));
+            }
+            if find.hits.is_empty() && find.took.is_some() {
+                bar = bar.child(result(false).child(
+                    div()
+                        .text_size(skin.label(14.))
+                        .text_color(rgb(skin.c.quiet))
+                        .child("Nothing found. Try a title, an author, or a few words you remember."),
+                ));
+            }
+            if !find.hits.is_empty() {
+                hint = vec!["↵ Open at the passage", "⌘↵ Show in Finder", "esc Close"];
+            } else if find.query.is_empty() {
+                hint = vec!["Paste a link, a DOI or an ISBN to add it", "esc Close"];
+            }
+        }
+        let mut hints = div()
+            .flex()
+            .gap(px(18.))
+            .px(px(18.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(rgb(skin.c.rule))
+            .text_size(skin.label(12.5))
+            .text_color(rgb(skin.c.faint));
+        for text in hint {
+            hints = hints.child(text);
+        }
+        bar.child(hints)
+    }
+    fn status_line(&self, status: &Status, skin: &Skin) -> Div {
+        let mut text = div().flex().min_w_0().truncate();
+        for (part, strong) in &status.parts {
+            text = text.child(
+                div()
+                    .flex_none()
+                    .when(*strong, |d| {
+                        d.text_color(rgb(skin.c.print))
+                            .font_weight(FontWeight::MEDIUM)
+                    })
+                    .child(SharedString::from(part.clone())),
+            );
+        }
+        div()
+            .h(px(34.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(28.))
+            .border_t_1()
+            .border_color(rgb(skin.c.rule))
+            .text_size(skin.label(13.))
+            .text_color(rgb(skin.c.quiet))
+            .when(status.busy, |d| {
+                d.child(
+                    div()
+                        .size(px(7.))
+                        .flex_none()
+                        .rounded_full()
+                        .bg(rgb(skin.c.ink)),
+                )
+            })
+            .child(text)
+    }
 }
 
 impl Render for Library {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = cx.global::<crate::Theme>().palette();
-        #[cfg(not(target_os = "macos"))]
-        let _ = window;
+        let skin = Skin::of(cx);
         #[cfg(target_os = "macos")]
         if !self.drop_installed
             && let Some(urls) = browser_drop::browser_drops(window)
@@ -556,156 +1722,258 @@ impl Render for Library {
             })
             .detach();
         }
-        let count = self.hits.len();
-        let filtered = !self.query.trim().is_empty();
-        let count_text = if self.more {
-            format!(
-                "First {count} {}",
-                if filtered { "matches" } else { "works" }
-            )
-        } else {
-            format!(
-                "{} {}",
-                count,
-                match (filtered, count) {
-                    (true, 1) => "match",
-                    (true, _) => "matches",
-                    (false, 1) => "work",
-                    _ => "works",
-                }
-            )
-        };
-        let empty = count == 0 && !self.initial_load && self.indexing.is_none();
-        let mut filters = div()
-            .id("collections")
-            .w_full()
-            .flex()
-            .overflow_x_scroll()
-            .border_b_1()
-            .border_color(rgb(colors.rule))
-            .child(self.filter(0, "All works".into(), None, cx));
-        for (i, p) in self.roots.iter().enumerate() {
-            filters = filters.child(self.filter(i + 1, leaf_name(p), Some(p.clone()), cx));
-        }
-        let status = self
-            .indexing
-            .as_ref()
-            .map(|p| match self.progress {
-                Some((n, total)) => format!("Indexing {} · {n}/{total}", leaf_name(p)),
-                None => format!("Indexing {}…", leaf_name(p)),
-            })
-            .or_else(|| self.status.clone());
-        let actions = div()
-            .flex()
-            .gap_2()
-            .child(
-                button("refresh-collection", "Refresh")
-                    .on_click(cx.listener(|s, _, _, cx| s.refresh(cx))),
-            )
-            .child(
-                button("add-collection", "Add folder")
-                    .on_click(cx.listener(|s, _, _, cx| s.picker(true, cx))),
-            );
-        let heading = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .pb_4()
-            .child(
-                div()
-                    .text_size(px(38.))
-                    .font_family(colors.heading)
-                    .child("Library"),
-            )
-            .child(actions);
-        let counts = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .py_2()
-            .min_h(px(39.))
-            .text_size(px(11.))
-            .font_family("Menlo")
-            .text_color(rgb(colors.muted))
-            .child(count_text)
-            .when(self.more, |row| {
-                row.child(button("more-results", "Show more").on_click(cx.listener(
-                    |s, _, _, cx| {
-                        s.limit += PAGE;
-                        s.read(cx);
-                    },
-                )))
-            })
-            .when_some(status, |row, text| {
-                row.child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .text_color(rgb(colors.accent))
-                        .child(text),
-                )
-            });
-        let mut surface = div()
-            .key_context("LeafdeskLibrary")
-            .on_action(cx.listener(|s, _: &FocusSearch, w, cx| s.focus_search(w, cx)))
+        let width = f32::from(window.viewport_size().width);
+        let side = width >= 720.;
+        let chosen = self.chosen_hit().cloned();
+        let margin = self.margin_fits(window) && (chosen.is_some() || self.receipt.is_some());
+        let list_width =
+            width - if side { SIDEBAR } else { 0. } - if margin { MARGIN } else { 0. } - 56.;
+        let count_hits = self.hits.len();
+        let empty = count_hits == 0 && !self.initial_load && self.indexing.is_none();
+
+        let mut list = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
             .flex_col()
+            .pt(px(4.))
+            .child(
+                div()
+                    .px(px(28.))
+                    .child(
+                        div()
+                            .mt(px(10.))
+                            .mb(px(2.))
+                            .font_family(skin.read.clone())
+                            .font_weight(skin.heading_weight)
+                            .text_size(px(22.))
+                            .line_height(px(28.))
+                            .child(self.shelf_title()),
+                    )
+                    .child(self.sub_line(&skin, cx)),
+            );
+        if empty {
+            let first = self.tally.all == 0;
+            list = list.child(
+                div()
+                    .px(px(28.))
+                    .pt(px(18.))
+                    .border_t_1()
+                    .border_color(rgb(skin.c.rule))
+                    .mx(px(28.))
+                    .text_size(skin.label(14.))
+                    .line_height(px(20.))
+                    .text_color(rgb(skin.c.quiet))
+                    .child(if first {
+                        "Add a folder, or drop a book here."
+                    } else {
+                        match self.shelf {
+                            Shelf::Reading => "Nothing started yet. A book you open appears here.",
+                            Shelf::WithNotes => {
+                                "No notes yet. Select a passage while reading and press H or N."
+                            }
+                            Shelf::AddedLately => "Nothing added in the last two weeks.",
+                            _ => "No books here yet.",
+                        }
+                    }),
+            );
+        } else if self.view == View::List {
+            let skin_rows = skin.clone();
+            list = list.child(
+                uniform_list(
+                    "work-list",
+                    count_hits,
+                    cx.processor(move |s, range: Range<usize>, _, cx| {
+                        range.map(|i| s.row(i, &skin_rows, cx)).collect()
+                    }),
+                )
+                .track_scroll(self.scroll.clone())
+                .flex_1()
+                .min_h_0(),
+            );
+        } else {
+            let columns = (((list_width + 22.) / (118. + 22.)).floor() as usize).clamp(2, 12);
+            let cell = ((list_width - 22. * (columns as f32 - 1.)) / columns as f32).floor();
+            let rows = count_hits.div_ceil(columns);
+            let skin_rows = skin.clone();
+            list = list.child(
+                uniform_list(
+                    "work-wall",
+                    rows,
+                    cx.processor(move |s, range: Range<usize>, _, cx| {
+                        range
+                            .map(|row| s.wall_row(row, columns, cell, &skin_rows, cx))
+                            .collect()
+                    }),
+                )
+                .flex_1()
+                .min_h_0()
+                .pt(px(6.)),
+            );
+        }
+
+        let mut body = div().flex_1().min_h_0().flex().child(list);
+        if margin {
+            let content = if let Some(receipt) = &self.receipt {
+                sheet::receipt(receipt, &skin, cx)
+            } else if let Some(hit) = &chosen {
+                self.book_margin(hit, &skin, cx)
+            } else {
+                div()
+            };
+            body = body.child(
+                div()
+                    .id("book-margin")
+                    .w(px(MARGIN))
+                    .flex_none()
+                    .h_full()
+                    .overflow_y_scroll()
+                    .border_l_1()
+                    .border_color(rgb(skin.c.rule))
+                    .px(px(24.))
+                    .py(px(14.))
+                    .child(content),
+            );
+        }
+        let mut main = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(self.bar(side, &skin, cx))
+            .child(body);
+        if let Some(status) = &self.status {
+            main = main.child(self.status_line(status, &skin));
+        }
+
+        let mut surface = div()
+            .id("library")
+            .key_context("LeafdeskLibrary")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|s, _: &Up, _, cx| s.step(-1, cx)))
+            .on_action(cx.listener(|s, _: &Down, _, cx| s.step(1, cx)))
+            .on_action(cx.listener(|s, _: &OpenChosen, _, cx| {
+                if let Some(hit) = s.chosen_hit().cloned() {
+                    s.open_hit(&hit, cx)
+                }
+            }))
+            .on_action(cx.listener(|s, _: &Reveal, _, cx| {
+                if s.find.is_some() {
+                    s.accept(true, cx)
+                } else if let Some(hit) = s.chosen_hit() {
+                    cx.reveal_path(&hit.reading_path)
+                }
+            }))
+            .on_action(cx.listener(|s, _: &Dismiss, _, cx| {
+                if s.sheet.is_some() {
+                    s.sheet = None;
+                } else {
+                    s.chosen = None;
+                    s.receipt = None;
+                }
+                cx.notify()
+            }))
+            .on_action(cx.listener(|s, _: &ListView, _, cx| {
+                s.view = View::List;
+                cx.notify()
+            }))
+            .on_action(cx.listener(|s, _: &CoversView, _, cx| {
+                s.view = View::Covers;
+                cx.notify()
+            }))
+            .on_drag_move::<ExternalPaths>(cx.listener(|_, _, _, cx| cx.notify()))
+            .relative()
+            .flex()
             .size_full()
             .min_h_0()
             .min_w_0()
-            .bg(rgb(colors.paper))
-            .text_color(rgb(colors.ink))
-            .px(px(40.))
-            .py(px(26.))
-            .child(heading)
-            .child(self.field.clone())
-            .child(div().pt_4().child(filters))
-            .child(counts);
-        if count > 0 {
-            let list = uniform_list(
-                "work-list",
-                count,
-                cx.processor(|s, range: Range<usize>, _, cx| range.map(|i| s.row(i, cx)).collect()),
-            )
-            .flex_1()
-            .min_h_0();
-            surface = surface.child(list);
-        } else if empty {
-            let heading = if filtered {
-                "No matching works"
-            } else if self.selected.is_some() {
-                "No works in this collection"
-            } else {
-                "Open your first book"
-            };
-            let hint = if filtered {
-                "Try a title, an author, or a few words from the text."
-            } else {
-                "Drop a book or paste a file, link, DOI or ISBN. Add a folder to browse a collection."
-            };
-            let open = button("open-book-library", "Open book…")
-                .on_click(cx.listener(|s, _, _, cx| s.picker(false, cx)));
-            let message = div()
-                .pt(px(38.))
-                .border_t_1()
-                .border_color(rgb(colors.rule))
-                .child(
-                    div()
-                        .font_family(colors.heading)
-                        .text_size(px(27.))
-                        .child(heading),
-                )
-                .child(
-                    div()
-                        .pt_2()
-                        .text_size(px(15.))
-                        .text_color(rgb(colors.muted))
-                        .child(hint),
-                )
-                .when(!filtered, |s| s.child(div().flex().pt_4().child(open)));
-            surface = surface.child(message);
+            .bg(rgb(skin.c.paper))
+            .text_color(rgb(skin.c.print))
+            .font_family(skin.ui.clone())
+            .text_size(skin.label(14.));
+        if side {
+            surface = surface.child(self.sidebar(&skin, cx));
+        }
+        surface = surface.child(main);
+
+        if cx.has_active_drag() && self.sheet.is_none() {
+            surface = surface.child(parts::drop_zone(
+                inbox().map(|p| tilde(&p)).unwrap_or_default(),
+                &skin,
+            ));
+        }
+        if let Some(find) = &self.find {
+            surface = surface.child(
+                div()
+                    .id("scrim")
+                    .absolute()
+                    .inset_0()
+                    .bg(skin.scrim())
+                    .occlude()
+                    .flex()
+                    .justify_center()
+                    .items_start()
+                    .pt(px(70.))
+                    .on_click(cx.listener(|this, _, _, cx| this.close_find(cx)))
+                    .child(self.find_bar(find, &skin, cx)),
+            );
+        }
+        if let Some(sheet) = &self.sheet {
+            surface = surface.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(skin.scrim())
+                    .occlude()
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .child(sheet::draw(sheet, &skin, cx)),
+            );
         }
         surface
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_pasted_line_is_recognised_for_what_it_is() {
+        let doi = "10.1126/science.162.3859.1243";
+        let input = source_input(doi).unwrap();
+        assert_eq!(kind_of(doi, &input).0, "a DOI");
+        let link = "https://example.org/paper.pdf";
+        assert_eq!(kind_of(link, &source_input(link).unwrap()).0, "a link");
+        let isbn = "9780140449136";
+        assert_eq!(kind_of(isbn, &source_input(isbn).unwrap()).0, "an ISBN");
+        assert!(source_input("read deliberately").is_none());
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_string_lossy().into_owned();
+        assert_eq!(kind_of(&dir, &source_input(&dir).unwrap()).0, "a folder");
+    }
+
+    #[test]
+    fn zotero_collections_are_read_from_their_pages() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Collections");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("commons-1a2b3c4d.md"),
+            "---\ntype: leafdesk-collection\ntitle: Commons\npath: Commons\n---\n\n# Commons\n\n## Works\n\n- [[hardin-1968-abcd|The Tragedy of the Commons]]\n- [[ostrom-1990-ef01|Governing the Commons]]\n",
+        )
+        .unwrap();
+        let found = read_collections(tmp.path());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Commons");
+        assert_eq!(
+            found[0].works,
+            vec![
+                tmp.path().join("Sources/hardin-1968-abcd.md"),
+                tmp.path().join("Sources/ostrom-1990-ef01.md")
+            ]
+        );
     }
 }

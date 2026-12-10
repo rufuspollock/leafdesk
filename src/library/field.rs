@@ -49,6 +49,8 @@ pub(super) enum QueryEvent {
     Capture(Vec<super::SourceInput>),
     Change(String),
     Submit,
+    /// Escape: close the find bar.
+    Cancel,
 }
 pub(super) struct QueryField {
     value: String,
@@ -77,6 +79,11 @@ impl QueryField {
             focus: cx.focus_handle().tab_stop(true),
             layout: None,
         }
+    }
+    pub fn set(&mut self, value: &str, cx: &mut Context<Self>) {
+        self.anchor = 0;
+        self.caret = self.value.len();
+        self.replace(None, value, cx);
     }
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.anchor = 0;
@@ -252,8 +259,11 @@ impl EntityInputHandler for QueryField {
     }
 }
 impl Render for QueryField {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
+        let skin = crate::ui::Skin::of(cx);
+        let (print, faint, ink, select) =
+            (skin.c.print, skin.c.faint, skin.c.ink, skin.c.select);
         let content = canvas(
             |_, _, _| (),
             move |bounds, _, window, cx| {
@@ -273,14 +283,14 @@ impl Render for QueryField {
                     let run = TextRun {
                         len: text.len(),
                         font: window.text_style().font(),
-                        color: rgb(if empty { 0x776f64 } else { 0x24231f }).into(),
+                        color: rgb(if empty { faint } else { print }).into(),
                         background_color: None,
                         underline: None,
                         strikethrough: None,
                     };
                     let line = window.text_system().shape_line(
                         text.to_owned().into(),
-                        px(15.),
+                        px(18.),
                         &[run],
                         None,
                     );
@@ -296,17 +306,18 @@ impl Render for QueryField {
                                 point(origin.x + x1, origin.y),
                                 size(x2 - x1, bounds.size.height),
                             ),
-                            rgb(0xffdfb8),
+                            rgb(select),
                         ));
                     }
                     let _ = line.paint(origin, bounds.size.height, window, cx);
+                    // The caret is the reader's, so it is in the reader's colour.
                     if focused && selection.is_empty() {
                         window.paint_quad(fill(
                             Bounds::new(
-                                point(origin.x + caret_x, origin.y + px(3.)),
-                                size(px(1.), bounds.size.height - px(6.)),
+                                point(origin.x + caret_x, origin.y + px(1.)),
+                                size(px(1.5), bounds.size.height - px(2.)),
                             ),
-                            rgb(0x28251f),
+                            rgb(ink),
                         ));
                     }
                     field.layout = Some((origin, line));
@@ -321,16 +332,9 @@ impl Render for QueryField {
             .key_context("LeafdeskQuery")
             .flex()
             .items_center()
-            .h(px(44.))
-            .w_full()
-            .px_3()
-            .border_1()
-            .border_color(rgb(if self.focus.is_focused(window) {
-                0x766c60
-            } else {
-                0xcfcac2
-            }))
-            .bg(rgb(0xffffff))
+            .h_full()
+            .flex_1()
+            .min_w_0()
             .cursor(CursorStyle::IBeam)
             .on_mouse_down(
                 MouseButton::Left,
@@ -362,19 +366,15 @@ impl Render for QueryField {
                 s.replace(None, "", cx);
             }))
             .on_action(cx.listener(|s, _: &Paste, _, cx| {
-                if (s.value.is_empty() || s.selection().len() == s.value.len())
-                    && let Some(inputs) = super::clipboard_sources(cx)
-                {
-                    cx.emit(QueryEvent::Capture(inputs));
+                // Copied files are added straight away. Text is typed in, and the find bar
+                // says what it is (a link, a DOI, an ISBN) and offers the one action.
+                if let Some(files) = super::clipboard_files() {
+                    cx.emit(QueryEvent::Capture(files));
                 } else if let Some(v) = cx.read_from_clipboard().and_then(|i| i.text()) {
-                    s.replace(None, &v, cx);
+                    s.replace(None, v.trim(), cx);
                 }
             }))
-            .on_action(cx.listener(|s, _: &Clear, _, cx| {
-                s.anchor = 0;
-                s.caret = s.value.len();
-                s.replace(None, "", cx);
-            }))
+            .on_action(cx.listener(|_, _: &Clear, _, cx| cx.emit(QueryEvent::Cancel)))
             .on_action(cx.listener(|_, _: &Submit, _, cx| cx.emit(QueryEvent::Submit)))
             .child(div().overflow_hidden().w_full().child(content))
     }

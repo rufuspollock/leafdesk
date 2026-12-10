@@ -104,6 +104,16 @@ impl Attachment {
     }
 }
 impl Source {
+    /// The size on disk of the attached files that are on this machine.
+    pub fn file_bytes(&self) -> u64 {
+        self.items
+            .iter()
+            .flat_map(|i| &i.attachments)
+            .filter(|a| a.present())
+            .filter_map(|a| std::fs::metadata(a.file.as_ref()?).ok())
+            .map(|m| m.len())
+            .sum()
+    }
     pub fn counts(&self) -> Counts {
         let attachments = || self.items.iter().flat_map(|i| &i.attachments);
         Counts {
@@ -1250,6 +1260,31 @@ fn table(out: &mut dyn Write, report: &Report) -> std::io::Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// The receipt of an import as Markdown, kept as a file in the library.
+pub fn receipt_text(from: &Path, root: &Path, report: &Report) -> String {
+    let mut out = Vec::new();
+    let _ = writeln!(
+        out,
+        "# Zotero import\n\nFrom `{}` into `{}`. Zotero was not changed.\n\n```",
+        from.display(),
+        root.display()
+    );
+    let _ = table(&mut out, report);
+    let _ = writeln!(out, "```");
+    if report.complete() {
+        let _ = writeln!(out, "\nThe counts match.");
+    } else {
+        let _ = writeln!(out, "\nThe library does not match the source; see the counts above.");
+    }
+    if !report.warnings.is_empty() {
+        let _ = writeln!(out, "\n## Notes\n");
+        for warning in &report.warnings {
+            let _ = writeln!(out, "- {warning}");
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// `leafdesk zotero-import …`

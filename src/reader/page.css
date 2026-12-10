@@ -1,33 +1,57 @@
+/* The reading page. Direction: Margin. The book is printed in black; everything the reader
+   adds is in the theme's ink. Colours, faces and radii arrive as variables from the theme
+   file (src/theme.rs); the values here are Margin's, used until the first message lands. */
 :root {
+  --paper: #fbfbf8;
+  --desk: #f4f4f1;
+  --print: #16171a;
+  --quiet: #63656b;
+  --faint: #808288;
+  --rule: #e2e1da;
+  --ink: #1f3fa8;
+  --tick: #1f3fa8;
+  --wash: #dfe6fa;
+  --wash-soft: #eef1fb;
+  --wash-light: #dfe6fa;
+  --select-light: #b9c8f5;
+  --select: #b9c8f5;
+  --stop: #a1271a;
+  --read: "Literata", Georgia, serif;
+  --ui: "Source Sans 3", -apple-system, sans-serif;
+  --note-face: var(--read);
+  --note-style: italic;
+  --note-size: 14.5px;
+  --r-control: 2px;
+  --r-pop: 4px;
+  --ui-scale: 1;
+  --heading-weight: 500;
+  --lift: 0 1px 2px rgba(22, 23, 26, 0.08), 0 10px 32px rgba(22, 23, 26, 0.14);
+  --type: 18px;
+  --column: 620px;
+  --note-column: 240px;
   color-scheme: light;
-  --ink: #25251f;
-  --muted: #696b61;
-  --line: #deded6;
-  --paper: #fdfcf8;
-  --accent: #a13d19;
-  --wash: #fff0d6;
-  --type: 21px;
-  font-family:
-    PlexSans,
-    -apple-system,
-    sans-serif;
+  font-family: var(--ui);
+}
+:root.dark {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
 }
 html,
-body,
-#layout {
+body {
   height: 100%;
   margin: 0;
 }
 body {
-  color: var(--ink);
+  color: var(--print);
   background: var(--paper);
-}
-#layout {
-  display: flex;
+  font-size: calc(14px * var(--ui-scale));
+  -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+body.pdf {
+  background: var(--desk);
 }
 button,
 textarea {
@@ -41,78 +65,91 @@ button {
   cursor: pointer;
 }
 button:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-button:hover {
-  color: var(--accent);
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 [hidden] {
   display: none !important;
 }
+
+/* ---- the page and its margin ---- */
 #reading {
-  flex: 1;
-  min-width: 0;
+  height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
   outline: none;
 }
+#page {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(12px, 1fr) var(--column) minmax(calc(var(--note-column) + 32px), 280px)
+    minmax(4px, 0.6fr);
+  min-height: 100%;
+}
+body.narrow #page {
+  grid-template-columns: minmax(24px, 1fr) minmax(0, var(--column)) minmax(24px, 1fr);
+}
 #leaf {
-  width: min(100%, calc(34 * var(--type) + 72px));
-  padding: clamp(34px, 6.8vh, 78px) 36px 68px;
-  margin: auto;
+  grid-column: 2;
+  position: relative;
+  isolation: isolate;
+  padding: 26px 0 72px;
+  min-width: 0;
 }
-#leaf header {
-  margin: 0 0 1.65rem;
+#leaf > header,
+#text,
+#end {
+  position: relative;
+  z-index: 1;
 }
-.source {
-  font:
-    11px/1.5 PlexMono,
-    ui-monospace,
-    monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--muted);
-}
-#chapterTitle {
-  font:
-    500 clamp(31px, 4.2vw, 52px)/1.13 Reading,
-    Georgia,
-    serif;
-  letter-spacing: -0.043em;
+#chapterTitle,
+#text > .lead-title {
+  font-family: var(--read);
+  font-weight: var(--heading-weight);
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: 0;
   text-wrap: pretty;
-  margin: 12px 0 0;
+  margin: 0 0 6px;
+}
+#chapterNumber {
+  font-size: calc(13px * var(--ui-scale));
+  color: var(--faint);
+  margin-bottom: 26px;
 }
 #text {
-  font:
-    400 var(--type)/1.58 Reading,
-    Georgia,
-    serif;
+  font-family: var(--read);
+  font-size: var(--type);
+  line-height: 1.62;
   font-kerning: normal;
   overflow-wrap: break-word;
+  hanging-punctuation: first;
 }
 #text p {
-  margin: 0 0 0.93em;
+  margin: 0 0 0.78em;
 }
 #text h1,
 #text h2,
 #text h3,
 #text h4 {
-  font-family: Reading, Georgia, serif;
-  font-weight: 600;
+  font-family: var(--read);
+  font-weight: var(--heading-weight);
   line-height: 1.2;
-  letter-spacing: -0.025em;
-  margin: 1.4em 0 0.55em;
+  margin: 1.5em 0 0.5em;
 }
 #text h1 {
-  font-size: 1.75em;
+  font-size: 1.5em;
 }
 #text h2 {
-  font-size: 1.43em;
+  font-size: 1.28em;
 }
 #text h3 {
-  font-size: 1.18em;
+  font-size: 1.1em;
+}
+#text h4 {
+  font-size: 1em;
 }
 #text > :first-child {
   margin-top: 0;
@@ -125,8 +162,8 @@ button:hover {
 #text blockquote {
   margin: 1.1em 0;
   padding-left: 1em;
-  border-left: 2px solid #b8b8ac;
-  color: #55564c;
+  border-left: 1px solid var(--rule);
+  color: var(--quiet);
 }
 #text img {
   max-width: 100%;
@@ -138,8 +175,9 @@ button:hover {
   margin: 1.2em 0;
 }
 #text figcaption {
-  font-size: 0.82em;
-  color: var(--muted);
+  font-family: var(--ui);
+  font-size: 0.78em;
+  color: var(--quiet);
 }
 #text table {
   border-collapse: collapse;
@@ -151,308 +189,384 @@ button:hover {
 #text td,
 #text th {
   padding: 0.35em 0.6em;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   vertical-align: top;
 }
 #text pre {
   white-space: pre-wrap;
-  background: #f3f2eb;
-  padding: 1em;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-control);
+  padding: 0.9em 1em;
   font-size: 0.78em;
 }
 #text pre,
 #text code {
-  font-family: PlexMono, monospace;
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
 #text ul,
 #text ol {
   padding-left: 1.5em;
 }
+/* A link is the book's, so it is printed: never the reader's colour. */
 #text a {
-  color: var(--accent);
-  text-decoration-color: #c99880;
-  text-underline-offset: 0.14em;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
 }
 #text hr {
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   margin: 2em auto;
   width: 32%;
 }
 #text ::selection,
 #text::selection {
-  background: #ffcf9c;
-  color: #241e17;
+  background: var(--select);
+  color: inherit;
 }
-#leaf {
-  position: relative;
-  isolation: isolate;
-}
-#leaf > header,
-#text,
 #end {
-  position: relative;
-  z-index: 1;
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: calc(13px * var(--ui-scale));
+  color: var(--quiet);
 }
+#end button:hover {
+  color: var(--print);
+}
+
+/* ---- highlights: a wash behind each line of the passage ---- */
 #highlights {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  overflow: hidden;
 }
 #highlights i {
   position: absolute;
   display: block;
-  background: #fbe2a5;
+  background: var(--wash);
   border-radius: 1px;
 }
-#highlights i.active {
-  background: #ffcf8d;
+#highlights i.found {
+  background: var(--select);
 }
-#end {
-  margin-top: 2.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-  font:
-    12px PlexMono,
-    monospace;
-  color: var(--muted);
-}
-#toc,
-#margin {
-  flex: none;
-  overflow: auto;
-  background: #f8f7f1;
-  width: 245px;
-  border-color: var(--line);
-  padding: 24px 18px;
-  font-size: 14px;
-}
-#toc {
-  border-right: 1px solid var(--line);
-}
-#margin {
-  width: 274px;
-  border-left: 1px solid var(--line);
-}
-.rail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 17px;
-}
-.rail-head h2 {
-  font:
-    500 24px/1.2 Reading,
-    Georgia,
-    serif;
-  letter-spacing: -0.035em;
-  margin: 0;
-}
-.dismiss {
-  font-size: 22px;
-  color: var(--muted);
-  padding: 0 4px;
-}
-#tocList button {
-  width: 100%;
-  text-align: left;
-  display: flex;
-  gap: 10px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-  line-height: 1.35;
-}
-#tocList button[aria-current="true"] {
-  color: var(--accent);
-}
-.num {
-  color: var(--muted);
-  font:
-    10px/1.8 PlexMono,
-    monospace;
-}
-#editor {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-#editor blockquote,
-.note-quote {
-  margin: 9px 0 14px;
-  padding-left: 10px;
-  border-left: 2px solid #e8ad66;
-  font:
-    italic 16px/1.4 Reading,
-    Georgia,
-    serif;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-#editor label {
-  display: block;
-  font:
-    12px PlexSans,
-    sans-serif;
-  margin: 8px 0;
-}
-#editor textarea {
-  width: 100%;
-  resize: vertical;
-  min-height: 84px;
-  background: #fffefa;
-  border: 1px solid #bebdb1;
-  border-radius: 2px;
-  padding: 8px;
-  font-size: 14px;
-}
-.form-actions {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  margin: 10px 0 20px;
-}
-.primary {
-  background: #34372e;
-  color: #fff;
-  padding: 6px 14px;
-  border-radius: 2px;
-}
-.primary:hover {
-  color: #fff;
-  background: #565a4c;
-}
-.note-item {
-  padding: 13px 0;
-  border-top: 1px solid var(--line);
-}
-.note-item button.jump {
-  width: 100%;
-  text-align: left;
-}
-.note-item .note-quote {
-  margin-bottom: 7px;
-}
-.note-body {
-  font:
-    14px/1.47 PlexSans,
-    sans-serif;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.note-section,
-.note-edit {
-  font:
-    10px/1.5 PlexMono,
-    monospace;
-  color: var(--muted);
-}
-.note-edit {
-  margin-top: 8px;
-}
-.empty {
-  color: var(--muted);
-  line-height: 1.55;
-}
-.note-item.current .note-quote {
-  border-color: var(--accent);
-}
-#selectionTools {
-  position: fixed;
-  z-index: 5;
-  display: flex;
-  background: #292c25;
-  color: #fff;
-  border-radius: 3px;
-  padding: 3px;
-  box-shadow: 0 3px 12px #24281d25;
-}
-#selectionTools button {
-  padding: 6px 10px;
-  font-size: 12px;
-  color: inherit;
-}
-#selectionTools button:hover {
-  background: #4b4d43;
-}
-#selectionTools button + button {
-  border-left: 1px solid #57594f;
-}
-#status {
-  position: fixed;
-  bottom: 15px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #292c25;
-  color: #fff;
-  max-width: 80%;
-  padding: 9px 14px;
-  border-radius: 2px;
-  font:
-    13px PlexSans,
-    sans-serif;
-}
-@media (max-width: 780px) {
-  #leaf {
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-  #margin,
-  #toc {
-    width: 213px;
-    padding: 18px 14px;
-  }
-}
-@media (max-width: 595px) {
-  #margin,
-  #toc {
-    position: absolute;
-    z-index: 3;
-    top: 0;
-    bottom: 0;
-    box-shadow: 0 5px 25px #25251f1c;
-  }
-  #margin {
-    right: 0;
-  }
-  #toc {
-    left: 0;
-  }
-}
-
-#leaf:has(.pdf-sheet) #highlights {
+#leaf.sheet #highlights {
   z-index: 2;
   mix-blend-mode: multiply;
 }
+#leaf.sheet #highlights i {
+  background: var(--wash-light);
+}
 
-/* DataDeck uses Iosevka Aile for prose, Etoile for headings and Extended for labels. */
-:root[data-theme="datadeck"] {
-  --paper: #fff;
-  --ink: #151515;
-  --line: #dedede;
-  --muted: #595959;
-  --accent: #b8410c;
-  font-family: Aile, PlexSans, sans-serif;
+/* ---- margin notes: the reader's hand, level with the line ---- */
+#notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
 }
-[data-theme="datadeck"] #text,
-[data-theme="datadeck"] .note-quote,
-[data-theme="datadeck"] #editor blockquote,
-[data-theme="datadeck"] .note-body,
-[data-theme="datadeck"] #editor label { font-family: Aile, PlexSans, sans-serif; }
-[data-theme="datadeck"] :is(#chapterTitle, .rail-head h2, #text h1, #text h2, #text h3, #text h4) {
-  font-family: Etoile, Aile, sans-serif;
-  font-weight: 800;
-  letter-spacing: -.025em;
+.mnote {
+  position: absolute;
+  pointer-events: auto;
+  font-family: var(--note-face);
+  font-style: var(--note-style);
+  font-size: var(--note-size);
+  line-height: 1.45;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
-[data-theme="datadeck"] :is(.source, .num, #end, .note-section, .note-edit, #text code, #text pre) { font-family: Extended, PlexMono, monospace; }
-[data-theme="datadeck"] #text { line-height: 1.5; }
-[data-theme="datadeck"] :is(#toc, #margin) { background: #f7f7f6; }
-[data-theme="datadeck"] #editor textarea { background: #fff; }
-[data-theme="datadeck"] #text blockquote { color: #333; border-color: var(--accent); }
-[data-theme="datadeck"] .primary { background: #151515; }
-[data-theme="datadeck"] #highlights i { background: #ffe0bb; }
-[data-theme="datadeck"] #highlights i.active { background: #ffc687; }
+.mnote .tick {
+  position: absolute;
+  left: -18px;
+  top: 0.72em;
+  width: 10px;
+  height: 1px;
+  background: var(--tick);
+  opacity: 0.6;
+  transform-origin: 100% 50%;
+  pointer-events: none;
+}
+:root[data-theme="mono"] .mnote .tick {
+  height: 2px;
+  opacity: 1;
+}
+.mnote.fold {
+  border-left: 1.5px solid var(--tick);
+  padding-left: 12px;
+}
+.mnote.fold .tick {
+  display: none;
+}
+.mnote.edit {
+  font-style: normal;
+  color: var(--print);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+  border-radius: var(--r-control);
+  padding: 8px 10px;
+  margin: -9px 0 0 -11px;
+}
+.mnote.edit.fold {
+  border-left: 0;
+  margin: 0;
+}
+.mnote.edit .tick {
+  left: -7px;
+  top: calc(0.72em + 9px);
+}
+.mnote textarea {
+  display: block;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.45;
+  caret-color: var(--ink);
+}
+.mnote textarea::placeholder {
+  color: var(--faint);
+}
+.mnote small {
+  display: block;
+  font-family: var(--ui);
+  font-style: normal;
+  font-size: calc(11.5px * var(--ui-scale));
+  color: var(--faint);
+  margin-top: 6px;
+}
+
+/* ---- the three words above a selection ---- */
+#selectionTools {
+  position: fixed;
+  z-index: 6;
+  display: flex;
+  gap: 2px;
+  background: var(--print);
+  color: var(--paper);
+  border-radius: var(--r-pop);
+  padding: 4px;
+  font-size: calc(13.5px * var(--ui-scale));
+  box-shadow: var(--lift);
+  white-space: nowrap;
+}
+#selectionTools button {
+  padding: 4px 10px;
+  border-radius: var(--r-control);
+}
+#selectionTools button:first-child,
+#selectionTools button:hover {
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
+}
+#selectionTools kbd {
+  font-family: var(--ui);
+  opacity: 0.55;
+  font-size: calc(12px * var(--ui-scale));
+  margin-left: 5px;
+}
+
+/* ---- panels: Contents, Aa, Notes ---- */
+.panel {
+  position: fixed;
+  z-index: 5;
+  background: var(--paper);
+  overflow: auto;
+}
+.panel.pop {
+  top: 2px;
+  right: 16px;
+  width: 300px;
+  max-height: min(78vh, 620px);
+  border-radius: var(--r-pop);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    var(--lift);
+  padding: 8px 0;
+}
+#toc button {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  width: 100%;
+  text-align: left;
+  padding: 7px 16px;
+  line-height: 1.35;
+  color: var(--quiet);
+}
+#toc button:hover {
+  background: var(--wash-soft);
+}
+#toc button[aria-current="true"] {
+  color: var(--print);
+  font-weight: 500;
+}
+#toc .num {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+#aa {
+  padding: 14px 16px 12px;
+  width: 280px;
+}
+.aa-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  color: var(--quiet);
+}
+.aa-row.top {
+  align-items: flex-start;
+  padding-top: 8px;
+}
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--faint);
+}
+.seg b {
+  color: var(--print);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  min-width: 20px;
+  text-align: center;
+}
+.seg button,
+.stack button {
+  min-height: 28px;
+  padding: 0 0 2px;
+}
+.seg button:hover,
+.stack button:hover {
+  color: var(--print);
+}
+.seg button[aria-pressed="true"],
+.stack button[aria-pressed="true"] {
+  color: var(--print);
+  font-weight: 500;
+  box-shadow: 0 1.5px 0 var(--print);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--faint);
+}
+.aa-foot {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.45;
+  color: var(--faint);
+}
+.aa-foot button {
+  color: var(--quiet);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+#notesList {
+  top: 0;
+  bottom: 0;
+  padding: 26px 16px 40px 0;
+}
+body.narrow #notesList {
+  right: 0;
+  left: auto !important;
+  width: min(320px, 86vw) !important;
+  padding: 20px 20px 40px;
+  box-shadow:
+    0 0 0 1px var(--rule),
+    var(--lift);
+}
+#notesList h2 {
+  font-family: var(--read);
+  font-weight: var(--heading-weight);
+  font-size: 22px;
+  line-height: 28px;
+  margin: 0 0 2px;
+}
+#notesList .where {
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--faint);
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+#notesList .item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+#notesList .item:hover .quote {
+  color: var(--print);
+}
+#notesList .chapter {
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--faint);
+}
+#notesList .quote {
+  font-family: var(--read);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--quiet);
+  margin: 2px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#notesList .hand {
+  font-family: var(--note-face);
+  font-style: var(--note-style);
+  font-size: var(--note-size);
+  line-height: 1.45;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#notesList .empty {
+  color: var(--quiet);
+  line-height: 1.5;
+}
+
+#status {
+  position: fixed;
+  z-index: 7;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--print);
+  color: var(--paper);
+  max-width: 80%;
+  padding: 7px 14px;
+  border-radius: var(--r-control);
+  font-size: calc(13px * var(--ui-scale));
+}
+
+/* ---- a paper: its own page, laid on the desk ---- */
+body.pdf #page {
+  grid-template-columns:
+    minmax(12px, 1fr) var(--sheet, 620px) minmax(calc(var(--note-column) + 32px), 280px)
+    minmax(4px, 0.6fr);
+}
+body.pdf.narrow #page {
+  grid-template-columns: minmax(16px, 1fr) minmax(0, var(--sheet, 620px)) minmax(16px, 1fr);
+}
+body.pdf #leaf {
+  padding-top: 8px;
+}
+body.pdf #leaf > header {
+  display: none;
+}

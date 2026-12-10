@@ -23,6 +23,47 @@ pub struct SearchHit {
     pub passage: Option<Passage>,
     pub format: String,
     pub cover: Option<PathBuf>,
+    /// The folder the reader added that holds this work, when there is one.
+    pub root: Option<PathBuf>,
+    /// How many highlights and notes the reader has made in it.
+    pub notes: usize,
+    /// How far through, from 0 to 1, once the book has been started.
+    pub progress: Option<f32>,
+    pub chapters: usize,
+    /// Set when the match is in the reader's own note, with the note's words.
+    pub note: Option<String>,
+}
+
+/// Which books the library list shows.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Shelf {
+    #[default]
+    All,
+    Reading,
+    WithNotes,
+    AddedLately,
+    Folder(PathBuf),
+    /// A named set of records: an imported Zotero collection.
+    Set(String, Vec<PathBuf>),
+}
+
+/// The counts beside each line of the sidebar.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Tally {
+    pub all: usize,
+    pub reading: usize,
+    pub with_notes: usize,
+    pub added: usize,
+    pub folders: Vec<(PathBuf, usize)>,
+}
+
+const LATELY: i64 = 14 * 24 * 60 * 60;
+const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 pub(super) fn connect() -> Result<Connection> {
@@ -41,7 +82,19 @@ fn setup(conn: &Connection) -> Result<()> {
         CREATE TABLE IF NOT EXISTS members(root TEXT NOT NULL, work INTEGER NOT NULL, PRIMARY KEY(root,work));
         CREATE TABLE IF NOT EXISTS covers(work INTEGER PRIMARY KEY, path TEXT);
         CREATE TABLE IF NOT EXISTS spines(work INTEGER PRIMARY KEY, starts TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS marks(work INTEGER PRIMARY KEY, notes INTEGER NOT NULL, progress REAL, stamp TEXT NOT NULL, text TEXT NOT NULL);
         CREATE VIRTUAL TABLE IF NOT EXISTS catalog USING fts5(title,author,body,tokenize='unicode61 remove_diacritics 2');")?;
+    // Added for the redesigned library: when a work arrived and when it was last opened.
+    for column in ["added", "opened"] {
+        let known: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name=?1)",
+            [column],
+            |r| r.get(0),
+        )?;
+        if !known {
+            conn.execute_batch(&format!("ALTER TABLE works ADD COLUMN {column} INTEGER"))?;
+        }
+    }
     Ok(())
 }
 
@@ -72,15 +125,14 @@ pub(super) fn results(
         .join(" AND ");
     // Rank the whole work (including terms from different chapters). Excerpt
     // extraction happens after ranking so SQLite never sorts entire book texts.
-    let cols = "SELECT works.id,catalog.title,catalog.author,works.path,works.format,covers.path FROM catalog JOIN works ON works.id=catalog.rowid LEFT JOIN covers ON covers.work=works.id ";
     let collection = " AND (?2 IS NULL OR EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?2)) ";
     let sql = if words.is_empty() {
         format!(
-            "{cols} WHERE ?1='' {collection} ORDER BY catalog.title COLLATE NOCASE,works.path LIMIT ?3"
+            "{COLS} WHERE ?1='' {collection} ORDER BY catalog.title COLLATE NOCASE,works.path LIMIT ?3"
         )
     } else {
         format!(
-            "{cols} WHERE catalog MATCH ?1 {collection} ORDER BY bm25(catalog,9,5,1),works.path LIMIT ?3"
+            "{COLS} WHERE catalog MATCH ?1 {collection} ORDER BY bm25(catalog,9,5,1),works.path LIMIT ?3"
         )
     };
     let mut statement = conn.prepare(&sql)?;
@@ -91,27 +143,7 @@ pub(super) fn results(
                 root.map(Path::to_string_lossy),
                 limit.map_or(-1, |n| n as i64)
             ],
-            |row| {
-                let path = PathBuf::from(row.get::<_, String>(3)?);
-                let reading_path =
-                    super::capture::reading_path(&path).unwrap_or_else(|| path.clone());
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    SearchHit {
-                        title: row.get(1)?,
-                        author: row.get(2)?,
-                        path,
-                        reading_path,
-                        format: row.get(4)?,
-                        cover: row
-                            .get::<_, Option<String>>(5)?
-                            .map(PathBuf::from)
-                            .filter(|p| p.is_file()),
-                        snippet: String::new(),
-                        passage: None,
-                    },
-                ))
-            },
+            hit,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut materialize=conn.prepare_cached("SELECT catalog.body,spines.starts FROM catalog JOIN spines ON spines.work=catalog.rowid WHERE catalog.rowid=?1")?;
@@ -158,6 +190,254 @@ pub(super) fn results(
         hits.push(hit);
     }
     Ok(hits)
+}
+
+const COLS: &str = "SELECT works.id,catalog.title,catalog.author,works.path,works.format,covers.path,
+    (SELECT members.root FROM members JOIN roots ON roots.path=members.root WHERE members.work=works.id AND roots.folder=1 ORDER BY length(members.root) DESC LIMIT 1),
+    coalesce(marks.notes,0),marks.progress,coalesce(json_array_length(spines.starts),0)
+    FROM catalog JOIN works ON works.id=catalog.rowid LEFT JOIN covers ON covers.work=works.id
+    LEFT JOIN marks ON marks.work=works.id LEFT JOIN spines ON spines.work=works.id ";
+
+fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
+    let path = PathBuf::from(row.get::<_, String>(3)?);
+    let reading_path = super::capture::reading_path(&path).unwrap_or_else(|| path.clone());
+    Ok((
+        row.get::<_, i64>(0)?,
+        SearchHit {
+            title: row.get(1)?,
+            author: row.get(2)?,
+            path,
+            reading_path,
+            format: row.get(4)?,
+            cover: row
+                .get::<_, Option<String>>(5)?
+                .map(PathBuf::from)
+                .filter(|p| p.is_file()),
+            root: row.get::<_, Option<String>>(6)?.map(PathBuf::from),
+            notes: row.get::<_, i64>(7)? as usize,
+            progress: row.get::<_, Option<f64>>(8)?.map(|p| p as f32),
+            chapters: row.get::<_, i64>(9)? as usize,
+            snippet: String::new(),
+            passage: None,
+            note: None,
+        },
+    ))
+}
+
+/// The books on one shelf, most recently opened first.
+pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<SearchHit>> {
+    let recent = "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
+    let (filter, order, root) = match shelf {
+        Shelf::All | Shelf::Set(..) => (String::new(), recent, None),
+        Shelf::Reading => (format!("WHERE {STARTED}"), recent, None),
+        Shelf::WithNotes => ("WHERE marks.notes > 0".into(), recent, None),
+        Shelf::AddedLately => (
+            format!("WHERE works.added > {}", now() - LATELY),
+            "ORDER BY works.added DESC,catalog.title COLLATE NOCASE",
+            None,
+        ),
+        Shelf::Folder(path) => (
+            "WHERE EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?1)"
+                .into(),
+            recent,
+            Some(path.to_string_lossy().into_owned()),
+        ),
+    };
+    let mut statement = conn.prepare(&format!("{COLS} {filter} {order}"))?;
+    let rows = match root {
+        Some(root) => statement.query_map([root], hit)?.collect::<rusqlite::Result<Vec<_>>>()?,
+        None => statement.query_map([], hit)?.collect::<rusqlite::Result<Vec<_>>>()?,
+    };
+    let mut hits: Vec<SearchHit> = rows.into_iter().map(|(_, hit)| hit).collect();
+    if let Shelf::Set(_, paths) = shelf {
+        let wanted: std::collections::HashSet<&PathBuf> = paths.iter().collect();
+        hits.retain(|hit| wanted.contains(&hit.path));
+    }
+    hits.truncate(limit);
+    Ok(hits)
+}
+
+pub(super) fn tally(conn: &Connection) -> Result<Tally> {
+    let one = |sql: &str| -> Result<usize> {
+        Ok(conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as usize)
+    };
+    let mut folders = conn.prepare("SELECT roots.path,(SELECT count(*) FROM members WHERE members.root=roots.path) FROM roots WHERE roots.folder=1 ORDER BY roots.path COLLATE NOCASE")?;
+    Ok(Tally {
+        all: one("SELECT count(*) FROM works")?,
+        reading: one(&format!("SELECT count(*) FROM marks WHERE {STARTED}"))?,
+        with_notes: one("SELECT count(*) FROM marks WHERE notes > 0")?,
+        added: one(&format!(
+            "SELECT count(*) FROM works WHERE added > {}",
+            now() - LATELY
+        ))?,
+        folders: folders
+            .query_map([], |r| {
+                Ok((PathBuf::from(r.get::<_, String>(0)?), r.get::<_, i64>(1)? as usize))
+            })?
+            .collect::<rusqlite::Result<_>>()?,
+    })
+}
+
+pub(super) fn opened(conn: &Connection, path: &Path) -> Result<()> {
+    let record = super::capture::managed_record(path).unwrap_or_else(|| path.to_owned());
+    conn.execute(
+        "UPDATE works SET opened=?2 WHERE path=?1",
+        params![record.to_string_lossy(), now()],
+    )?;
+    Ok(())
+}
+
+/// Stop showing a folder. Its books stay on disk untouched; only the index forgets them.
+pub(super) fn forget_folder(conn: &mut Connection, path: &Path) -> Result<()> {
+    let root = path.to_string_lossy();
+    let tx = conn.transaction()?;
+    let works: Vec<(String, i64)> = tx
+        .prepare("SELECT works.path,works.id FROM works JOIN members ON members.work=works.id WHERE members.root=?1")?
+        .query_map([&root], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.execute("DELETE FROM members WHERE root=?1", [&root])?;
+    tx.execute("DELETE FROM roots WHERE path=?1", [&root])?;
+    for (path, id) in works {
+        let orphan: bool = tx.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM members WHERE work=?1)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if orphan {
+            remove_work(&tx, Path::new(&path))?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Where the notes on a work are kept, from its path alone (see `store::sidecar_path`).
+pub fn notes_file(path: &Path) -> PathBuf {
+    if path.is_dir() {
+        return path.join(crate::notes::FOLDER_FILE);
+    }
+    let file = super::capture::reading_path(path).unwrap_or_else(|| path.to_owned());
+    if let Some(record) = super::capture::managed_record(&file) {
+        return record.with_extension(&crate::notes::SUFFIX[1..]);
+    }
+    let mut name = file.file_name().unwrap_or_default().to_owned();
+    name.push(crate::notes::SUFFIX);
+    file.with_file_name(name)
+}
+
+/// Reads every work's notes file that has changed, so the list can show the note count and
+/// the progress line, and the find bar can search the reader's own words.
+pub(super) fn refresh_marks(conn: &Connection) -> Result<()> {
+    let works: Vec<(i64, String, i64, Option<String>)> = conn
+        .prepare("SELECT works.id,works.path,coalesce(json_array_length(spines.starts),1),marks.stamp FROM works LEFT JOIN spines ON spines.work=works.id LEFT JOIN marks ON marks.work=works.id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let tx = conn.unchecked_transaction()?;
+    for (id, path, chapters, old) in works {
+        let file = notes_file(Path::new(&path));
+        let stamp = fs::metadata(&file).ok().map(|meta| {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            format!("{}-{modified}", meta.len())
+        });
+        if stamp == old {
+            continue;
+        }
+        let doc = stamp
+            .as_ref()
+            .and_then(|_| fs::read_to_string(&file).ok())
+            .and_then(|source| crate::notes::parse(&source).ok());
+        match (stamp, doc) {
+            (Some(stamp), Some(doc)) => {
+                let through = (doc.position.chapter as f32 + doc.position.offset.clamp(0., 1.))
+                    / chapters.max(1) as f32;
+                let text: Vec<(&str, &str, &str)> = doc
+                    .notes
+                    .iter()
+                    .filter(|n| !n.body.trim().is_empty())
+                    .map(|n| (n.chapter.as_str(), n.exact.as_str(), n.body.as_str()))
+                    .collect();
+                tx.execute(
+                    "INSERT OR REPLACE INTO marks(work,notes,progress,stamp,text) VALUES(?1,?2,?3,?4,?5)",
+                    params![id, doc.notes.len() as i64, through.clamp(0., 1.) as f64, stamp, serde_json::to_string(&text)?],
+                )?;
+            }
+            _ => {
+                tx.execute("DELETE FROM marks WHERE work=?1", [id])?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The reader's own notes that contain every word of the query.
+pub(super) fn note_hits(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+    let words: Vec<String> = query
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut statement = conn.prepare(&format!(
+        "{COLS} JOIN (SELECT work AS noted,text FROM marks WHERE notes > 0) ON noted=works.id"
+    ))?;
+    let texts: Vec<String> = conn
+        .prepare("SELECT marks.text FROM catalog JOIN works ON works.id=catalog.rowid JOIN marks ON marks.work=works.id WHERE marks.notes > 0 ORDER BY works.id")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut rows = statement
+        .query_map([], hit)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    rows.sort_by_key(|(id, _)| *id);
+    let mut hits = Vec::new();
+    for ((_, mut hit), text) in rows.into_iter().zip(texts) {
+        let notes: Vec<(String, String, String)> = serde_json::from_str(&text).unwrap_or_default();
+        for (chapter, exact, body) in notes {
+            let folded = body.to_lowercase();
+            if words.iter().all(|w| folded.contains(w.as_str())) {
+                hit.note = Some(body.split_whitespace().collect::<Vec<_>>().join(" "));
+                hit.snippet = exact.split_whitespace().collect::<Vec<_>>().join(" ");
+                hit.passage = Some(Passage {
+                    chapter,
+                    quote: exact,
+                });
+                hits.push(hit);
+                break;
+            }
+        }
+        if hits.len() >= limit {
+            break;
+        }
+    }
+    Ok(hits)
+}
+
+/// The latest notes written in a work, newest first, as (passage, note).
+pub fn latest_notes(path: &Path, limit: usize) -> Vec<(String, String)> {
+    fs::read_to_string(notes_file(path))
+        .ok()
+        .and_then(|source| crate::notes::parse(&source).ok())
+        .map(|doc| {
+            doc.notes
+                .iter()
+                .rev()
+                .filter(|n| !n.body.trim().is_empty())
+                .take(limit)
+                .map(|n| {
+                    (
+                        n.exact.split_whitespace().collect::<Vec<_>>().join(" "),
+                        n.body.trim().to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn locate(body: &str, patterns: &[Regex]) -> Option<std::ops::Range<usize>> {
@@ -342,7 +622,7 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     }
     let spine = serde_json::to_string(&spine)?;
     let tx = conn.transaction()?;
-    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format) VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,book.format], |r|r.get(0))?;
+    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added) VALUES(?1,?2,?3,?4) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,book.format,now()], |r|r.get(0))?;
     tx.execute(
         "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
         params![id, cover.as_ref().and_then(|p| p.to_str())],
@@ -375,6 +655,7 @@ fn remove_work(conn: &Connection, path: &Path) -> Result<()> {
         conn.execute("DELETE FROM catalog WHERE rowid=?1", [id])?;
         conn.execute("DELETE FROM spines WHERE work=?1", [id])?;
         conn.execute("DELETE FROM covers WHERE work=?1", [id])?;
+        conn.execute("DELETE FROM marks WHERE work=?1", [id])?;
         conn.execute("DELETE FROM members WHERE work=?1", [id])?;
         conn.execute("DELETE FROM works WHERE id=?1", [id])?;
     }
@@ -520,6 +801,71 @@ mod tests {
         index(&mut db, &file).unwrap();
         assert!(results(&db, "", None, None).unwrap().is_empty());
         assert!(roots(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn shelves_counts_notes_and_progress_come_from_the_files_beside_the_books() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().canonicalize().unwrap().join("papers");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("commons.md"), "# The Commons\n\nA pasture open to all.").unwrap();
+        fs::write(folder.join("gift.md"), "# The Gift\n\nA gift keeps moving.").unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &folder).unwrap();
+        // The notes file is found from the path alone and is never listed as a book.
+        let book = book::load(&folder.join("commons.md")).unwrap();
+        let note = crate::store::Note::new(
+            book.chapters[0].id.clone(),
+            "A pasture open to all".into(),
+            String::new(),
+            ".".into(),
+            13,
+            34,
+            "Ostrom answers this sentence.".into(),
+        );
+        let doc = crate::notes::Doc::new(
+            vec![note],
+            crate::store::Position {
+                chapter: 0,
+                offset: 0.5,
+            },
+        );
+        let file = notes_file(&folder.join("commons.md"));
+        assert_eq!(file, folder.join("commons.md.notes.md"));
+        fs::write(&file, crate::notes::render(&doc, &crate::notes::Meta::of(&book))).unwrap();
+        index(&mut db, &folder).unwrap();
+        refresh_marks(&db).unwrap();
+        let counts = tally(&db).unwrap();
+        assert_eq!((counts.all, counts.reading, counts.with_notes, counts.added), (2, 1, 1, 2));
+        assert_eq!(counts.folders, vec![(folder.clone(), 2)]);
+        let all = shelf(&db, &Shelf::All, 10).unwrap();
+        assert_eq!(all.len(), 2);
+        let noted = shelf(&db, &Shelf::WithNotes, 10).unwrap();
+        assert_eq!(noted.len(), 1);
+        assert_eq!(noted[0].title, "The Commons");
+        assert_eq!(noted[0].notes, 1);
+        assert_eq!(noted[0].progress, Some(0.5));
+        assert_eq!(noted[0].root.as_deref(), Some(folder.as_path()));
+        assert_eq!(shelf(&db, &Shelf::Reading, 10).unwrap().len(), 1);
+        assert_eq!(shelf(&db, &Shelf::Folder(folder.clone()), 10).unwrap().len(), 2);
+        // An opened book comes first.
+        opened(&db, &folder.join("gift.md")).unwrap();
+        assert_eq!(shelf(&db, &Shelf::All, 10).unwrap()[0].title, "The Gift");
+        // The reader's own words are searchable and open at the passage.
+        let mine = note_hits(&db, "ostrom sentence", 5).unwrap();
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].note.as_deref(), Some("Ostrom answers this sentence."));
+        assert_eq!(mine[0].passage.as_ref().unwrap().quote, "A pasture open to all");
+        assert!(note_hits(&db, "nothing here", 5).unwrap().is_empty());
+        assert_eq!(latest_notes(&folder.join("commons.md"), 3).len(), 1);
+        // Deleting the notes file clears the marks; forgetting the folder leaves the files.
+        fs::remove_file(&file).unwrap();
+        refresh_marks(&db).unwrap();
+        assert_eq!(tally(&db).unwrap().with_notes, 0);
+        forget_folder(&mut db, &folder).unwrap();
+        assert_eq!(tally(&db).unwrap(), Tally::default());
+        assert!(folder.join("gift.md").is_file());
     }
     #[test]
     fn search_private_folder_cleanup_and_overlapping_collections() {
