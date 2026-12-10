@@ -29,6 +29,41 @@ fn note(exact: &str, body: &str) -> Note {
     )
 }
 
+fn meta() -> Meta {
+    Meta {
+        source: "b.md".into(),
+        edition: "abc".into(),
+        title: "B".into(),
+    }
+}
+
+/// A small book with three notes saved through the store, as the reader would.
+fn leaf() -> (tempfile::TempDir, Book, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("leaf.md");
+    fs::write(&path, "# Leaf\n\nGreen and then gold, and then gone.").unwrap();
+    let book = crate::book::load(&path).unwrap();
+    let mut state = State::load(&book).unwrap();
+    for (exact, start, body) in [
+        ("Green", 6, "first thought"),
+        ("gold", 21, ""),
+        ("gone", 36, "an ending"),
+    ] {
+        state.notes.push(Note::new(
+            "leaf.md".into(),
+            exact.into(),
+            "".into(),
+            "".into(),
+            start,
+            start + exact.len(),
+            body.into(),
+        ));
+    }
+    state.save(&book).unwrap();
+    let page = store::sidecar_path(&book);
+    (tmp, book, page)
+}
+
 #[test]
 fn json_ld_fixture_converts_to_markdown_and_back_without_loss() {
     let (tmp, path) = orchard();
@@ -50,9 +85,16 @@ fn json_ld_fixture_converts_to_markdown_and_back_without_loss() {
     let book = crate::book::load(&path).unwrap();
     let target = store::sidecar_path(&book);
     assert!(target.ends_with("orchard.md.notes.md"));
-    let markdown = fs::read_to_string(&target).unwrap();
-    assert!(markdown.contains("\n# Notes on The Orchard Ledger\n"));
-    assert!(markdown.contains("\n> Nobody wrote any of this down.\n> The wasps did the auditing.\n\nWho audits the wasps?\n"));
+    assert!(tmp.path().join("orchard.md.notes.jsonl").is_file());
+    let page = fs::read_to_string(&target).unwrap();
+    assert!(page.starts_with("# Notes on The Orchard Ledger\n\n"));
+    assert!(page.contains(
+        "\n> Nobody wrote any of this down.\n> The wasps did the auditing. ^0b6f3c1e\n\nWho audits the wasps?\n"
+    ));
+    // The page is prose: no front matter, no comments, no identifiers beyond the block ids.
+    for machinery in ["---", "<!--", "urn:", "{"] {
+        assert!(!page.contains(machinery), "{machinery} in\n{page}");
+    }
 
     // The store now reads the Markdown, and every field survives.
     let state = State::load(&book).unwrap();
@@ -74,11 +116,11 @@ fn json_ld_fixture_converts_to_markdown_and_back_without_loss() {
             .unwrap()
             .starts_with("already converted")
     );
-    assert_eq!(fs::read_to_string(&target).unwrap(), markdown);
+    assert_eq!(fs::read_to_string(&target).unwrap(), page);
 }
 
 #[test]
-fn conversion_never_replaces_an_existing_notes_file() {
+fn conversion_never_replaces_an_existing_notes_page() {
     let (tmp, path) = orchard();
     let target = tmp.path().join("orchard.md.notes.md");
     fs::write(&target, "My own page.\n").unwrap();
@@ -86,15 +128,11 @@ fn conversion_never_replaces_an_existing_notes_file() {
     cli(&[path.into()], &mut out).unwrap();
     assert!(String::from_utf8(out).unwrap().starts_with("skipped"));
     assert_eq!(fs::read_to_string(&target).unwrap(), "My own page.\n");
+    assert!(!tmp.path().join("orchard.md.notes.jsonl").exists());
 }
 
 #[test]
 fn awkward_text_survives_a_round_trip() {
-    let meta = Meta {
-        source: "a \"b\".md".into(),
-        edition: "abc".into(),
-        title: "T".into(),
-    };
     let cases = [
         ("plain", "plain"),
         ("", "a note with no quotation"),
@@ -114,6 +152,12 @@ fn awkward_text_survives_a_round_trip() {
         ("emoji 🍐 café", "# heading\n- list\n```\ncode\n```"),
         ("line\u{2028}separator\u{a0}", "tab\t"),
         (
+            "looks tagged ^abc123",
+            "> a quote of my own ^mine\n\nand more",
+        ),
+        ("x", "^standalone"),
+        ("x", "***"),
+        (
             "last quotation ends in a space ",
             "and so does the last note \t",
         ),
@@ -123,90 +167,186 @@ fn awkward_text_survives_a_round_trip() {
         chapter: 7,
         offset: 0.333_333_34,
     };
-    let text = render(&Doc::new(notes.clone(), position), &meta);
-    let doc = parse(&text).unwrap();
+    let (page, locators) = compose(&Doc::new(notes.clone(), position), &meta());
+    let doc = assemble(Some(&page), &locators).unwrap();
     assert_eq!(doc.notes, notes);
     assert_eq!(doc.position, position);
-    assert_eq!(render(&doc, &meta), text, "rewriting is stable");
-    // The same file saved with Windows line endings reads identically.
-    assert_eq!(parse(&text.replace('\n', "\r\n")).unwrap().notes, notes);
-    // Ordinary notes need nothing but the locator in the hidden line.
-    let first = text.lines().find(|l| is_marker(l)).unwrap();
-    assert!(!first.contains("\"exact\"") && !first.contains("\"body\""));
+    assert_eq!(
+        compose(&doc, &meta()),
+        (page.clone(), locators.clone()),
+        "rewriting is stable"
+    );
+    // The same files saved with Windows line endings read identically.
+    let windows = |s: &str| s.replace('\n', "\r\n");
+    assert_eq!(
+        assemble(Some(&windows(&page)), &windows(&locators))
+            .unwrap()
+            .notes,
+        notes
+    );
+    // An ordinary comment lives on the page only.
+    assert!(!locators.lines().nth(2).unwrap().contains("\"body\""));
 }
 
 #[test]
-fn hand_edits_and_unknown_fields_are_kept_when_the_app_saves() {
-    let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("leaf.md");
-    fs::write(&path, "# Leaf\n\nGreen and then gold.").unwrap();
-    let book = crate::book::load(&path).unwrap();
-    let mut state = State::load(&book).unwrap();
-    state.notes.push(Note::new(
-        "leaf.md".into(),
-        "Green".into(),
-        "".into(),
-        " and then".into(),
-        6,
-        11,
-        "first thought".into(),
-    ));
-    state.save(&book).unwrap();
-    let file = store::sidecar_path(&book);
-    // Edit it as one would in Obsidian: a summary, a property, a tag on the note, new wording.
-    let edited = fs::read_to_string(&file)
-        .unwrap()
-        .replace("edition:", "tags: [reading]\nedition:")
-        .replace(
-            "# Notes on Leaf",
-            "# Notes on Leaf\n\nMy summary, with a [[link]].",
-        )
-        .replace(
-            "\"suffix\":\" and then\"",
-            "\"suffix\":\" and then\",\"color\":\"yellow\"",
-        )
-        .replace("first thought", "second thought");
-    fs::write(&file, edited).unwrap();
+fn the_page_is_the_readers_to_rewrite() {
+    let (_tmp, book, page) = leaf();
+    let written = fs::read_to_string(&page).unwrap();
+    let tag = |n: usize| {
+        let line = written
+            .lines()
+            .filter(|l| l.starts_with('>'))
+            .nth(n)
+            .unwrap();
+        line.rsplit('^').next().unwrap().to_owned()
+    };
+    // Rewrite it the way a notebook page gets written: sections, a different order, prose
+    // between, a quotation of one's own, a trimmed excerpt and a reworded comment.
+    let mine = format!(
+        "# Leaf: reading notes\n\nSee [[autumn]].\n\n## Endings\n\n> gone ^{}\n\nan ending, and a good one\n\n> a line from elsewhere ^mine\n\nStill about endings.\n\n---\n\n## Colour\n\n> Gr[ee]n ^{}\n\nfirst thought\n\nA paragraph between notes.\n\n> gold ^{}\n",
+        tag(2),
+        tag(0),
+        tag(1)
+    );
+    fs::write(&page, &mine).unwrap();
+    let locators = locator_path(&page);
+    fs::write(
+        &locators,
+        fs::read_to_string(&locators).unwrap().replace(
+            "\"exact\":\"gold\"",
+            "\"exact\":\"gold\",\"color\":\"yellow\"",
+        ),
+    )
+    .unwrap();
 
     let mut state = State::load(&book).unwrap();
-    assert_eq!(state.notes[0].body, "second thought");
+    let words: Vec<(&str, &str)> = state
+        .notes
+        .iter()
+        .map(|n| (n.exact.as_str(), n.body.as_str()))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            (
+                "gone",
+                "an ending, and a good one\n\n> a line from elsewhere ^mine\n\nStill about endings."
+            ),
+            ("Green", "first thought\n\nA paragraph between notes."),
+            ("gold", ""),
+        ],
+        "page order, the passage as highlighted, the comment as reworded"
+    );
+
+    // A turned page touches the locators only.
     state.position = Position {
         chapter: 0,
         offset: 0.25,
     };
     state.save(&book).unwrap();
-    let saved = fs::read_to_string(&file).unwrap();
-    for kept in [
-        "tags: [reading]",
-        "My summary, with a [[link]].",
-        "\"color\":\"yellow\"",
-        "second thought",
-        "position: {chapter: 0, offset: 0.25}",
-    ] {
-        assert!(saved.contains(kept), "{kept} missing from\n{saved}");
-    }
+    assert_eq!(fs::read_to_string(&page).unwrap(), mine);
+    let saved = fs::read_to_string(&locators).unwrap();
+    assert!(saved.contains("\"offset\":0.25") && saved.contains("\"color\":\"yellow\""));
+
+    // A new highlight goes at the end; nothing above it moves.
+    state.notes.push(Note::new(
+        "leaf.md".into(),
+        "then".into(),
+        "".into(),
+        "".into(),
+        16,
+        20,
+        "and a new one".into(),
+    ));
+    state.save(&book).unwrap();
+    let after = fs::read_to_string(&page).unwrap();
+    let added = after
+        .strip_prefix(&mine)
+        .expect("the page is only added to");
+    assert!(added.starts_with("\n> then ^") && added.ends_with("\n\nand a new one\n"));
+
+    // Changing one comment in the app rewrites that comment alone.
+    state.notes[1].body = "second thought".into();
+    state.save(&book).unwrap();
+    assert_eq!(
+        fs::read_to_string(&page).unwrap(),
+        after.replace(
+            "first thought\n\nA paragraph between notes.",
+            "second thought"
+        )
+    );
+
+    // Removing a highlight in the app cuts its quotation and comment and nothing else.
+    state.notes.remove(2);
+    state.save(&book).unwrap();
+    let cut = fs::read_to_string(&page).unwrap();
+    assert!(!cut.contains("> gold") && cut.contains("## Colour") && cut.contains("> then ^"));
+
+    // Deleting a quotation on the page removes the note.
+    fs::write(&page, cut.replace(&format!("> Gr[ee]n ^{}\n", tag(0)), "")).unwrap();
+    let mut state = State::load(&book).unwrap();
+    assert_eq!(state.notes.len(), 2);
+    state.position.offset = 0.5;
+    state.save(&book).unwrap();
+    assert!(!fs::read_to_string(&locators).unwrap().contains("Green"));
+    assert!(
+        fs::read_to_string(&page)
+            .unwrap()
+            .contains("second thought")
+    );
+}
+
+#[test]
+fn someones_own_page_at_the_notes_path_is_added_to_not_replaced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("b.md");
+    fs::write(&path, "# B\n\nSome words here.").unwrap();
+    let own = "---\ntitle: My page\nposition: goalkeeper\n---\n\nThoughts on B.\n";
+    fs::write(tmp.path().join("b.md.notes.md"), own).unwrap();
+    let book = crate::book::load(&path).unwrap();
+    let mut state = State::load(&book).unwrap();
+    assert!(state.notes.is_empty());
+    state.notes.push(Note::new(
+        "b.md".into(),
+        "words".into(),
+        "".into(),
+        "".into(),
+        9,
+        14,
+        "".into(),
+    ));
+    state.save(&book).unwrap();
+    let page = fs::read_to_string(tmp.path().join("b.md.notes.md")).unwrap();
+    assert!(page.starts_with(own) && page.contains("\n> words ^"));
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
+}
+
+#[test]
+fn quotations_can_be_recovered_when_the_page_is_lost() {
+    let (_tmp, book, page) = leaf();
+    fs::remove_file(&page).unwrap();
+    let mut state = State::load(&book).unwrap();
+    let exact: Vec<&str> = state.notes.iter().map(|n| n.exact.as_str()).collect();
+    assert_eq!(exact, ["Green", "gold", "gone"]);
+    state.position.offset = 0.1;
+    state.save(&book).unwrap();
+    assert!(fs::read_to_string(&page).unwrap().contains("> gold ^"));
 }
 
 #[test]
 fn a_union_merge_from_two_devices_keeps_every_note() {
-    let meta = Meta {
-        source: "b.md".into(),
-        edition: "abc".into(),
-        title: "B".into(),
-    };
     let shared = note("shared", "seen on both");
     let (desk, phone) = (note("desk", "written at the desk"), note("phone", ""));
     let at = |offset| Position { chapter: 1, offset };
-    let base = render(&Doc::new(vec![shared.clone()], at(0.1)), &meta);
-    let ours = render(
-        &Doc::new(vec![shared.clone(), desk.clone()], at(0.2)),
-        &meta,
-    );
-    let theirs = render(
-        &Doc::new(vec![shared.clone(), phone.clone()], at(0.6)),
-        &meta,
-    );
-    // A real Git merge, with the attribute a managed library is given.
+    let base = compose(&Doc::new(vec![shared.clone()], at(0.1)), &meta());
+    let grow = |extra: &Note, offset| {
+        let mut doc = assemble(Some(&base.0), &base.1).unwrap();
+        doc.notes.push(extra.clone());
+        doc.position = at(offset);
+        compose(&doc, &meta())
+    };
+    let (ours, theirs) = (grow(&desk, 0.2), grow(&phone, 0.6));
+    // A real Git merge, with the attributes a managed library is given.
     let repo = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
         std::process::Command::new("git")
@@ -223,9 +363,10 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
             .output()
             .is_ok_and(|o| o.status.success())
     };
-    let file = repo.path().join("b.md.notes.md");
-    let commit = |text: &str| {
-        fs::write(&file, text).unwrap();
+    let page = repo.path().join("b.md.notes.md");
+    let commit = |files: &(String, String)| {
+        fs::write(&page, &files.0).unwrap();
+        fs::write(locator_path(&page), &files.1).unwrap();
         git(&["add", "-A"]) && git(&["commit", "-qm", "notes"])
     };
     if !git(&["init", "-q", "-b", "desk"]) {
@@ -234,7 +375,7 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
     }
     fs::write(
         repo.path().join(".gitattributes"),
-        "*.notes.md merge=union\n",
+        "*.notes.md merge=union\n*.notes.jsonl merge=union\n",
     )
     .unwrap();
     assert!(commit(&base));
@@ -244,27 +385,16 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
         git(&["merge", "-q", "phone", "-m", "merge"]),
         "the merge must not conflict"
     );
-    let doc = parse(&fs::read_to_string(&file).unwrap()).unwrap();
+    let doc = load(&page).unwrap().unwrap();
     assert_eq!(doc.notes.len(), 3);
     for expected in [&shared, &desk, &phone] {
         assert!(doc.notes.contains(expected));
     }
     assert!(doc.position == at(0.2) || doc.position == at(0.6));
-    // A block that arrives twice is one note; two different versions are both kept.
-    let twice = format!("{ours}\n{}", &ours[ours.find(MARK).unwrap()..]);
-    assert_eq!(parse(&twice).unwrap().notes.len(), 2);
-    let changed = format!(
-        "{ours}\n{}",
-        ours[ours.find(MARK).unwrap()..].replace("\"start\":3", "\"start\":4")
-    );
-    let kept = parse(&changed).unwrap().notes;
-    assert_eq!(kept.len(), 4);
-    assert_eq!(kept[2].id, format!("{}-2", shared.id));
-    assert_eq!(parse(&changed).unwrap().notes, kept);
 }
 
 #[test]
-fn a_folder_book_keeps_its_notes_file_out_of_the_chapters() {
+fn a_folder_book_keeps_its_notes_page_out_of_the_chapters() {
     let tmp = tempfile::tempdir().unwrap();
     fs::write(tmp.path().join("01-one.md"), "# One\n\nFirst chapter.").unwrap();
     fs::write(tmp.path().join("02-two.md"), "# Two\n\nSecond chapter.").unwrap();
@@ -281,62 +411,66 @@ fn a_folder_book_keeps_its_notes_file_out_of_the_chapters() {
     ));
     state.save(&book).unwrap();
     assert!(book.path.join(FOLDER_FILE).is_file());
+    assert!(book.path.join("leafdesk-notes.jsonl").is_file());
     let reopened = crate::book::load(tmp.path()).unwrap();
     assert_eq!(reopened.chapters.len(), 2);
     assert_eq!(reopened.id, book.id);
     assert_eq!(State::load(&reopened).unwrap().notes, state.notes);
 }
 
-#[test]
-fn a_newer_format_is_refused_instead_of_misread() {
-    assert!(parse("---\nleafdesk: notes/2\n---\n").is_err());
-    assert!(parse("<!-- leafdesk:note {\"id\":\"x\"} -->\n> q\n").is_err());
-    assert!(
-        parse("Just a page someone wrote.\n")
-            .unwrap()
-            .notes
-            .is_empty()
-    );
-}
+const V1: &str = "---\nleafdesk: notes/1\nsource: \"b.md\"\nedition: abc\nposition:\n  chapter: 3\n  offset: 0.5\ntags: [reading]\n---\n\n# Notes on B\n\nMy summary.\n\n<!-- leafdesk:note {\"id\":\"urn:uuid:11111111-aaaa\",\"chapter\":\"b.md\",\"start\":9,\"end\":14,\"prefix\":\"Some \",\"suffix\":\" here\",\"color\":\"yellow\"} -->\n> words\n\nA comment.\n\n<!-- leafdesk:note {\"id\":\"urn:uuid:22222222-bbbb\",\"chapter\":\"b.md\",\"start\":0,\"end\":1,\"prefix\":\"\",\"suffix\":\"\",\"exact\":\" odd \",\"body\":\"\\nodd\\n\"} -->\n>  odd\n\nodd\n";
 
 #[test]
-fn a_position_rewritten_by_an_editor_is_still_read() {
-    let block = "\u{feff}---\nleafdesk: notes/1\nposition:\n  chapter: 3\n  offset: 0.5\ntags:\n  - a\n---\n";
-    let doc = parse(block).unwrap();
+fn the_earlier_single_file_format_opens_and_becomes_a_clean_page() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("b.md");
+    fs::write(&path, "# B\n\nSome words here.").unwrap();
+    let page = tmp.path().join("b.md.notes.md");
+    fs::write(&page, V1).unwrap();
+    assert!(is_notes_file(&page));
+    let book = crate::book::load(&path).unwrap();
+    let mut state = State::load(&book).unwrap();
     assert_eq!(
-        doc.position,
+        state.position,
         Position {
             chapter: 3,
             offset: 0.5
         }
     );
-    assert_eq!(doc.front, ["tags:", "  - a"]);
-    assert_eq!(
-        parse("---\nposition: somewhere\n---\n").unwrap().position,
-        Position::default()
+    let words: Vec<(&str, &str)> = state
+        .notes
+        .iter()
+        .map(|n| (n.exact.as_str(), n.body.as_str()))
+        .collect();
+    assert_eq!(words, [("words", "A comment."), (" odd ", "\nodd\n")]);
+    let before = state.notes.clone();
+    state.position.chapter = 4;
+    state.save(&book).unwrap();
+    let text = fs::read_to_string(&page).unwrap();
+    assert!(text.starts_with("---\ntags: [reading]\n---\n\n# Notes on B\n\nMy summary.\n\n> words ^11111111\n\nA comment.\n"));
+    assert!(!text.contains("<!--") && !text.contains("leafdesk:"));
+    assert!(
+        fs::read_to_string(locator_path(&page))
+            .unwrap()
+            .contains("\"color\":\"yellow\"")
     );
+    assert_eq!(State::load(&book).unwrap().notes, before);
 }
 
 #[test]
-fn only_leafdesk_notes_files_are_kept_out_of_the_library() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (own, ours) = (
-        tmp.path().join("lecture.notes.md"),
-        tmp.path().join("b.md.notes.md"),
-    );
+fn a_newer_format_is_refused_instead_of_misread() {
+    assert!(assemble(None, "{\"leafdesk\":\"locators/2\"}\n").is_err());
+    assert!(assemble(None, "{\"tag\":\"a\",\"id\":\"x\"}\n").is_err());
+    assert!(parse_v1("---\nleafdesk: notes/2\n---\n").is_err());
+    let unreadable = assemble(None, "{\"position\":\"somewhere\"}\n").unwrap();
+    assert_eq!(unreadable.position, Position::default());
+}
+
+#[test]
+fn only_leafdesk_notes_pages_are_kept_out_of_the_library() {
+    let (tmp, _book, page) = leaf();
+    let own = tmp.path().join("lecture.notes.md");
     fs::write(&own, "# Lecture notes\n\nMine.").unwrap();
-    fs::write(
-        &ours,
-        render(
-            &Doc::default(),
-            &Meta {
-                source: "b.md".into(),
-                edition: "e".into(),
-                title: "B".into(),
-            },
-        ),
-    )
-    .unwrap();
     assert!(!is_notes_file(&own));
-    assert!(is_notes_file(&ours));
+    assert!(is_notes_file(&page));
 }

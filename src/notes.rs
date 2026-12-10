@@ -1,13 +1,15 @@
-//! Notes as Markdown: one `*.notes.md` file per work, readable in Obsidian or any editor.
-//! Each note is a hidden marker line carrying the passage locator (W3C Web Annotation
-//! quote and position selector fields), then the quotation as a blockquote, then the note.
-//! The format is described in docs/notes-format.md. This module also converts the older
-//! JSON-LD sidecars and backs the `leafdesk notes-convert` command.
+//! Notes as a Markdown page with a small locator file beside it. The page (`*.notes.md`) is
+//! ordinary prose: each highlight is a blockquote ending in an Obsidian block id (`^6f1c2a9e`)
+//! with the reader's comment under it, and everything else on the page is the reader's own.
+//! The locator file (`*.notes.jsonl`) has one JSON line per note with the W3C Web Annotation
+//! quote and position selector fields, plus the reading position. The format is described in
+//! docs/notes-format.md. This module also reads the two earlier formats (JSON-LD sidecars and
+//! the single-file `notes/1` Markdown) and backs the `leafdesk notes-convert` command.
 use crate::book::Book;
 use crate::store::{self, Note, Position};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,22 +17,26 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 mod tests;
 
-const SCHEMA: &str = "notes/1";
+const LOCATORS: &str = "locators/1";
+const V1_SCHEMA: &str = "notes/1";
 const MARK: &str = "<!-- leafdesk:note ";
 const MARK_END: &str = "-->";
 pub const SUFFIX: &str = ".notes.md";
 pub const FOLDER_FILE: &str = "leafdesk-notes.md";
 
-/// The contents of one notes file. Text Leafdesk does not own is carried through a rewrite.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// One work's notes as read from disk. The page text and anything in the locator file that
+/// Leafdesk does not know are carried through a rewrite.
+#[derive(Clone, Debug, Default)]
 pub struct Doc {
     pub notes: Vec<Note>,
     pub position: Position,
-    /// Front matter lines with keys Leafdesk does not write.
-    front: Vec<String>,
-    /// Text between the front matter and the first note. `None` in a new file.
-    preamble: Option<String>,
-    /// Marker keys Leafdesk does not know, by note id.
+    /// The page as it stands. `None` when there is no page yet.
+    page: Option<String>,
+    /// Block id on the page, by note id.
+    tags: HashMap<String, String>,
+    /// The quotation and comment each note's lines on the page stand for, by note id.
+    seen: HashMap<String, (String, String)>,
+    /// Locator keys Leafdesk does not know, by note id.
     extra: HashMap<String, Map<String, Value>>,
 }
 
@@ -44,7 +50,7 @@ impl Doc {
     }
 }
 
-/// What the front matter says about the annotated work.
+/// What the locator file says about the annotated work.
 pub struct Meta {
     pub source: String,
     pub edition: String,
@@ -74,7 +80,12 @@ impl Meta {
     }
 }
 
-/// True for files Leafdesk writes notes into, which are never books or chapters. The name
+/// The locator file that belongs to a notes page.
+pub fn locator_path(page: &Path) -> PathBuf {
+    page.with_extension("jsonl")
+}
+
+/// True for pages Leafdesk writes notes into, which are never books or chapters. The name
 /// alone is not enough: someone's own `lecture.notes.md` is still a document.
 pub fn is_notes_file(path: &Path) -> bool {
     use std::io::Read;
@@ -85,6 +96,9 @@ pub fn is_notes_file(path: &Path) -> bool {
     {
         return false;
     }
+    if locator_path(path).is_file() {
+        return true;
+    }
     let mut head = Vec::new();
     std::fs::File::open(path)
         .and_then(|f| f.take(4096).read_to_end(&mut head))
@@ -94,28 +108,163 @@ pub fn is_notes_file(path: &Path) -> bool {
         })
 }
 
-fn is_marker(line: &str) -> bool {
-    let line = line.trim();
-    line.starts_with(MARK) && line.ends_with(MARK_END)
+fn clean(text: &str) -> String {
+    text.trim_start_matches('\u{feff}').replace("\r\n", "\n")
 }
 
-fn blank(line: &&&str) -> bool {
+fn blank(line: &str) -> bool {
     line.trim().is_empty()
 }
 
-/// Reads the visible quotation and note under a marker.
-fn parse_block(lines: &[&str]) -> (String, String) {
-    let mut i = lines.iter().take_while(blank).count();
-    let mut quote = Vec::new();
-    while i < lines.len() && lines[i].starts_with('>') {
-        let line = &lines[i][1..];
-        quote.push(line.strip_prefix(' ').unwrap_or(line));
-        i += 1;
+fn trim_blank<'a, 'b>(mut lines: &'a [&'b str]) -> &'a [&'b str] {
+    while lines.first().is_some_and(|l| blank(l)) {
+        lines = &lines[1..];
     }
-    let mut rest = &lines[i..];
-    rest = &rest[rest.iter().take_while(blank).count()..];
-    rest = &rest[..rest.len() - rest.iter().rev().take_while(blank).count()];
-    (quote.join("\n"), rest.join("\n"))
+    while lines.last().is_some_and(|l| blank(l)) {
+        lines = &lines[..lines.len() - 1];
+    }
+    lines
+}
+
+fn valid_tag(tag: &str) -> bool {
+    !tag.is_empty() && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// The block id that ends a line, as in `> some words ^6f1c2a9e`.
+fn trailing_tag(line: &str) -> Option<&str> {
+    let line = line.trim_end();
+    let at = line.rfind('^')?;
+    let before = &line[..at];
+    (valid_tag(&line[at + 1..]) && (before.is_empty() || before.ends_with([' ', '\t', '>'])))
+        .then(|| &line[at + 1..])
+}
+
+/// A heading or a horizontal rule: where a comment under a quotation stops.
+fn is_break(line: &str) -> bool {
+    let line = line.trim();
+    let hashes = line.chars().take_while(|&c| c == '#').count();
+    if (1..=6).contains(&hashes) && line[hashes..].chars().next().is_none_or(|c| c == ' ') {
+        return true;
+    }
+    let marks: Vec<char> = line.chars().filter(|c| !c.is_whitespace()).collect();
+    marks.len() >= 3 && "-*_".contains(marks[0]) && marks.iter().all(|&c| c == marks[0])
+}
+
+/// For a blockquote starting at `start`: the line after it (and after a block id on its own
+/// line, the other form Obsidian accepts) and the block id it carries.
+fn quote_run<'b>(lines: &[&'b str], start: usize) -> (usize, Option<&'b str>) {
+    let mut end = start;
+    while end < lines.len() && lines[end].starts_with('>') {
+        end += 1;
+    }
+    if let Some(tag) = trailing_tag(lines[end - 1]) {
+        return (end, Some(tag));
+    }
+    let next = end + usize::from(lines.get(end).is_some_and(|l| blank(l)));
+    match lines.get(next).and_then(|l| l.trim().strip_prefix('^')) {
+        Some(tag) if valid_tag(tag) => (next + 1, Some(tag)),
+        _ => (end, None),
+    }
+}
+
+enum Segment<'a, 'b> {
+    Text(&'a [&'b str]),
+    Note {
+        tag: &'b str,
+        quote: &'a [&'b str],
+        body: &'a [&'b str],
+    },
+}
+
+/// Splits a page into the notes Leafdesk knows (by block id) and everything else.
+fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<'a, 'b>> {
+    let mut used: HashSet<&str> = HashSet::new();
+    let mut out = Vec::new();
+    let (mut i, mut text) = (0, 0);
+    while i < lines.len() {
+        if !lines[i].starts_with('>') {
+            i += 1;
+            continue;
+        }
+        let (end, tag) = quote_run(lines, i);
+        let Some(tag) = tag.filter(|t| known.contains(*t) && used.insert(*t)) else {
+            i = end;
+            continue;
+        };
+        if text < i {
+            out.push(Segment::Text(&lines[text..i]));
+        }
+        let mut stop = end;
+        while stop < lines.len() && !is_break(lines[stop]) {
+            let starts_quote =
+                lines[stop].starts_with('>') && (stop == end || !lines[stop - 1].starts_with('>'));
+            if starts_quote {
+                let (next, other) = quote_run(lines, stop);
+                if other.is_some_and(|t| known.contains(t) && !used.contains(t)) {
+                    break;
+                }
+                stop = next;
+            } else {
+                stop += 1;
+            }
+        }
+        out.push(Segment::Note {
+            tag,
+            quote: &lines[i..end],
+            body: &lines[end..stop],
+        });
+        (i, text) = (stop, stop);
+    }
+    if text < lines.len() {
+        out.push(Segment::Text(&lines[text..]));
+    }
+    out
+}
+
+/// A comment line that would be read as the end of the comment or the start of another note.
+fn needs_escape(line: &str) -> bool {
+    is_break(line)
+        || (line.starts_with('>') && trailing_tag(line).is_some())
+        || line.trim().strip_prefix('^').is_some_and(valid_tag)
+}
+
+/// True when a comment can be written on the page and read back exactly.
+fn plain_body(body: &str) -> bool {
+    let lines: Vec<&str> = body.split('\n').collect();
+    body.is_empty()
+        || (!body.contains('\r')
+            && !blank(lines[0])
+            && !blank(lines[lines.len() - 1])
+            && !lines.iter().any(|l| needs_escape(l)))
+}
+
+fn quote_lines(exact: &str, tag: &str) -> Vec<String> {
+    let mut lines: Vec<String> = exact
+        .split('\n')
+        .map(|l| format!("> {l}").trim_end().to_owned())
+        .collect();
+    let last = lines.last_mut().expect("split yields a line");
+    last.push_str(&format!(" ^{tag}"));
+    lines
+}
+
+/// The lines under a quotation: a blank line, then the comment and another blank line if
+/// there is a comment.
+fn body_lines(body: &str) -> Vec<String> {
+    let lines: Vec<&str> = body.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let mut out = vec![String::new()];
+    for line in trim_blank(&lines) {
+        // Shown literally by Markdown, and no longer a heading, rule or block id to a reader.
+        out.push(if needs_escape(line) {
+            format!("\\{line}")
+        } else {
+            (*line).to_owned()
+        });
+    }
+    if out.len() > 1 {
+        out.push(String::new());
+    }
+    out
 }
 
 fn text(map: &mut Map<String, Value>, key: &str) -> Result<Option<String>> {
@@ -133,11 +282,298 @@ fn offset(map: &mut Map<String, Value>, key: &str) -> Result<usize> {
         .with_context(|| format!("\"{key}\" must be a whole number"))
 }
 
-pub fn parse(source: &str) -> Result<Doc> {
-    let source = source.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+/// Reads a locator from a JSON object, leaving the keys Leafdesk does not know in `map`.
+/// The quotation and comment are returned apart, since either may be absent.
+fn locator(map: &mut Map<String, Value>) -> Result<(Note, Option<String>, Option<String>)> {
+    let exact = text(map, "exact")?;
+    let body = text(map, "body")?;
+    let note = Note {
+        id: text(map, "id")?.context("\"id\" is missing")?,
+        chapter: text(map, "chapter")?.unwrap_or_default(),
+        start: offset(map, "start")?,
+        end: offset(map, "end")?,
+        prefix: text(map, "prefix")?.unwrap_or_default(),
+        suffix: text(map, "suffix")?.unwrap_or_default(),
+        exact: String::new(),
+        body: String::new(),
+    };
+    Ok((note, exact, body))
+}
+
+struct Entry {
+    tag: String,
+    note: Note,
+    body: Option<String>,
+    extra: Map<String, Value>,
+}
+
+fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
+    let mut position = Position::default();
+    let mut entries: Vec<Entry> = Vec::new();
+    for line in clean(source).lines().filter(|l| !blank(l)) {
+        let mut map: Map<String, Value> =
+            serde_json::from_str(line).with_context(|| format!("Unreadable locator: {line}"))?;
+        if let Some(version) = map.get("leafdesk") {
+            ensure!(
+                version.as_str() == Some(LOCATORS),
+                "These notes use format {version}, which this Leafdesk cannot read"
+            );
+        } else if let Some(value) = map.remove("position") {
+            // A reading position that cannot be read is not worth refusing the notes for.
+            position = serde_json::from_value(value).unwrap_or(position);
+        } else if map.contains_key("tag") {
+            let entry = (|| -> Result<Entry> {
+                let tag = text(&mut map, "tag")?.filter(|t| valid_tag(t));
+                let (mut note, exact, body) = locator(&mut map)?;
+                note.exact = exact.unwrap_or_default();
+                Ok(Entry {
+                    tag: tag.context("\"tag\" is not a block id")?,
+                    note,
+                    body,
+                    extra: std::mem::take(&mut map),
+                })
+            })()
+            .with_context(|| format!("Unreadable locator: {line}"))?;
+            // After a merge a note may appear twice. The later line wins.
+            match entries
+                .iter_mut()
+                .find(|e| e.tag == entry.tag || e.note.id == entry.note.id)
+            {
+                Some(old) => *old = entry,
+                None => entries.push(entry),
+            }
+        }
+    }
+    Ok((position, entries))
+}
+
+impl Doc {
+    fn keep(&mut self, entry: Entry, on_page: Option<String>) {
+        let mut note = entry.note;
+        note.body = entry.body.or(on_page.clone()).unwrap_or_default();
+        if on_page.is_some() {
+            self.seen
+                .insert(note.id.clone(), (note.exact.clone(), note.body.clone()));
+        }
+        self.tags.insert(note.id.clone(), entry.tag);
+        if !entry.extra.is_empty() {
+            self.extra.insert(note.id.clone(), entry.extra);
+        }
+        self.notes.push(note);
+    }
+}
+
+/// Puts a page and its locators together. Notes come in page order; a locator whose block id
+/// is no longer on the page is a note the reader removed.
+fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
+    let (position, entries) = parse_locators(locators)?;
+    let mut doc = Doc {
+        position,
+        ..Doc::default()
+    };
+    let Some(page) = page else {
+        // The page is gone but the locators are not: the quotations can still be recovered.
+        for entry in entries {
+            doc.keep(entry, None);
+        }
+        return Ok(doc);
+    };
+    let page = clean(page);
+    let lines: Vec<&str> = page.split('\n').collect();
+    let mut by_tag: HashMap<String, Entry> =
+        entries.into_iter().map(|e| (e.tag.clone(), e)).collect();
+    let found: Vec<(String, String)> = {
+        let known: HashSet<&str> = by_tag.keys().map(String::as_str).collect();
+        segments(&lines, &known)
+            .into_iter()
+            .filter_map(|s| match s {
+                Segment::Note { tag, body, .. } => {
+                    Some((tag.to_owned(), trim_blank(body).join("\n")))
+                }
+                Segment::Text(_) => None,
+            })
+            .collect()
+    };
+    for (tag, body) in found {
+        if let Some(entry) = by_tag.remove(&tag) {
+            doc.keep(entry, Some(body));
+        }
+    }
+    doc.page = Some(page);
+    Ok(doc)
+}
+
+fn json(s: &str) -> String {
+    serde_json::to_string(s).expect("strings serialize")
+}
+
+fn new_tag(id: &str, taken: &HashSet<String>, page: &str) -> String {
+    let stem: String = id
+        .rsplit(':')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let stem = if stem.is_empty() {
+        "note".to_owned()
+    } else {
+        stem
+    };
+    let free = |tag: &str| !taken.contains(tag) && !page.contains(&format!("^{tag}"));
+    for len in 8.min(stem.len())..=stem.len() {
+        if free(&stem[..len]) {
+            return stem[..len].to_owned();
+        }
+    }
+    (2..)
+        .map(|n| format!("{stem}-{n}"))
+        .find(|tag| free(tag))
+        .expect("some number is free")
+}
+
+/// Writes out the page and the locator file. Lines on the page are only touched for a note
+/// that changed: a new note is added at the end, a removed one is cut out with its comment,
+/// and one whose words changed has just those lines rewritten.
+pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
+    let page = doc
+        .page
+        .clone()
+        .unwrap_or_else(|| format!("# Notes on {}\n", meta.title));
+    let mut tags = doc.tags.clone();
+    let mut taken: HashSet<String> = tags.values().cloned().collect();
+    for note in &doc.notes {
+        if !tags.contains_key(&note.id) {
+            let tag = new_tag(&note.id, &taken, &page);
+            taken.insert(tag.clone());
+            tags.insert(note.id.clone(), tag);
+        }
+    }
+    let lines: Vec<&str> = page.split('\n').collect();
+    let known: HashSet<&str> = tags.values().map(String::as_str).collect();
+    let by_tag: HashMap<&str, &Note> = doc
+        .notes
+        .iter()
+        .map(|n| (tags[&n.id].as_str(), n))
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut placed: HashSet<&str> = HashSet::new();
+    for segment in segments(&lines, &known) {
+        match segment {
+            Segment::Text(text) => out.extend(text.iter().map(|l| (*l).to_owned())),
+            Segment::Note { tag, quote, body } => {
+                // A block id with no note left is a note removed in the app: cut its lines.
+                let Some(note) = by_tag.get(tag) else {
+                    continue;
+                };
+                placed.insert(note.id.as_str());
+                let seen = doc.seen.get(&note.id);
+                if seen.is_some_and(|s| s.0 == note.exact) {
+                    out.extend(quote.iter().map(|l| (*l).to_owned()));
+                } else {
+                    out.extend(quote_lines(&note.exact, tag));
+                }
+                if seen.is_some_and(|s| s.1 == note.body) {
+                    out.extend(body.iter().map(|l| (*l).to_owned()));
+                } else {
+                    out.extend(body_lines(&note.body));
+                }
+            }
+        }
+    }
+    for note in doc.notes.iter().filter(|n| !placed.contains(n.id.as_str())) {
+        if out.last().is_some_and(|l| !l.is_empty()) {
+            out.push(String::new());
+        }
+        out.extend(quote_lines(&note.exact, &tags[&note.id]));
+        out.extend(body_lines(&note.body));
+    }
+    let mut page = out.join("\n");
+    page.truncate(page.trim_end_matches('\n').len());
+    page.push('\n');
+
+    let mut locators = format!(
+        "{{\"leafdesk\":{},\"source\":{},\"edition\":{}}}\n{{\"position\":{}}}\n",
+        json(LOCATORS),
+        json(&meta.source),
+        json(&meta.edition),
+        serde_json::to_string(&doc.position).expect("positions serialize")
+    );
+    for note in &doc.notes {
+        locators.push_str(&format!(
+            "{{\"tag\":{},\"id\":{},\"chapter\":{},\"start\":{},\"end\":{},\"exact\":{},\"prefix\":{},\"suffix\":{}",
+            json(&tags[&note.id]),
+            json(&note.id),
+            json(&note.chapter),
+            note.start,
+            note.end,
+            json(&note.exact),
+            json(&note.prefix),
+            json(&note.suffix)
+        ));
+        // A comment the page cannot carry exactly travels here, and this copy is the one read.
+        if !plain_body(&note.body) {
+            locators.push_str(&format!(",\"body\":{}", json(&note.body)));
+        }
+        for (key, value) in doc.extra.get(&note.id).into_iter().flatten() {
+            locators.push_str(&format!(",{}:{value}", json(key)));
+        }
+        locators.push_str("}\n");
+    }
+    (page, locators)
+}
+
+/// Reads a work's notes from its page and locator file, or from the earlier single-file
+/// Markdown. `None` when there is neither.
+pub fn load(page: &Path) -> Result<Option<Doc>> {
+    let read = |path: &Path| match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(anyhow::Error::from(e)),
+    };
+    let text = read(page)?;
+    Ok(match (read(&locator_path(page))?, text) {
+        (Some(locators), text) => Some(assemble(text.as_deref(), &locators)?),
+        (None, Some(text)) => Some(parse_v1(&text)?),
+        (None, None) => None,
+    })
+}
+
+fn replace(path: &Path, text: &str) -> Result<()> {
+    if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
+        return Ok(());
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(path.parent().context("No notes directory")?)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)
+        .with_context(|| format!("Could not save notes to {}", path.display()))?;
+    Ok(())
+}
+
+/// Saves a work's notes. Each file is swapped in whole, and a file that would not change is
+/// left alone, so turning a page in the book does not touch the notes page.
+pub fn save(doc: &Doc, meta: &Meta, page: &Path) -> Result<()> {
+    let (text, locators) = compose(doc, meta);
+    replace(&locator_path(page), &locators)?;
+    replace(page, &text)
+}
+
+/// Reads the single-file format Leafdesk wrote briefly (`leafdesk: notes/1`): a hidden marker
+/// line with the locator above each blockquote. What the reader wrote above the first note
+/// becomes the start of the new page.
+fn parse_v1(source: &str) -> Result<Doc> {
+    let source = clean(source);
     let lines: Vec<&str> = source.split('\n').collect();
+    let is_marker = |line: &str| {
+        let line = line.trim();
+        line.starts_with(MARK) && line.ends_with(MARK_END)
+    };
     let mut doc = Doc::default();
+    let mut front: Vec<&str> = Vec::new();
     let mut body = &lines[..];
+    let mut ours = false;
     if lines.first().is_some_and(|l| l.trim_end() == "---")
         && let Some(end) = lines[1..].iter().position(|l| l.trim_end() == "---")
     {
@@ -156,12 +592,15 @@ pub fn parse(source: &str) -> Result<Doc> {
             }
             in_position = key == "position";
             match key {
-                "leafdesk" => ensure!(
-                    value.trim() == SCHEMA,
-                    "This notes file uses format {}, which this Leafdesk cannot read",
-                    value.trim()
-                ),
-                "source" | "edition" => {}
+                "leafdesk" => {
+                    ensure!(
+                        value.trim() == V1_SCHEMA,
+                        "This notes file uses format {}, which this Leafdesk cannot read",
+                        value.trim()
+                    );
+                    ours = true;
+                }
+                "source" | "edition" if ours => {}
                 "position" => {
                     let number = |name: &str| {
                         let rest = value.split_once(name)?.1.trim_start();
@@ -169,7 +608,6 @@ pub fn parse(source: &str) -> Result<Doc> {
                         let end = rest.find([',', '}', ' ']).unwrap_or(rest.len());
                         Some(&rest[..end])
                     };
-                    // A reading position that cannot be read is not worth refusing the notes for.
                     doc.position = Position {
                         chapter: number("chapter")
                             .and_then(|s| s.parse().ok())
@@ -179,41 +617,41 @@ pub fn parse(source: &str) -> Result<Doc> {
                             .unwrap_or_default(),
                     };
                 }
-                _ => doc.front.push((*line).to_owned()),
+                _ => front.push(line),
             }
         }
         body = &lines[end + 2..];
     }
     let marks: Vec<usize> = (0..body.len()).filter(|&i| is_marker(body[i])).collect();
-    let preamble = body[..marks.first().copied().unwrap_or(body.len())].join("\n");
-    doc.preamble = Some(preamble.trim_matches('\n').to_owned());
+    if !ours && marks.is_empty() {
+        // Not a file Leafdesk wrote. It is someone's page, and it stays exactly as it is.
+        return Ok(Doc {
+            page: Some(source.clone()),
+            ..Doc::default()
+        });
+    }
     for (n, &at) in marks.iter().enumerate() {
         let line = body[at].trim();
-        let json = &line[MARK.len()..line.len() - MARK_END.len()];
-        let mut map: Map<String, Value> = serde_json::from_str(json)
-            .with_context(|| format!("Unreadable note locator: {line}"))?;
-        let end = marks.get(n + 1).copied().unwrap_or(body.len());
-        let (quote, written) = parse_block(&body[at + 1..end]);
-        let mut note = (|| -> Result<Note> {
-            Ok(Note {
-                id: text(&mut map, "id")?.context("\"id\" is missing")?,
-                chapter: text(&mut map, "chapter")?.unwrap_or_default(),
-                start: offset(&mut map, "start")?,
-                end: offset(&mut map, "end")?,
-                prefix: text(&mut map, "prefix")?.unwrap_or_default(),
-                suffix: text(&mut map, "suffix")?.unwrap_or_default(),
-                // A stored string wins over the visible text, which could not carry it exactly.
-                exact: text(&mut map, "exact")?.unwrap_or(quote),
-                body: text(&mut map, "body")?.unwrap_or(written),
-            })
-        })()
-        .with_context(|| format!("Unreadable note locator: {line}"))?;
+        let mut map: Map<String, Value> =
+            serde_json::from_str(&line[MARK.len()..line.len() - MARK_END.len()])
+                .with_context(|| format!("Unreadable note locator: {line}"))?;
+        let block = &body[at + 1..marks.get(n + 1).copied().unwrap_or(body.len())];
+        let block = &block[block.iter().take_while(|l| blank(l)).count()..];
+        let quoted = block.iter().take_while(|l| l.starts_with('>')).count();
+        let quote: Vec<&str> = block[..quoted]
+            .iter()
+            .map(|l| l[1..].strip_prefix(' ').unwrap_or(&l[1..]))
+            .collect();
+        let (mut note, exact, written) =
+            locator(&mut map).with_context(|| format!("Unreadable note locator: {line}"))?;
+        // A stored string wins over the visible text, which could not carry it exactly.
+        note.exact = exact.unwrap_or(quote.join("\n"));
+        note.body = written.unwrap_or(trim_blank(&block[quoted..]).join("\n"));
         if let Some(same) = doc.notes.iter().find(|other| other.id == note.id) {
             if *same == note {
                 continue;
             }
-            // Two versions of one note survived a merge. Keep both, under an identifier that
-            // is the same on every reading so the second can be edited before it is rewritten.
+            // Two versions of one note survived a merge. Keep both.
             let original = note.id.clone();
             let mut n = 2;
             while doc.notes.iter().any(|other| other.id == note.id) {
@@ -226,100 +664,15 @@ pub fn parse(source: &str) -> Result<Doc> {
         }
         doc.notes.push(note);
     }
+    let preamble = body[..marks.first().copied().unwrap_or(body.len())].join("\n");
+    let mut page = String::new();
+    if !front.is_empty() {
+        page = format!("---\n{}\n---\n\n", front.join("\n"));
+    }
+    page.push_str(preamble.trim_matches('\n'));
+    page.push('\n');
+    doc.page = Some(page);
     Ok(doc)
-}
-
-fn json(s: &str) -> String {
-    serde_json::to_string(s).expect("strings serialize")
-}
-
-/// A YAML value: bare when that is unambiguous, otherwise a double-quoted string.
-fn scalar(s: &str) -> String {
-    let plain = |c: char| c.is_alphanumeric() || "._/-".contains(c);
-    if !s.is_empty()
-        && s.chars().all(|c| plain(c) || c == ' ')
-        && s.starts_with(plain)
-        && s.ends_with(plain)
-    {
-        s.to_owned()
-    } else {
-        json(s)
-    }
-}
-
-fn render_note(note: &Note, extra: Option<&Map<String, Value>>, out: &mut String) {
-    let mut shown = String::new();
-    if !note.exact.is_empty() {
-        for line in note.exact.split('\n') {
-            shown.push_str(if line.is_empty() { ">" } else { "> " });
-            shown.push_str(line);
-            shown.push('\n');
-        }
-        shown.push('\n');
-    }
-    for line in note.body.split('\n') {
-        // A note that quotes a marker must not be read as the start of another note.
-        if is_marker(line) {
-            shown.push('\\');
-        }
-        shown.push_str(line);
-        shown.push('\n');
-    }
-    let (exact, body) = parse_block(&shown.split('\n').collect::<Vec<_>>());
-    let mut marker = format!(
-        "{{\"id\":{},\"chapter\":{},\"start\":{},\"end\":{},\"prefix\":{},\"suffix\":{}",
-        json(&note.id),
-        json(&note.chapter),
-        note.start,
-        note.end,
-        json(&note.prefix),
-        json(&note.suffix)
-    );
-    // Reading normalises line endings, so a carriage return has to travel in the marker too.
-    if exact != note.exact || note.exact.contains('\r') {
-        marker.push_str(&format!(",\"exact\":{}", json(&note.exact)));
-    }
-    if body != note.body || note.body.contains('\r') {
-        marker.push_str(&format!(",\"body\":{}", json(&note.body)));
-    }
-    for (key, value) in extra.into_iter().flatten() {
-        marker.push_str(&format!(",{}:{value}", json(key)));
-    }
-    marker.push('}');
-    // "--" would end the comment early. It can only occur inside a JSON string.
-    let marker = marker.replace("--", "-\\u002d");
-    out.push_str(&format!(
-        "{MARK}{marker} {MARK_END}\n{}\n",
-        shown.trim_end_matches('\n')
-    ));
-    out.push('\n');
-}
-
-pub fn render(doc: &Doc, meta: &Meta) -> String {
-    let mut out = format!(
-        "---\nleafdesk: {SCHEMA}\nsource: {}\nedition: {}\nposition: {{chapter: {}, offset: {}}}\n",
-        scalar(&meta.source),
-        meta.edition,
-        doc.position.chapter,
-        doc.position.offset
-    );
-    for line in &doc.front {
-        out.push_str(line);
-        out.push('\n');
-    }
-    out.push_str("---\n\n");
-    let heading = format!("# Notes on {}", meta.title);
-    let preamble = doc.preamble.as_deref().unwrap_or(&heading);
-    if !preamble.is_empty() {
-        out.push_str(preamble);
-        out.push_str("\n\n");
-    }
-    for note in &doc.notes {
-        render_note(note, doc.extra.get(&note.id), &mut out);
-    }
-    out.truncate(out.trim_end_matches('\n').len());
-    out.push('\n');
-    out
 }
 
 /// Finds the book an old JSON-LD sidecar belongs to.
@@ -357,43 +710,49 @@ fn find_sidecars(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// Writes the Markdown notes file for one old sidecar. The JSON file is only read, and an
-/// existing notes file is never replaced. Returns a line describing what happened.
+/// Writes the notes page and locator file for one old sidecar. The JSON file is only read,
+/// and existing notes are never replaced. Returns a line describing what happened.
 pub fn convert(sidecar: &Path) -> Result<String> {
     let book_path =
         book_for(sidecar).with_context(|| format!("No book found for {}", sidecar.display()))?;
     let book = crate::book::load(&book_path)?;
     let (notes, position) = store::load_legacy(sidecar)?;
     let target = store::write_path(&book);
-    let count = notes.len();
-    let check = |written: &str| -> Result<bool> {
-        let doc = parse(written)?;
-        Ok(doc.notes == notes && doc.position == position)
+    let same = |doc: &Doc| {
+        let by_id = |notes: &[Note]| {
+            let mut notes = notes.to_vec();
+            notes.sort_by(|a, b| a.id.cmp(&b.id));
+            notes
+        };
+        by_id(&doc.notes) == by_id(&notes) && doc.position == position
     };
-    if let Ok(existing) = std::fs::read_to_string(&target) {
-        return Ok(if check(&existing).unwrap_or(false) {
+    if target.exists() || locator_path(&target).exists() {
+        return Ok(if load(&target).ok().flatten().is_some_and(|d| same(&d)) {
             format!("already converted  {}", target.display())
         } else {
             format!(
-                "skipped  {} (a different notes file already exists at {})",
+                "skipped  {} (different notes already exist at {})",
                 sidecar.display(),
                 target.display()
             )
         });
     }
-    let markdown = render(&Doc::new(notes.clone(), position), &Meta::of(&book));
+    let count = notes.len();
+    let (page, locators) = compose(&Doc::new(notes.clone(), position), &Meta::of(&book));
     ensure!(
-        check(&markdown)?,
+        same(&assemble(Some(&page), &locators)?),
         "Conversion of {} would lose information; nothing was written",
         sidecar.display()
     );
     let dir = target.parent().context("No notes directory")?;
     std::fs::create_dir_all(dir)?;
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    temp.write_all(markdown.as_bytes())?;
-    temp.as_file().sync_all()?;
-    temp.persist_noclobber(&target)
-        .with_context(|| format!("Could not write {}", target.display()))?;
+    for (path, text) in [(locator_path(&target), locators), (target.clone(), page)] {
+        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        temp.write_all(text.as_bytes())?;
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(&path)
+            .with_context(|| format!("Could not write {}", path.display()))?;
+    }
     Ok(format!(
         "converted  {} -> {} ({count} notes)",
         sidecar.display(),
@@ -446,7 +805,7 @@ pub fn cli(args: &[OsString], out: &mut impl Write) -> Result<()> {
             } else {
                 writeln!(
                     out,
-                    "The JSON files were left untouched. Leafdesk reads the Markdown file once it exists."
+                    "The JSON files were left untouched. Leafdesk reads the Markdown page once it exists."
                 )?;
             }
             ensure!(failed == 0, "{failed} sidecar(s) could not be converted");

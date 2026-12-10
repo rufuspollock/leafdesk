@@ -78,7 +78,9 @@ fn initialize(root: &Path) -> Result<()> {
     ignore.write_all(b"/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n")?;
     // Notes added on two devices both survive a Git merge.
     let mut attributes = NamedTempFile::new_in(root)?;
-    attributes.write_all(b"*.notes.md merge=union\nleafdesk-notes.md merge=union\n")?;
+    attributes.write_all(
+        b"*.notes.md merge=union\n*.notes.jsonl merge=union\nleafdesk-notes.* merge=union\n",
+    )?;
     match attributes.persist_noclobber(root.join(".gitattributes")) {
         Ok(_) => {}
         Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {}
