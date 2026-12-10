@@ -278,10 +278,41 @@ jobs:
           }
           New-Item -ItemType Directory -Force shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class LeafdeskWindow {
+            [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string name);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+          }
+          '@
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $rect = [LeafdeskWindow+Rect]::new()
+          $window = [LeafdeskWindow]::FindWindow($null, "Leafdesk")
+          $positioned = [LeafdeskWindow]::GetWindowRect($window, [ref]$rect)
+          $ink = 0
+          for ($frame = 0; $frame -lt 12; $frame++) {
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            if (!$positioned -or $app.HasExited) { break }
+            # Exclude chrome and desktop. Only chapter ink in the paper region counts.
+            $w = $rect.Right - $rect.Left
+            $h = $rect.Bottom - $rect.Top
+            $ink = 0
+            for ($y = [int]($rect.Top + $h * 0.2); $y -lt ($rect.Top + $h * 0.59); $y += 3) {
+              for ($x = [int]($rect.Left + $w * 0.25); $x -lt ($rect.Left + $w * 0.75); $x += 3) {
+                if ($x -lt 0 -or $y -lt 0 -or $x -ge $bitmap.Width -or $y -ge $bitmap.Height) { continue }
+                if ($bitmap.GetPixel($x, $y).GetBrightness() -lt 0.5) { $ink++ }
+              }
+            }
+            if ($ink -gt 100) { break }
+            Start-Sleep -Milliseconds 250
+          }
+          $graphics.Dispose()
           $bitmap.Save("$PWD/shots/windows.png")
+          $bitmap.Dispose()
           if ($app.HasExited) {
             Get-Content launch.out, launch.err
             throw "Leafdesk exited during launch (code $($app.ExitCode))."
@@ -293,6 +324,8 @@ jobs:
             throw "Unexpected rendered chapter: $paint"
           }
           Get-Content launch.err
+          if ($ink -le 100) { throw "The WebView laid out the chapter but its text is hidden in the desktop capture." }
+          Write-Host "$ink dark samples in the visible chapter."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

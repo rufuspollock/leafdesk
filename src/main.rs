@@ -473,6 +473,12 @@ impl Render for Desk {
 }
 
 fn main() {
+    // GPUI's topmost DirectComposition target covers native child HWNDs. Its
+    // regular DirectX swap chain leaves the WebView2 reader visible above it.
+    #[cfg(windows)]
+    unsafe {
+        std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1")
+    };
     let launch = match cli::run(std::env::args_os().skip(1).collect()) {
         Ok(Some(launch)) => launch,
         Ok(None) => return,
