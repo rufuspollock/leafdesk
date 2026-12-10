@@ -698,3 +698,235 @@ fn long_titles_in_any_script_make_file_names_that_fit() {
     assert!(text.contains("- Author Number 29\n") && !text.contains("- Author Number 30\n"));
     assert!(text.contains("All authors: Author Number 0, ") && text.contains("Author Number 399"));
 }
+
+/// A stand-in for Zotero's servers: the API answers with a redirect to a file host, and the
+/// file host must never be shown the API key.
+fn zotero_server(
+    files: &[(&str, &[u8])],
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("http://{}", listener.local_addr().unwrap());
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let files: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_vec()))
+        .collect();
+    let (base, seen) = (api.clone(), log.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                continue;
+            }
+            let path = line.split_whitespace().nth(1).unwrap().to_owned();
+            let mut key = None;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                let Some((name, value)) = header.trim().split_once(':') else {
+                    break;
+                };
+                if name.eq_ignore_ascii_case("zotero-api-key") {
+                    key = Some(value.trim().to_owned());
+                }
+            }
+            seen.lock()
+                .unwrap()
+                .push(format!("{path} key={}", key.is_some()));
+            let (status, extra, body): (&str, String, Vec<u8>) = if let Some(name) =
+                path.strip_prefix("/store/")
+            {
+                match files.iter().find(|(k, _)| k == name) {
+                    Some((_, bytes)) if key.is_none() => ("200 OK", String::new(), bytes.clone()),
+                    _ => ("403 Forbidden", String::new(), Vec::new()),
+                }
+            } else if key.as_deref() != Some("test-key") {
+                ("403 Forbidden", String::new(), Vec::new())
+            } else {
+                let name = path
+                    .trim_start_matches('/')
+                    .trim_end_matches("/file")
+                    .replace('/', "-");
+                match files.iter().any(|(k, _)| *k == name) {
+                    true => (
+                        "302 Found",
+                        format!("Location: {base}/store/{name}\r\n"),
+                        Vec::new(),
+                    ),
+                    false => ("404 Not Found", String::new(), Vec::new()),
+                }
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+        }
+    });
+    (api, log)
+}
+
+#[test]
+fn files_zotero_never_downloaded_are_fetched_from_its_servers() {
+    let f = fixture();
+    let before = snapshot(&f.zotero);
+    let (api, log) = zotero_server(&[("users-4242-items-ATTMISS1", PDF)]);
+    let mut opts = options(&f);
+    opts.fetch = Some(Web {
+        api,
+        key: "test-key".into(),
+    });
+    let source = read(&f.zotero, &opts).unwrap();
+    assert_eq!(source.counts().missing_files, 1);
+    let report = import(&source, &f.vault, &opts).unwrap();
+    assert!(
+        report.complete() && report.warnings.is_empty(),
+        "{report:?}"
+    );
+    assert_eq!(
+        (
+            report.fetched,
+            report.source.files,
+            report.imported.files,
+            report.source.missing_files
+        ),
+        (1, 6, 6, 0)
+    );
+    let (path, text) = record(&f.vault, "a-page-about-hedges");
+    assert!(!text.contains("did not have on this machine"));
+    assert_eq!(
+        fs::read(crate::library::capture::reading_path(&path).unwrap()).unwrap(),
+        PDF
+    );
+    // The key went to Zotero and not to the file host; nothing waits in the holding folder.
+    let seen = log.lock().unwrap().clone();
+    assert_eq!(
+        seen,
+        [
+            "/users/4242/items/ATTMISS1/file key=true",
+            "/store/users-4242-items-ATTMISS1 key=false"
+        ]
+    );
+    assert!(!f.vault.join("Files/.incoming").exists());
+    assert_eq!(snapshot(&f.zotero), before);
+    // A second run asks Zotero for nothing.
+    let again = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    assert!(again.complete());
+    assert_eq!(
+        (again.fetched, again.imported.files, again.copied),
+        (0, 6, 0)
+    );
+    assert_eq!(log.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_file_that_cannot_be_fetched_is_reported_and_stays_listed() {
+    let f = fixture();
+    // The server has a different file under that name: the hash Zotero recorded will not match.
+    let (api, _) = zotero_server(&[("users-4242-items-ATTMISS1", b"not the pdf")]);
+    let mut opts = options(&f);
+    opts.fetch = Some(Web {
+        api: api.clone(),
+        key: "test-key".into(),
+    });
+    let report = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    assert!(report.complete());
+    assert_eq!(
+        (
+            report.fetched,
+            report.imported.files,
+            report.source.missing_files
+        ),
+        (0, 5, 1)
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("hedges.pdf") && w.contains("damaged")),
+        "{:?}",
+        report.warnings
+    );
+    assert!(
+        record(&f.vault, "a-page-about-hedges")
+            .1
+            .contains("- hedges.pdf")
+    );
+    opts.fetch = Some(Web {
+        api,
+        key: "wrong".into(),
+    });
+    let report = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    assert!(
+        report.warnings.iter().any(|w| w.contains("may not read")),
+        "{:?}",
+        report.warnings
+    );
+    assert!(!format!("{opts:?}").contains("wrong"));
+}
+
+#[test]
+fn imported_files_can_go_straight_to_storage_and_stay_there() {
+    let f = fixture();
+    let (bucket, endpoint) = crate::storage::tests::bucket();
+    fs::create_dir_all(&f.vault).unwrap();
+    fs::write(
+        f.vault.join("storage.json"),
+        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"Files/"}}"#),
+    )
+    .unwrap();
+    // Keys come from the environment, as they would under dotenvx.
+    unsafe {
+        std::env::set_var("LEAFDESK_STORAGE_ACCESS_KEY_ID", "key-id");
+        std::env::set_var("LEAFDESK_STORAGE_SECRET_ACCESS_KEY", "secret");
+    }
+    let mut opts = options(&f);
+    opts.offload = true;
+    let report = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    assert!(
+        report.complete() && report.warnings.is_empty(),
+        "{report:?}"
+    );
+    // The two copied books went to the bucket. Linked files and the text file stay put.
+    assert_eq!((report.offloaded, report.margin_notes), (2, 2));
+    let (path, text) = record(&f.vault, "the-walled-garden");
+    let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+    assert!(
+        text.contains("attachment_sha256: ")
+            && !f.vault.join("Files").join(format!("{stem}.epub")).exists()
+    );
+    assert_eq!(
+        bucket.objects.lock().unwrap()[&format!("/books/Files/{stem}.epub")],
+        EPUB
+    );
+    assert!(f.elsewhere.join("field-notes.md").is_file());
+    // Running again neither copies the files back nor loses the margin notes.
+    let before = snapshot(&f.vault);
+    let again = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    assert!(again.complete(), "{again:?}");
+    assert_eq!(
+        (
+            again.copied,
+            again.offloaded,
+            again.margin_notes,
+            again.imported.annotations
+        ),
+        (0, 0, 2, 4)
+    );
+    assert_eq!(snapshot(&f.vault), before);
+    // And the book comes back when it is opened.
+    let opened = crate::storage::ensure_local(&path).unwrap();
+    assert_eq!(fs::read(&opened).unwrap(), EPUB);
+    assert_eq!(
+        State::load(&crate::book::load(&opened).unwrap())
+            .unwrap()
+            .notes
+            .len(),
+        1
+    );
+}

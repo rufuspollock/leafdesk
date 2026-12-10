@@ -44,6 +44,35 @@ leafdesk index /path/to/clone/Sources
 
 For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, such as `r2:my-private-bucket/Reading/Files`. Each command copies one direction, retains destination-only files and asks rclone to reject modifications to existing files. It can be retried after an interruption. This is manual desktop transfer. Background sync and iPhone conflict resolution are future features. Git LFS is an alternative if you want to maintain large-file hosting and change your vault’s ignore rules.
 
+## Your own bucket, with this Mac as a cache
+
+The step beyond manual copying: a bucket you own holds every file of the library, and `Files/` on each machine is only a cache of it. Any S3-compatible store works; Cloudflare R2 is the one this is built for. There is no Leafdesk account.
+
+Set it up once per library. The settings are a small `storage.json` in the library folder, in Git with the records, so a second machine picks them up from a clone.
+
+```sh
+leafdesk storage set --r2-account YOUR_ACCOUNT_ID --bucket leafdesk
+leafdesk storage login
+```
+
+The two keys for the bucket are secrets, so they are not in that file. Leafdesk reads them from `LEAFDESK_STORAGE_ACCESS_KEY_ID` and `LEAFDESK_STORAGE_SECRET_ACCESS_KEY`. `leafdesk storage login`, run once with those set, saves them in the macOS keychain so the app can fetch files when started from the Dock.
+
+```sh
+leafdesk files status          # what is here, what is only in the bucket, what is not stored yet
+leafdesk files push            # store every file that is not in the bucket yet
+leafdesk files evict --all     # free this disk: remove local copies the bucket has
+leafdesk files fetch --all     # bring everything back, e.g. before a flight
+```
+
+`fetch` and `evict` also take records, to bring back or free particular works.
+
+- **Opening a work whose file is not here fetches it first.** The record, its notes and its place in the library are always on this machine; only the big file comes and goes.
+- **Nothing is removed unless the bucket has the same file.** A file is checked against the hash and size written in its record when it was stored, and against the bucket, before the local copy goes. A download is checked the same way.
+- **The records say what is stored.** A stored file's record gains `attachment_sha256` and `attachment_size`. There is no other list to keep in step.
+- **Books you read in place are left alone.** A file that lives in a folder of yours is never uploaded or removed.
+
+Not there yet: storing a file automatically the moment it is added, pinning works to keep offline, and removing the least-used files on its own when the disk is short.
+
 ## Books for testing
 
 The private Life Itself collection supplied 27 real EPUBs for compatibility testing. Two separate Project Gutenberg EPUB3 examples provide a short memoir and a long chaptered novel for repeatable public-format testing. The application repository contains its own small test EPUB. [Frederick Douglass](https://www.gutenberg.org/ebooks/23) · [Moby Dick](https://www.gutenberg.org/ebooks/2701)

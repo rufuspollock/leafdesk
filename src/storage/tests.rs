@@ -1,0 +1,293 @@
+use super::*;
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+
+/// A stand-in for an S3 bucket: PUT, GET and HEAD of whole objects, one request per connection.
+/// It refuses unsigned requests and uploads whose bytes do not match the signed hash, as R2 does.
+#[derive(Clone, Default)]
+pub(crate) struct Bucket {
+    pub objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub log: Arc<Mutex<Vec<String>>>,
+}
+pub(crate) fn bucket() -> (Bucket, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let state = Bucket::default();
+    let shared = state.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                continue;
+            }
+            let mut parts = line.split_whitespace();
+            let (method, path) = (
+                parts.next().unwrap().to_owned(),
+                parts.next().unwrap().to_owned(),
+            );
+            let mut headers = HashMap::new();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                let Some((name, value)) = header.trim().split_once(':') else {
+                    break;
+                };
+                headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+            }
+            let mut body = vec![
+                0;
+                headers
+                    .get("content-length")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0)
+            ];
+            reader.read_exact(&mut body).unwrap();
+            shared.log.lock().unwrap().push(format!("{method} {path}"));
+            let signed = headers.get("authorization").is_some_and(|a| {
+                a.starts_with("AWS4-HMAC-SHA256 Credential=key-id/")
+                    && a.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date")
+            });
+            let mut objects = shared.objects.lock().unwrap();
+            let (status, payload): (&str, Vec<u8>) = if !signed {
+                ("403 Forbidden", b"unsigned".to_vec())
+            } else {
+                match method.as_str() {
+                    "PUT"
+                        if headers.get("x-amz-content-sha256")
+                            == Some(&hex(&Sha256::digest(&body))) =>
+                    {
+                        objects.insert(path.clone(), body);
+                        ("200 OK", Vec::new())
+                    }
+                    "PUT" => ("400 Bad Request", b"XAmzContentSHA256Mismatch".to_vec()),
+                    "GET" | "HEAD" => match objects.get(&path) {
+                        Some(bytes) => ("200 OK", bytes.clone()),
+                        None => ("404 Not Found", Vec::new()),
+                    },
+                    _ => ("405 Method Not Allowed", Vec::new()),
+                }
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            )
+            .unwrap();
+            if method != "HEAD" {
+                stream.write_all(&payload).unwrap();
+            }
+        }
+    });
+    (state, endpoint)
+}
+pub(crate) fn store(endpoint: &str) -> Store {
+    Store::with(
+        Config {
+            endpoint: endpoint.into(),
+            bucket: "books".into(),
+            prefix: "Files/".into(),
+            region: "auto".into(),
+        },
+        "key-id".into(),
+        "secret".into(),
+    )
+}
+/// A library with one record whose file is on this machine.
+fn library(tmp: &Path, text: &str) -> (PathBuf, PathBuf) {
+    let root = tmp.join("Library");
+    fs::create_dir_all(root.join("Sources")).unwrap();
+    fs::create_dir_all(root.join("Files")).unwrap();
+    let record = root.join("Sources/the-orchard-0123456789abcdef0123.md");
+    fs::write(
+        &record,
+        "---\ntype: leafdesk-source\nid: 0123\ntitle: 'The Orchard: a year'\nsource: zotero\nattachment: ../Files/the-orchard-0123456789abcdef0123.md\ntags:\n- trees\n---\n\n# The Orchard\n\nMy own note.\n",
+    )
+    .unwrap();
+    fs::write(root.join("Files/the-orchard-0123456789abcdef0123.md"), text).unwrap();
+    (root, record)
+}
+
+#[test]
+fn signature_matches_the_published_example() {
+    // "GET Object" from Amazon's Signature Version 4 examples for S3.
+    let headers = [
+        ("host", "examplebucket.s3.amazonaws.com"),
+        ("range", "bytes=0-9"),
+        ("x-amz-content-sha256", EMPTY),
+        ("x-amz-date", "20130524T000000Z"),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()));
+    let header = authorization(
+        "AKIAIOSFODNN7EXAMPLE",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        "us-east-1",
+        "GET",
+        "/test.txt",
+        &headers,
+        EMPTY,
+    );
+    assert_eq!(
+        header,
+        "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+    );
+    assert_eq!(timestamp(1_369_353_600), "20130524T000000Z");
+    assert_eq!(timestamp(951_827_696), "20000229T123456Z");
+    assert_eq!(
+        uri_encode("/books/Files/café & co.pdf", true),
+        "/books/Files/caf%C3%A9%20%26%20co.pdf"
+    );
+}
+
+#[test]
+fn a_file_is_stored_evicted_and_fetched_back_whole() {
+    let tmp = tempfile::tempdir().unwrap();
+    let text = "# The Orchard\n\nApples, mostly.\n";
+    let (root, record) = library(tmp.path(), text);
+    let (bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+
+    // Nothing may be removed before it is stored.
+    let entry = Entry::read(&record).unwrap();
+    assert_eq!((entry.place(), &entry.stored), (Place::Here, &None));
+    assert!(evict_one(&store, &entry).is_err() && file.is_file());
+
+    let stored = push(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!(
+        (stored.done, stored.already, stored.problems.len()),
+        (1, 0, 0)
+    );
+    assert_eq!(
+        bucket.objects.lock().unwrap()["/books/Files/the-orchard-0123456789abcdef0123.md"],
+        text.as_bytes()
+    );
+    // The record now says what is stored, and everything else in it is as it was.
+    let after = fs::read_to_string(&record).unwrap();
+    assert!(after.contains(&format!(
+        "attachment_sha256: {}\nattachment_size: {}\n---\n",
+        file_sha(&file).unwrap(),
+        text.len()
+    )));
+    assert!(after.contains("title: 'The Orchard: a year'") && after.ends_with("\nMy own note.\n"));
+    assert!(crate::library::capture::reading_path(&record).is_some());
+    // A second push sends nothing.
+    let puts = |b: &Bucket| {
+        b.log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| l.starts_with("PUT"))
+            .count()
+    };
+    let again = push(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((again.done, again.already, puts(&bucket)), (0, 1, 1));
+    assert_eq!(fs::read_to_string(&record).unwrap(), after);
+
+    let gone = evict(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((gone.done, gone.bytes), (1, text.len() as u64));
+    assert!(!file.exists());
+    assert_eq!(Entry::read(&record).unwrap().place(), Place::Away);
+
+    // Opening the record brings the file back.
+    let fetched = fetch(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((fetched.done, fetched.problems.len()), (1, 0));
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn nothing_is_evicted_unless_storage_has_the_same_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "first words\n");
+    let (bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    push(&store, entries(&root).unwrap(), |_| {});
+
+    // Edited since it was stored.
+    fs::write(&file, "other words\n").unwrap();
+    assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_err() && file.is_file());
+    // Pushing again stores the new text, and then it may go.
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    // Lost from the bucket.
+    bucket.objects.lock().unwrap().clear();
+    assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_err() && file.is_file());
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_ok());
+
+    // A damaged download is refused and leaves nothing behind.
+    *bucket.objects.lock().unwrap().values_mut().next().unwrap() = b"damaged".to_vec();
+    let outcome = fetch(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((outcome.done, outcome.problems.len()), (0, 1));
+    assert!(!file.exists() && fs::read_dir(root.join("Files")).unwrap().count() == 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn books_read_in_place_are_left_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "x");
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let original = tmp.path().join("my-own-copy.md");
+    fs::rename(&file, &original).unwrap();
+    std::os::unix::fs::symlink(&original, &file).unwrap();
+    let (bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    assert_eq!(Entry::read(&record).unwrap().place(), Place::InPlace);
+    for outcome in [
+        push(&store, entries(&root).unwrap(), |_| {}),
+        evict(&store, entries(&root).unwrap(), |_| {}),
+        fetch(&store, entries(&root).unwrap(), |_| {}),
+    ] {
+        assert_eq!(outcome, Outcome::default());
+    }
+    assert!(original.is_file() && bucket.log.lock().unwrap().is_empty());
+}
+
+#[test]
+fn opening_a_record_fetches_its_file_only_when_it_is_away() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (root, record) = library(tmp.path(), "# The Orchard\n\nApples.\n");
+    // No storage set up, file here: nothing changes.
+    assert_eq!(ensure_local(&record).unwrap(), record);
+    let other = tmp.path().join("loose.md");
+    assert_eq!(ensure_local(&other).unwrap(), other);
+    // The settings file round-trips, and a library without one has no store.
+    assert!(Store::open(&root).unwrap().is_none());
+    let mut out = Vec::new();
+    let args = [
+        "set",
+        "--r2-account",
+        "abc123",
+        "--bucket",
+        "books",
+        "--library",
+        root.to_str().unwrap(),
+    ]
+    .map(OsString::from);
+    run("storage", &args, &mut out).unwrap();
+    assert_eq!(
+        Config::load(&root).unwrap().unwrap(),
+        Config {
+            endpoint: "https://abc123.r2.cloudflarestorage.com".into(),
+            bucket: "books".into(),
+            prefix: "Files/".into(),
+            region: "auto".into()
+        }
+    );
+    let mut out = Vec::new();
+    run(
+        "files",
+        &["status", "--library", root.to_str().unwrap()].map(OsString::from),
+        &mut out,
+    )
+    .unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("1 files on this machine") && out.contains("of which 1 not yet stored"),
+        "{out}"
+    );
+}
