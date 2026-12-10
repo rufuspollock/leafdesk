@@ -1,5 +1,7 @@
-//! Portable JSON-LD annotation pages beside the source document. The application-specific
-//! position and chapter properties use a separate namespace from W3C Web Annotation.
+//! Notes and reading position for a work, kept in a Markdown file beside it (see `notes`).
+//! Older JSON-LD annotation pages are still read, and can be produced on request. Their
+//! application-specific position and chapter properties use a separate namespace from W3C
+//! Web Annotation.
 use crate::book::Book;
 use anyhow::{Context, Result, bail, ensure};
 use fs2::FileExt;
@@ -112,16 +114,81 @@ enum Selector {
     },
 }
 
-pub fn sidecar_path(book: &Book) -> PathBuf {
+pub const LEGACY_SUFFIX: &str = ".leafdesk.json";
+
+/// Where a work's notes sit beside it, as a file name ending.
+fn beside(book: &Book, folder_file: &str, suffix: &str) -> PathBuf {
     if book.path.is_dir() {
-        return book.path.join(".leafdesk.json");
+        return book.path.join(folder_file);
     }
     if let Some(record) = crate::library::capture::managed_record(&book.path) {
-        return record.with_extension("leafdesk.json");
+        return record.with_extension(&suffix[1..]);
     }
     let mut name = book.path.file_name().unwrap_or_default().to_owned();
-    name.push(".leafdesk.json");
+    name.push(suffix);
     book.path.with_file_name(name)
+}
+
+/// The JSON-LD sidecar used before notes were Markdown. Read when no Markdown file exists.
+pub fn legacy_sidecar_path(book: &Book) -> PathBuf {
+    beside(book, LEGACY_SUFFIX, LEGACY_SUFFIX)
+}
+
+/// Chooses the notes file: beside the work, or in the library's `Notes` folder when one is
+/// already there or, for a write, when the work's own folder cannot be written to.
+fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
+    let near = beside(book, crate::notes::FOLDER_FILE, crate::notes::SUFFIX);
+    if near.exists() {
+        return near;
+    }
+    let Some(library) = library else { return near };
+    let name = book.path.file_name().unwrap_or_default().to_string_lossy();
+    let code = &book.id[..book.id.len().min(8)];
+    let away = library
+        .join("Notes")
+        .join(format!("{name}.{code}{}", crate::notes::SUFFIX));
+    let writable = || near.parent().is_some_and(|d| tempfile::tempfile_in(d).is_ok());
+    if away.exists() || (for_write && !writable()) {
+        away
+    } else {
+        near
+    }
+}
+
+/// The Markdown notes file for a work.
+pub fn sidecar_path(book: &Book) -> PathBuf {
+    resolve(book, crate::library::capture::vault_root().ok().as_deref(), false)
+}
+
+/// The Markdown notes file to write for a work, which may fall back to the library folder.
+pub fn write_path(book: &Book) -> PathBuf {
+    resolve(book, crate::library::capture::vault_root().ok().as_deref(), true)
+}
+
+pub fn load_legacy(path: &Path) -> Result<(Vec<Note>, Position)> {
+    let old = snapshot(path)?;
+    Ok((old.notes, old.position))
+}
+
+pub fn json_ld(book: &Book, notes: &[Note], position: Position) -> Result<String> {
+    let snapshot = Snapshot {
+        notes: notes.to_vec(),
+        position,
+    };
+    Ok(serde_json::to_string_pretty(&page(book, &snapshot))?)
+}
+
+/// Reads the Markdown notes file, or the older JSON-LD sidecar when there is none.
+fn read(book: &Book, path: &Path) -> Result<crate::notes::Doc> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => crate::notes::parse(&text)
+            .with_context(|| format!("Invalid notes file {}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let old = snapshot(&legacy_sidecar_path(book))?;
+            Ok(crate::notes::Doc::new(old.notes, old.position))
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 fn snapshot(path: &Path) -> Result<Snapshot> {
@@ -241,24 +308,30 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
 
 impl State {
     pub fn load(book: &Book) -> Result<Self> {
-        let persisted = snapshot(&sidecar_path(book))?;
+        let persisted = read(book, &sidecar_path(book))?;
         Ok(Self {
             notes: persisted.notes.clone(),
             position: persisted.position,
-            baseline: RefCell::new(persisted),
+            baseline: RefCell::new(Snapshot {
+                notes: persisted.notes,
+                position: persisted.position,
+            }),
         })
     }
 
     pub fn save(&self, book: &Book) -> Result<()> {
-        let path = sidecar_path(book);
         let mut baseline = self.baseline.borrow_mut();
         if self.notes == baseline.notes && self.position == baseline.position {
             return Ok(());
         }
-        let lock_name = format!(
-            ".{}.lock",
-            path.file_name().unwrap_or_default().to_string_lossy()
-        );
+        let path = write_path(book);
+        std::fs::create_dir_all(path.parent().context("No annotation directory")?)?;
+        // The lock keeps the name it had for JSON sidecars, which libraries already ignore.
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let stem = name
+            .strip_suffix(crate::notes::SUFFIX)
+            .unwrap_or(if name == crate::notes::FOLDER_FILE { "" } else { &name });
+        let lock_name = format!(".{stem}{LEGACY_SUFFIX}.lock");
         let lock = OpenOptions::new()
             .read(true)
             .write(true)
@@ -266,7 +339,7 @@ impl State {
             .truncate(false)
             .open(path.with_file_name(lock_name))?;
         lock.lock_exclusive()?;
-        let mut disk = snapshot(&path)?;
+        let mut disk = read(book, &path)?;
         // Apply only this view's edits. Independent notes from another running process survive.
         for old in &baseline.notes {
             let change = self.notes.iter().find(|n| n.id == old.id);
@@ -307,8 +380,7 @@ impl State {
         }
         let mut temp =
             tempfile::NamedTempFile::new_in(path.parent().context("No annotation directory")?)?;
-        serde_json::to_writer_pretty(&mut temp, &page(book, &disk))?;
-        temp.write_all(b"\n")?;
+        temp.write_all(crate::notes::render(&disk, &crate::notes::Meta::of(book)).as_bytes())?;
         temp.as_file().sync_all()?;
         temp.persist(&path)
             .with_context(|| format!("Could not save annotations to {}", path.display()))?;
@@ -359,21 +431,49 @@ mod tests {
         assert_eq!(restored.notes.len(), 2);
         assert_eq!(restored.notes[0], a.notes[0]);
         assert_eq!(restored.position, a.position);
+        let markdown = std::fs::read_to_string(sidecar_path(&book)).unwrap();
+        assert!(sidecar_path(&book).ends_with("Café.md.notes.md"));
+        assert!(markdown.contains("\n> café\n\nSecond occurrence\n"));
+        assert!(!markdown.contains(tmp.path().to_str().unwrap()));
         let json: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(sidecar_path(&book)).unwrap()).unwrap();
+            serde_json::from_str(&json_ld(&book, &restored.notes, restored.position).unwrap())
+                .unwrap();
         assert_eq!(
             json["items"][0]["target"]["selector"][0]["type"],
             "TextQuoteSelector"
-        );
-        assert!(
-            !serde_json::to_string(&json)
-                .unwrap()
-                .contains(tmp.path().to_str().unwrap())
         );
         let copy = tempfile::tempdir().unwrap();
         std::fs::copy(&path, copy.path().join("Café.md")).unwrap();
         let moved = crate::book::load(&copy.path().join("Café.md")).unwrap();
         std::fs::copy(sidecar_path(&book), sidecar_path(&moved)).unwrap();
         assert_eq!(State::load(&moved).unwrap().notes, restored.notes);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn notes_fall_back_to_the_library_folder_when_the_books_folder_is_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (shelf, library) = (tmp.path().join("shelf"), tmp.path().join("library"));
+        std::fs::create_dir_all(&shelf).unwrap();
+        std::fs::write(shelf.join("fern.md"), "# Fern\n\nUncurling.").unwrap();
+        let book = crate::book::load(&shelf.join("fern.md")).unwrap();
+        let near = resolve(&book, Some(&library), true);
+        assert_eq!(near, book.path.with_file_name("fern.md.notes.md"));
+        std::fs::set_permissions(&shelf, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let away = resolve(&book, Some(&library), true);
+        std::fs::set_permissions(&shelf, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if away == near {
+            return; // Running as a user who can write anywhere.
+        }
+        let name = format!("fern.md.{}.notes.md", &book.id[..8]);
+        assert_eq!(away, library.join("Notes").join(name));
+        assert_eq!(resolve(&book, Some(&library), false), near);
+        // Once notes exist in the library they are found there, and a file beside the book wins.
+        std::fs::create_dir_all(away.parent().unwrap()).unwrap();
+        std::fs::write(&away, "").unwrap();
+        assert_eq!(resolve(&book, Some(&library), false), away);
+        std::fs::write(&near, "").unwrap();
+        assert_eq!(resolve(&book, Some(&library), true), near);
     }
 }

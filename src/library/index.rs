@@ -263,6 +263,7 @@ fn discover(path: &Path, found: &mut BTreeSet<PathBuf>) -> Result<()> {
             }
         }
     } else if path.is_file()
+        && !crate::notes::is_notes_file(path)
         && matches!(
             extension(path).as_str(),
             "md" | "markdown" | "mdown" | "epub" | "pdf"
