@@ -78,7 +78,7 @@ The app should have the finish of a good iPhone app and its own identity; the ph
 - **Where records live.** The vision proposes: notes beside the book, records and extracted text in the library repository that contains the book, and a default library for works with no home. Open: what happens for a book indexed in a folder that is not a library, such as Downloads.
 - **Storage.** R2 first for large files; conflict handling for edits to the same note on two devices is unsettled. A Git checkout plus a folder of attachments is the baseline recovery scenario.
 - **Windows and Linux.** Parked while the goal is one Mac. Revisit after Zotero is replaced.
-- **Citations.** How far beyond citation keys and BibTeX export to go. Word-processor plugins are out of scope.
+- **Citations.** Rufus, 11 December 2026: "I don't cite from Zotero much though I would like to if super easy to integrate but not super important." So citation keys and BibTeX export stay in Next. Still open: how far beyond them to go. Word-processor plugins are out of scope.
 - Public release and website publication require a separate go-ahead from Rufus.
 
 ## Open-source reference points

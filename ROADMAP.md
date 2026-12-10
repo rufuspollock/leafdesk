@@ -35,7 +35,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | Automatic sync of big files to Cloudflare R2 or Git LFS | Storage you choose | Manual, through rclone. |
 | A Markdown copy of every book, kept in the library's repository | Everything is plain text | Export of one EPUB at a time works. |
 | Links between texts: citations and footnotes that open the cited work | Texts connect | New. |
-| Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (moves to Now if Rufus cites from Zotero today) | A way out of Zotero | A simple `cite` command exists. |
+| Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (stays in Next: Rufus does not cite from Zotero much today; he would like it if it is very easy to integrate, and it is not important) | A way out of Zotero | A simple `cite` command exists. |
 | Themes and layouts you can edit yourself | Yours to change | Two fixed themes. |
 
 ## Later

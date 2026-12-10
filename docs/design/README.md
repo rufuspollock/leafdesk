@@ -39,6 +39,8 @@ In his words, spoken after seeing the mockups:
 
 What changed in response (my reading of the above, his to correct): corners went from 5 to 8 pt down to 2 to 4 pt; the grey sidebar and grey find field became paper with a hairline, leaving grey only behind a PDF page; themes became part of the design with a second theme, Mono, that is square, monospaced in its labels and uses a softer yellow; Source Sans 3 is confirmed as the interface face.
 
+Rufus approved the design on 11 December 2026 after the changes above: "ok this is great… let's ship."
+
 ### Decision record
 
 | Decision | Choice | Why | To change it |
