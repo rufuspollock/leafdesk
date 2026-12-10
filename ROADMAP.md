@@ -1,10 +1,10 @@
 # Leafdesk roadmap
 
-The Mac prototype is working. The sequence below is proposed, with a reader-visible milestone for each phase.
+The desktop prototype opens the same sample EPUB on macOS, Windows and Linux. The sequence below is proposed, with a reader-visible milestone for each phase.
 
-## Available now · Read and annotate on Mac
+## Available now · Desktop reading and Mac annotation checks
 
-Open or drop an EPUB, PDF or Markdown book. Choose a DataDeck or Serif reading theme, highlight text, write in the margin, and reopen the passage after a restart. Browse a folder as a collection, search across works and jump to a match. The Leafdesk name returns to Library Home. Managed sources have Markdown records in an Obsidian-readable vault, with separate attachments. Notes travel with the library. The CLI exports Markdown and Anki TSV and prints a short citation.
+Native previews target Apple silicon Macs and x86-64 Windows and Linux. The Mac app has also been tested for selection, notes and recovery after restarting. Open or drop an EPUB, PDF or Markdown book. Choose a DataDeck or Serif reading theme, highlight text, write in the margin, and reopen the passage after a restart. Browse a folder as a collection, search across works and jump to a match. The Leafdesk name returns to Library Home. Managed sources have Markdown records in an Obsidian-readable vault, with separate attachments. Notes travel with the library. The CLI exports Markdown and Anki TSV and prints a short citation.
 
 ## Next · A desktop reader for daily use
 
