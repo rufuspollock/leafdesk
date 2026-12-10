@@ -117,12 +117,16 @@ fn counts_match_the_source_and_zotero_is_untouched() {
     assert_eq!(
         fs::read_dir(f.vault.join("Sources"))
             .unwrap()
-            .filter(|e| e
-                .as_ref()
-                .unwrap()
-                .path()
-                .extension()
-                .is_some_and(|x| x == "md"))
+            .filter(|e| {
+                // Records only: the note store keeps its own files beside them.
+                let name = e
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned();
+                name.ends_with(".md") && !name.ends_with(".notes.md")
+            })
             .count(),
         7
     );
@@ -292,9 +296,16 @@ fn highlights_become_margin_notes_and_the_rest_are_quoted() {
     let (path, _) = record(&f.vault, "the-walled-garden");
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
     let book = crate::book::load(&f.vault.join("Files").join(format!("{stem}.epub"))).unwrap();
-    assert_eq!(
-        crate::store::sidecar_path(&book),
-        path.with_extension("leafdesk.json")
+    // The notes sit beside the record in the library, where Git keeps them.
+    let sidecar = crate::store::sidecar_path(&book);
+    assert_eq!(sidecar.parent(), path.parent());
+    assert!(
+        sidecar.is_file()
+            && sidecar
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(&stem)
     );
     let notes = State::load(&book).unwrap().notes;
     assert_eq!(notes.len(), 1);
