@@ -16,7 +16,7 @@ Click the Leafdesk name to browse Library Home, or use Resume reading to return 
 
 ## What you own
 
-Each book stays in its original format. For a work opened in place, a small Markdown file beside it (`book.epub.notes.md`) holds the notes and reading position. Each note shows the actual quotation and your comment, and records neighbouring text and its location using W3C Web Annotation selector fields. Copy the book and that file together, or commit both to Git, and you can reopen the annotated edition on another Mac. The search index is disposable and can be rebuilt from the collection.
+Each book stays in its original format. For a work opened in place, a Markdown page beside it (`book.epub.notes.md`) holds each quotation and your comment, and a small file next to that (`book.epub.notes.jsonl`) records where each passage is, using W3C Web Annotation selector fields, and your reading position. Copy the book and those files together, or commit both to Git, and you can reopen the annotated edition on another Mac. The search index is disposable and can be rebuilt from the collection.
 
 Captured books have a Markdown source record under Sources and a relative link to their copy under Files. You can open the vault with Obsidian, commit its records to Git and transfer the attachments separately with rclone.
 

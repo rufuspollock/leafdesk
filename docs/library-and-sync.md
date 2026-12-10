@@ -25,7 +25,7 @@ The SQLite catalog and device preferences live in the app’s local data directo
 
 ## Git for records, ordinary files for attachments
 
-A Git repository in the vault can track the small Markdown records and notes files under `Sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. A new vault gets a `.gitattributes` line (`*.notes.md merge=union`) so notes added on two devices merge without a conflict; add that line by hand to an older vault. If both devices edited the same note, both wordings are kept in it for you to tidy.
+A Git repository in the vault can track the small Markdown records and notes files under `Sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. A new vault gets `.gitattributes` lines (`*.notes.md merge=union` and `*.notes.jsonl merge=union`) so notes added on two devices merge without a conflict; add those lines by hand to an older vault. If both devices edited the same comment, both wordings are kept for you to tidy.
 
 For the attachments, the simplest single-Mac setup is to keep `Files/` on disk with your normal backup. For a second desktop, choose a dedicated folder in a configured Google Drive or Cloudflare R2 remote. Leafdesk delegates explicit transfers to rclone. The examples below assume you have already configured a remote named `drive` and selected the intended vault.
 
