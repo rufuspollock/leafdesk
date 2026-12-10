@@ -42,6 +42,8 @@ pub struct Doc {
     orphans: Vec<(String, String)>,
     /// The page exactly as it was read, to leave its line endings and the file itself alone.
     original: Option<String>,
+    /// The page is someone's own writing, with nothing of Leafdesk's in it.
+    bare: bool,
 }
 
 impl Doc {
@@ -157,23 +159,38 @@ fn is_quote(line: &str) -> bool {
     line.len() - rest.len() <= 3 && rest.starts_with('>')
 }
 
-fn is_fence(line: &str) -> bool {
+/// The run of backticks or tildes that opens or closes a fenced code block on this line.
+fn fence(line: &str) -> Option<(char, usize, &str)> {
     let line = line.trim_start();
-    line.starts_with("```") || line.starts_with("~~~")
+    let mark = line.chars().next().filter(|c| "`~".contains(*c))?;
+    let run = line.chars().take_while(|&c| c == mark).count();
+    let rest = &line[run..];
+    // Backticks later on the line make it inline code, not a fence.
+    (run >= 3 && !(mark == '`' && rest.contains('`'))).then_some((mark, run, rest))
 }
 
-/// For each line, whether it is a code fence or inside one, where nothing is structure.
-fn fenced(lines: &[&str]) -> Vec<bool> {
-    let mut inside = false;
-    lines
-        .iter()
-        .map(|line| {
-            let fence = is_fence(line);
-            let was = inside;
-            inside ^= fence;
-            was || fence
-        })
-        .collect()
+/// Follows fenced code blocks down a run of lines, as Markdown does: a block closes on a
+/// run of the same mark at least as long as the one that opened it, with nothing after it.
+#[derive(Default)]
+struct Fences {
+    open: Option<(char, usize)>,
+}
+
+impl Fences {
+    /// Takes the next line. True when it is a fence line or inside a code block.
+    fn inside(&mut self, line: &str) -> bool {
+        match (self.open, fence(line)) {
+            (None, Some((mark, run, _))) => {
+                self.open = Some((mark, run));
+                true
+            }
+            (Some((mark, run)), Some((m, r, rest))) if m == mark && r >= run && blank(rest) => {
+                self.open = None;
+                true
+            }
+            (open, _) => open.is_some(),
+        }
+    }
 }
 
 /// A heading or a horizontal rule: where a comment under a quotation stops.
@@ -223,15 +240,16 @@ enum Segment<'a, 'b> {
 }
 
 /// Splits a page into the notes Leafdesk knows (by block id) and everything else. A note is
-/// a tagged blockquote and the comment under it, which runs to the next note, heading or
-/// horizontal rule. The first quotation to carry a block id is the note.
+/// a tagged blockquote and the comment under it, which runs to the next note, or to a heading
+/// or horizontal rule outside a code block. The first quotation to carry a block id is the
+/// note. A known block id always starts a note, even below a code block left open, so that a
+/// slip in one comment cannot swallow the notes after it.
 fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<'a, 'b>> {
-    let code = fenced(lines);
     let mut used: HashSet<&str> = HashSet::new();
     let mut out = Vec::new();
     let (mut i, mut text) = (0, 0);
     while i < lines.len() {
-        if code[i] || !is_quote(lines[i]) {
+        if !is_quote(lines[i]) {
             i += 1;
             continue;
         }
@@ -245,18 +263,17 @@ fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<
             out.push(Segment::Text(&lines[text..i]));
         }
         let mut stop = end;
+        let mut code = Fences::default();
         while stop < lines.len() {
-            if code[stop] {
-                stop += 1;
-            } else if is_break(lines[stop]) {
-                break;
-            } else if is_quote(lines[stop]) {
+            if is_quote(lines[stop]) {
                 let (next, other) =
                     quote_run(lines, stop, &|t| known.contains(t) && !used.contains(t));
                 if other.is_some() {
                     break;
                 }
                 stop = next;
+            } else if !code.inside(lines[stop]) && is_break(lines[stop]) {
+                break;
             } else {
                 stop += 1;
             }
@@ -290,24 +307,52 @@ fn quote_lines(exact: &str, tag: &str) -> Vec<String> {
 fn shown(body: &str, known: &HashSet<&str>) -> Vec<String> {
     let lines: Vec<&str> = body.split('\n').map(|l| l.trim_end_matches('\r')).collect();
     let lines = trim_blank(&lines);
-    let balanced = lines.iter().filter(|l| is_fence(l)).count() % 2 == 0;
-    let code = fenced(lines);
+    let mut escaped: HashSet<usize> = HashSet::new();
+    // A fence that never closes would run on into what follows, so it is shown literally,
+    // and the lines after it are read again without it.
+    loop {
+        let mut code = Fences::default();
+        let mut opened = None;
+        let mut next = escaped.clone();
+        for (i, line) in lines.iter().enumerate() {
+            if escaped.contains(&i) {
+                continue;
+            }
+            let tagged = (is_quote(line) && trailing_tag(line).is_some_and(|t| known.contains(t)))
+                || line
+                    .trim()
+                    .strip_prefix('^')
+                    .is_some_and(|t| known.contains(t));
+            if is_quote(line) {
+                if tagged {
+                    next.insert(i);
+                }
+                continue;
+            }
+            let was_open = code.open.is_some();
+            let in_code = code.inside(line);
+            if !was_open && code.open.is_some() {
+                opened = Some(i);
+            }
+            if tagged || (!in_code && is_break(line)) {
+                next.insert(i);
+            }
+        }
+        match opened.filter(|_| code.open.is_some()) {
+            Some(at) => {
+                escaped.insert(at);
+            }
+            None => {
+                escaped = next;
+                break;
+            }
+        }
+    }
     lines
         .iter()
-        .zip(code)
-        .map(|(line, code)| {
-            let structure = if balanced && code {
-                false
-            } else {
-                (!balanced && is_fence(line))
-                    || is_break(line)
-                    || (is_quote(line) && trailing_tag(line).is_some_and(|t| known.contains(t)))
-                    || line
-                        .trim()
-                        .strip_prefix('^')
-                        .is_some_and(|t| known.contains(t))
-            };
-            if structure {
+        .enumerate()
+        .map(|(i, line)| {
+            if escaped.contains(&i) {
                 format!("\\{line}")
             } else {
                 (*line).to_owned()
@@ -374,8 +419,9 @@ struct Entry {
     line: String,
 }
 
-fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
+fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>, Vec<String>)> {
     let mut position = Position::default();
+    let mut other = Vec::new();
     let mut entries: Vec<Entry> = Vec::new();
     for line in clean(source).lines().filter(|l| !blank(l)) {
         let mut map: Map<String, Value> =
@@ -407,9 +453,12 @@ fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
                 Some(old) => *old = entry,
                 None => entries.push(entry),
             }
+        } else {
+            // Not a line Leafdesk writes. Someone put it there, so it stays.
+            other.push(line.to_owned());
         }
     }
-    Ok((position, entries))
+    Ok((position, entries, other))
 }
 
 impl Doc {
@@ -432,11 +481,13 @@ impl Doc {
 /// authority on what a comment says. A locator whose block id is not on the page is not a
 /// note any more, but its line is kept: putting the block id back restores the highlight.
 fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
-    let (position, entries) = parse_locators(locators)?;
+    let (position, entries, other) = parse_locators(locators)?;
     let mut doc = Doc {
         position,
         ..Doc::default()
     };
+    doc.orphans
+        .extend(other.into_iter().map(|line| (String::new(), line)));
     let Some(page) = page else {
         // The page is gone but the locators are not: the quotations can still be recovered.
         for mut entry in entries {
@@ -543,6 +594,9 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
     }
     let lines: Vec<&str> = page.split('\n').collect();
     let known: HashSet<&str> = tags.values().map(String::as_str).collect();
+    // Block ids a comment must not appear to carry: every note's, and every kept locator's.
+    let mut named = known.clone();
+    named.extend(doc.orphans.iter().map(|(tag, _)| tag.as_str()));
     let by_tag: HashMap<&str, &Note> = doc
         .notes
         .iter()
@@ -569,7 +623,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
                     on_page.insert(&note.id, read_body(body));
                     out.extend(body.iter().map(|l| (*l).to_owned()));
                 } else {
-                    let lines = body_lines(&note.body, &known);
+                    let lines = body_lines(&note.body, &named);
                     on_page.insert(&note.id, read_body(&lines));
                     out.extend(lines);
                 }
@@ -584,7 +638,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
             out.push(String::new());
         }
         out.extend(quote_lines(&note.exact, &tags[&note.id]));
-        let lines = body_lines(&note.body, &known);
+        let lines = body_lines(&note.body, &named);
         on_page.insert(&note.id, read_body(&lines));
         out.extend(lines);
     }
@@ -634,20 +688,46 @@ pub fn load(page: &Path) -> Result<Option<Doc>> {
         Err(e) => Err(anyhow::Error::from(e)),
     };
     let text = read(page)?;
-    // A page still in the single-file format holds its own locators, whatever lies beside it.
-    let single = |text: &str| text.contains("\nleafdesk: notes/") && text.contains(MARK);
-    Ok(match (read(&locator_path(page))?, text) {
-        (_, Some(text)) if single(&text) => Some(parse_v1(&text)?),
+    let locators = read(&locator_path(page))?;
+    Ok(match (locators, text) {
+        // A page still in the single-file format holds its own notes. Locators beside it
+        // mean a save stopped halfway, so any note only they know is added.
+        (locators, Some(text)) if is_v1(&text) => {
+            let mut doc = parse_v1(&text)?;
+            if let Some(locators) = locators {
+                let later = assemble(None, &locators)?;
+                doc.position = later.position;
+                for note in later.notes {
+                    if !doc.notes.iter().any(|n| n.id == note.id) {
+                        doc.notes.push(note);
+                    }
+                }
+                doc.tags = later.tags;
+            }
+            Some(doc)
+        }
         (Some(locators), text) => Some(assemble(text.as_deref(), &locators)?),
         (None, Some(text)) => Some(parse_v1(&text)?),
         (None, None) => None,
     })
 }
 
+/// True for a page in the single-file format: its front matter says so and it has a marker.
+fn is_v1(text: &str) -> bool {
+    let text = clean(text);
+    let mut lines = text.split('\n');
+    lines.next().is_some_and(|l| l.trim_end() == "---")
+        && lines
+            .by_ref()
+            .take_while(|l| l.trim_end() != "---")
+            .any(|l| l.starts_with("leafdesk: notes/"))
+        && lines.any(|l| l.trim().starts_with(MARK) && l.trim().ends_with(MARK_END))
+}
+
 /// True when a page exists but holds no notes Leafdesk can find and has no locators, so an
 /// older sidecar beside it is still the place the notes are.
 pub fn is_bare(doc: &Doc, page: &Path) -> bool {
-    doc.notes.is_empty() && !locator_path(page).exists()
+    doc.bare && doc.notes.is_empty() && !locator_path(page).exists()
 }
 
 fn replace(path: &Path, text: &str) -> Result<()> {
@@ -750,6 +830,7 @@ fn parse_v1(raw: &str) -> Result<Doc> {
         return Ok(Doc {
             page: Some(normal(&source)),
             original: Some(raw.to_owned()),
+            bare: true,
             ..Doc::default()
         });
     }

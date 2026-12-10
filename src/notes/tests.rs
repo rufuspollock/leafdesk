@@ -369,9 +369,8 @@ fn hand_written_structure_under_a_note_is_left_as_written() {
     // An attribution after the block id, an indented quotation, a quotation and block id of
     // one's own, and a code block with a comment line in it.
     let mine = format!(
-        "# Leaf\r\n\r\n> Green ^{}\r\n> -- the poet, p. 3\r\n\r\nfirst thought\r\n\r\n> a line from elsewhere ^mine\r\n\r\n```sh\r\n# install\r\n> not a quote ^{}\r\n```\r\n\r\n  > gold ^{}\r\n\r\n> gone ^{}\r\n\r\nan ending\r\n\r\n\r\n",
+        "# Leaf\r\n\r\n> Green ^{}\r\n> -- the poet, p. 3\r\n\r\nfirst thought\r\n\r\n> a line from elsewhere ^mine\r\n\r\n```sh\r\n# install\r\n> not a quote ^other\r\n```\r\n\r\n  > gold ^{}\r\n\r\n> gone ^{}\r\n\r\nan ending\r\n\r\n\r\n",
         tag(0),
-        tag(1),
         tag(1),
         tag(2)
     );
@@ -382,17 +381,10 @@ fn hand_written_structure_under_a_note_is_left_as_written() {
         .iter()
         .map(|n| (n.exact.as_str(), n.body.as_str()))
         .collect();
-    let first = format!(
-        "first thought\n\n> a line from elsewhere ^mine\n\n```sh\n# install\n> not a quote ^{}\n```",
-        tag(1)
-    );
+    let first = "first thought\n\n> a line from elsewhere ^mine\n\n```sh\n# install\n> not a quote ^other\n```";
     assert_eq!(
         words,
-        [
-            ("Green", first.as_str()),
-            ("gold", ""),
-            ("gone", "an ending")
-        ]
+        [("Green", first), ("gold", ""), ("gone", "an ending")]
     );
 
     // A turned page changes neither the page (line endings included) nor what the locators
@@ -607,4 +599,101 @@ fn only_leafdesk_notes_pages_are_kept_out_of_the_library() {
     fs::write(&own, "# Lecture notes\n\nMine.").unwrap();
     assert!(!is_notes_file(&own));
     assert!(is_notes_file(&page));
+}
+
+#[test]
+fn a_code_block_in_a_comment_never_hides_the_notes_after_it() {
+    for block in [
+        "~~~\n```\n~~~",
+        "````\n```rust\n````",
+        "```let x = 1;``` is how",
+        "```\nnever closed",
+    ] {
+        let (_tmp, book, page) = leaf();
+        let text = fs::read_to_string(&page).unwrap();
+        fs::write(
+            &page,
+            text.replace("first thought", &format!("first thought\n\n{block}")),
+        )
+        .unwrap();
+        let mut state = State::load(&book).unwrap();
+        assert_eq!(state.notes.len(), 3, "{block}");
+        // A highlight added below it is still found, and removing the first note cuts only
+        // that note.
+        state.notes.push(Note::new(
+            "leaf.md".into(),
+            "then".into(),
+            "".into(),
+            "".into(),
+            16,
+            20,
+            "# a heading-like comment".into(),
+        ));
+        state.save(&book).unwrap();
+        assert_eq!(State::load(&book).unwrap().notes, state.notes, "{block}");
+        state.notes.remove(0);
+        state.save(&book).unwrap();
+        let after = fs::read_to_string(&page).unwrap();
+        assert!(
+            after.contains("> gold ^") && after.contains("an ending"),
+            "{block}"
+        );
+        assert_eq!(State::load(&book).unwrap().notes, state.notes, "{block}");
+    }
+}
+
+#[test]
+fn text_about_the_old_format_does_not_make_a_page_the_old_format() {
+    let (_tmp, book, page) = leaf();
+    let text = fs::read_to_string(&page).unwrap();
+    let about = "The old format had\nleafdesk: notes/1\nand a <!-- leafdesk:note marker -->";
+    fs::write(&page, text.replace("first thought", about)).unwrap();
+    let mut state = State::load(&book).unwrap();
+    assert_eq!(state.notes.len(), 3);
+    assert_eq!(state.notes[0].body, about);
+    state.position.offset = 0.3;
+    state.save(&book).unwrap();
+    let locators = fs::read_to_string(locator_path(&page)).unwrap();
+    assert_eq!(locators.lines().count(), 5);
+}
+
+#[test]
+fn a_save_cut_short_while_leaving_the_old_format_loses_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("b.md");
+    fs::write(&path, "# B\n\nSome words here.").unwrap();
+    let page = tmp.path().join("b.md.notes.md");
+    fs::write(&page, V1).unwrap();
+    // The locators were written, with one more note, and then the machine stopped.
+    let book = crate::book::load(&path).unwrap();
+    let mut doc = load(&page).unwrap().unwrap();
+    doc.notes.push(note("Some", "caught in flight"));
+    fs::write(locator_path(&page), compose(&doc, &Meta::of(&book)).1).unwrap();
+    assert_eq!(fs::read_to_string(&page).unwrap(), V1);
+
+    let mut state = State::load(&book).unwrap();
+    let words: Vec<&str> = state.notes.iter().map(|n| n.exact.as_str()).collect();
+    assert_eq!(words, ["words", " odd ", "Some"]);
+    assert_eq!(state.notes[0].body, "A comment.");
+    state.position.offset = 0.2;
+    state.save(&book).unwrap();
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
+    assert!(!fs::read_to_string(&page).unwrap().contains("<!--"));
+}
+
+#[test]
+fn lines_in_the_locator_file_that_are_not_leafdesks_are_kept() {
+    let (_tmp, book, page) = leaf();
+    let locators = locator_path(&page);
+    let mut text = fs::read_to_string(&locators).unwrap();
+    text.push_str("{\"reviewed\":\"2026-12-10\"}\n");
+    fs::write(&locators, text).unwrap();
+    let mut state = State::load(&book).unwrap();
+    state.notes[0].body = "changed".into();
+    state.save(&book).unwrap();
+    assert!(
+        fs::read_to_string(&locators)
+            .unwrap()
+            .contains("{\"reviewed\":\"2026-12-10\"}")
+    );
 }

@@ -30,7 +30,7 @@ The page is yours. You can add headings and sections, write paragraphs between n
 
 Rules that follow from this:
 
-- **A comment** is the text under a tagged quotation, up to the next tagged quotation, the next heading, a horizontal rule (`---`) or the end of the page. A quotation of your own without a Leafdesk tag is just part of the text, and nothing inside a code block counts as structure.
+- **A comment** is the text under a tagged quotation, up to the next tagged quotation, the next heading, a horizontal rule (`---`) or the end of the page. A quotation of your own without a Leafdesk tag is just part of the text, and a heading or rule inside a code block does not end the comment. A tagged quotation always starts a note, so a code block left open in one comment cannot swallow the notes after it.
 - **What the page says wins.** If you reword a comment on the page, that is the comment, whatever the app had stored.
 - **The tag** may end any line of the quotation, so an attribution line can follow it, or stand on its own line just below.
 - **Deleting a tagged quotation**, or its tag, removes the highlight from the book. The words you leave behind stay on the page as ordinary prose. Its line in the locator file is kept, so putting the tag back on a quotation restores the highlight. A highlight removed in the app is removed from both files.
