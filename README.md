@@ -2,7 +2,7 @@
 
 A free, open-source Mac reader for EPUBs, Markdown books and PDF papers. Open a file from Finder, drag it into the window, or start with a path in the terminal. The first launch opens a short sample you can annotate.
 
-[Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Flowershow website source](site/index.md)
+[Product requirements](REQUIREMENTS.md) · [Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Flowershow website source](site/index.md)
 
 ![Leafdesk with a saved passage and its margin note](site/reader.jpg)
 

@@ -1,5 +1,7 @@
 # Leafdesk
 
+Read [REQUIREMENTS.md](REQUIREMENTS.md) when resuming. Record product intent and open decisions there. Use Beads for implementation tasks.
+
 Track work in Beads. The desktop prototype is epic leaf-mpn. Run cargo test and verify the packaged macOS app before release.
 
 Git push also pushes Beads through the pre-push hook. Use bd dolt push for a manual sync.
