@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "leaf",
+  "project_id": "d7b49d65-9ce2-49e9-801b-c48d005de9ec"
+}
