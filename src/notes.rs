@@ -44,6 +44,8 @@ pub struct Doc {
     original: Option<String>,
     /// The page is someone's own writing, with nothing of Leafdesk's in it.
     bare: bool,
+    /// Lines in the locator file that are not Leafdesk's. Kept as they are.
+    foreign: Vec<String>,
 }
 
 impl Doc {
@@ -361,6 +363,20 @@ fn shown(body: &str, known: &HashSet<&str>) -> Vec<String> {
         .collect()
 }
 
+/// True when the page shows this comment. Whether a line naming a block id was escaped
+/// depends on which notes existed when it was written, so that difference is ignored.
+fn same_comment(shown: &[String], on_page: &str) -> bool {
+    let loose = |line: &str| -> String {
+        let rest = line.strip_prefix('\\').unwrap_or(line);
+        let names_a_block = (is_quote(rest) && trailing_tag(rest).is_some())
+            || rest.trim().strip_prefix('^').is_some_and(valid_tag);
+        if names_a_block { rest } else { line }.to_owned()
+    };
+    let shown: Vec<String> = shown.iter().map(|l| loose(l)).collect();
+    let page: Vec<String> = on_page.split('\n').map(loose).collect();
+    read_body(&shown) == read_body(&page)
+}
+
 /// The lines under a quotation: a blank line, then the comment and another blank line if
 /// there is a comment.
 fn body_lines(body: &str, known: &HashSet<&str>) -> Vec<String> {
@@ -486,8 +502,7 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
         position,
         ..Doc::default()
     };
-    doc.orphans
-        .extend(other.into_iter().map(|line| (String::new(), line)));
+    doc.foreign = other;
     let Some(page) = page else {
         // The page is gone but the locators are not: the quotations can still be recovered.
         for mut entry in entries {
@@ -531,7 +546,7 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
         // A stored comment is the exact form of what the page shows (it may begin with a
         // blank line, say). Once the page says something else, the page is right.
         let body = match entry.body.take() {
-            Some(stored) if read_body(&shown(&stored, &known)) == on_page => stored,
+            Some(stored) if same_comment(&shown(&stored, &known), &on_page) => stored,
             _ => on_page,
         };
         doc.keep(entry, body, true);
@@ -672,7 +687,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         }
         locators.push_str("}\n");
     }
-    for (_, line) in &doc.orphans {
+    for line in doc.orphans.iter().map(|(_, line)| line).chain(&doc.foreign) {
         locators.push_str(line);
         locators.push('\n');
     }
@@ -703,6 +718,7 @@ pub fn load(page: &Path) -> Result<Option<Doc>> {
                     }
                 }
                 doc.tags = later.tags;
+                doc.foreign = later.foreign;
             }
             Some(doc)
         }

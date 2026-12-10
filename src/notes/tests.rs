@@ -697,3 +697,25 @@ fn lines_in_the_locator_file_that_are_not_leafdesks_are_kept() {
             .contains("{\"reviewed\":\"2026-12-10\"}")
     );
 }
+
+#[test]
+fn a_comment_that_names_a_block_id_survives_other_notes_coming_and_going() {
+    let (_tmp, book, page) = leaf();
+    let locators = locator_path(&page);
+    let mut text = fs::read_to_string(&locators).unwrap();
+    text.push_str("{\"reviewed\":\"2026-12-10\"}\n");
+    fs::write(&locators, text).unwrap();
+    let first = fs::read_to_string(&page).unwrap();
+    let first = first.lines().find(|l| l.starts_with("> Green")).unwrap();
+    let mut state = State::load(&book).unwrap();
+    state.notes[1].body = "# idea\n^".into();
+    state.notes[2].body = format!("# compare\n{first}");
+    state.save(&book).unwrap();
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
+    // The note it names is removed; the comment is unchanged.
+    state.notes.remove(0);
+    state.save(&book).unwrap();
+    let reloaded = State::load(&book).unwrap();
+    assert_eq!(reloaded.notes, state.notes);
+    assert!(fs::read_to_string(&locators).unwrap().contains("reviewed"));
+}
