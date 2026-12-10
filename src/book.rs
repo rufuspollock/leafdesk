@@ -3,6 +3,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 mod epub;
+pub(crate) use epub::cover_metadata;
 mod markdown;
 mod markup;
 #[cfg(target_os = "macos")]

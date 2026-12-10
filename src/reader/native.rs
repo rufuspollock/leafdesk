@@ -16,6 +16,7 @@ unsafe extern "C" {
         release: extern "C" fn(*mut c_void),
     ) -> *mut c_void;
     fn ld_reader_frame(view: *mut c_void, x: f64, y: f64, w: f64, h: f64);
+    fn ld_reader_visible(view: *mut c_void, visible: bool);
     fn ld_reader_eval(view: *mut c_void, js: *const c_char);
     fn ld_reader_destroy(view: *mut c_void);
 }
@@ -70,6 +71,10 @@ impl Surface {
             )
         }
     }
+    pub fn set_visible(&self, visible: bool) {
+        unsafe { ld_reader_visible(self.0.as_ptr(), visible) }
+    }
+
     pub fn eval(&self, method: &str, arg: &serde_json::Value) {
         // Only fixed internal method names enter the expression. All content is JSON.
         let js =

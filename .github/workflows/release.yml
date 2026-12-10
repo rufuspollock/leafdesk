@@ -80,6 +80,16 @@ jobs:
           cargo test --locked --release
           scripts/test-reader-surface.sh
           scripts/package-macos.sh
+          LEAFDESK_SMOKE_PROBE=1 dist/Leafdesk.app/Contents/MacOS/leafdesk --data-dir "$RUNNER_TEMP/leafdesk-probe" tests/fixtures/garden.epub >launch.out 2>launch.err &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            grep -q '^LEAFDESK_PAINTED ' launch.err && break
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          cat launch.err
+          grep -F '"title":"First light"' launch.err | grep -F 'At dawn the garden held its breath.'
 
       - name: Package disk image (signed when Apple credentials are set)
         shell: bash
@@ -155,7 +165,7 @@ jobs:
           grep -F 'garden.epub' stage/hits.txt
           tar -C stage -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
-      - name: Launch test (opens the window on a virtual screen)
+      - name: Read the packaged EPUB on a virtual screen
         shell: bash
         run: |
           set -euo pipefail
@@ -163,17 +173,21 @@ jobs:
           # so GPUI can draw without a graphics card.
           sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers imagemagick x11-utils vulkan-tools
           Xvfb :99 -screen 0 1440x900x24 &
-          export DISPLAY=:99 RUST_LOG=info
+          export DISPLAY=:99 RUST_LOG=info LEAFDESK_SMOKE_PROBE=1
           unset WAYLAND_DISPLAY
           sleep 2
           vulkaninfo --summary 2>&1 | grep -iE "deviceName|driverName|apiVersion" || true
-          target/release/leafdesk --data-dir "$RUNNER_TEMP/leafdesk" tests/fixtures/garden.epub > launch.out 2> launch.err &
+          stage/Leafdesk-*-linux-x86_64/leafdesk --data-dir "$RUNNER_TEMP/leafdesk" tests/fixtures/garden.epub > launch.out 2> launch.err &
           pid=$!
-          sleep 25
+          for attempt in {1..60}; do
+            grep -q '^LEAFDESK_PAINTED ' launch.err && break
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
           if ! kill -0 "$pid" 2>/dev/null; then
             echo "Leafdesk exited during launch:" >&2; cat launch.out launch.err >&2; exit 1
           fi
-          # The pass condition: the app is still running and has a Leafdesk window.
+          grep -F '"title":"First light"' launch.err | grep -F 'At dawn the garden held its breath.'
           window=$(xwininfo -root -tree | awk '/"Leafdesk"/ {print $1; exit}')
           [[ -n $window ]] || { echo "Leafdesk opened no window." >&2; cat launch.out launch.err >&2; exit 1; }
           xwininfo -id "$window" | grep -E "Width|Height|Map State"
@@ -238,14 +252,21 @@ jobs:
           grep -F 'garden.epub' stage/hits.txt
           (cd stage && 7z a -tzip "../dist/$name.zip" "$name" >/dev/null)
           (cd dist && sha256sum "$name.zip" > "$name.zip.sha256")
-      - name: Launch test (opens the window on the runner's desktop)
+      - name: Read the packaged EPUB on the Windows desktop
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Start-Process -FilePath target/release/leafdesk.exe `
+          $env:LEAFDESK_SMOKE_PROBE = "1"
+          $exe = (Get-Item stage/Leafdesk-*-windows-x86_64/Leafdesk.exe).FullName
+          $app = Start-Process -FilePath $exe `
             -ArgumentList 'tests/fixtures/garden.epub' -PassThru `
             -RedirectStandardOutput launch.out -RedirectStandardError launch.err
-          Start-Sleep -Seconds 15
+          $paint = $null
+          for ($i = 0; $i -lt 60 -and !$app.HasExited; $i++) {
+            $paint = (Select-String -Path launch.err -Pattern '^LEAFDESK_PAINTED ' | Select-Object -First 1).Line
+            if ($paint) { break }
+            Start-Sleep -Seconds 1
+          }
           New-Item -ItemType Directory -Force shots | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -257,6 +278,11 @@ jobs:
             throw "Leafdesk exited during launch (code $($app.ExitCode))."
           }
           Stop-Process -Id $app.Id
+          if (!$paint) { Get-Content launch.err; throw "The WebView never rendered the chapter." }
+          $page = $paint.Substring("LEAFDESK_PAINTED ".Length) | ConvertFrom-Json
+          if ($page.title -cne "First light" -or !$page.text.StartsWith("At dawn the garden held its breath.")) {
+            throw "Unexpected rendered chapter: $paint"
+          }
           Get-Content launch.err
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -1,9 +1,14 @@
 use crate::{book, library, store};
 use anyhow::{Result, bail, ensure};
-use std::{ffi::OsString, io::Write, path::PathBuf};
+use std::{
+    ffi::OsString,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+mod attachments;
 
 pub enum Launch {
-    Resume,
     Library,
     Path(PathBuf),
     Folder(PathBuf),
@@ -12,9 +17,15 @@ pub enum Launch {
 
 const HELP: &str = "Leafdesk — a desktop reader for books and papers
 
-  leafdesk [PATH]           Read a file, or browse a folder as a collection
+  leafdesk [PATH]           Browse the library, open a file, or add a collection
   leafdesk book FOLDER      Read a folder of Markdown chapters as one book
   leafdesk library [FOLDER] Browse your library, optionally adding a collection
+  leafdesk vault [FOLDER]    Show or choose your managed library folder
+  leafdesk capture SOURCE   Save a book path, URL, ISBN or DOI to the vault
+  leafdesk covers on|off     Enable or disable Open Library cover lookup
+  leafdesk attachments push REMOTE:PATH [--dry-run]
+  leafdesk attachments pull REMOTE:PATH [--dry-run]
+                            Copy vault attachments with rclone (Drive, R2 or other remote)
   leafdesk index PATH       Add or refresh a file or folder in the search index
   leafdesk find WORDS       Search the indexed titles, authors and full text
   leafdesk cite PATH        Print a short citation for a book
@@ -37,7 +48,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             .map_err(|_| anyhow::anyhow!("Data directory already selected"))?;
     }
     let Some(command) = args.first() else {
-        return Ok(Some(Launch::Resume));
+        return Ok(Some(Launch::Library));
     };
     let path = || -> Result<PathBuf> {
         ensure!(args.len() == 2, "Expected one path. See leafdesk --help.");
@@ -50,6 +61,59 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
         Some("library") if args.len() == 1 => return Ok(Some(Launch::Library)),
         Some("library") => return Ok(Some(Launch::Folder(path()?))),
         Some("book") => return Ok(Some(Launch::Book(path()?))),
+        Some("vault") => {
+            if args.len() > 1 {
+                library::capture::set_vault_root(&path()?)?;
+            }
+            writeln!(output, "{}", library::capture::vault_root()?.display())?;
+        }
+        Some("capture") => {
+            ensure!(
+                args.len() == 2,
+                "Supply one book path, web URL, ISBN or DOI."
+            );
+            let root = library::capture::vault_root()?;
+            let path = Path::new(&args[1]);
+            let result = if path.exists() {
+                library::capture::capture_file(&root, path)?
+            } else if let Some(url) = args[1].to_str().and_then(library::identifiers::source_url) {
+                library::capture::capture_url(&root, &url)?
+            } else {
+                bail!(
+                    "Unrecognized source. Supply an existing book path, web URL, valid ISBN or DOI."
+                );
+            };
+            writeln!(output, "{}", result.record.display())?;
+            if let Some(warning) = &result.warning {
+                eprintln!("{warning}");
+            }
+            output.flush()?;
+            let _ = library::covers::cache_capture(&result);
+            for error in library::index_path(&root.join("Sources"))? {
+                eprintln!("{error}");
+            }
+        }
+        Some("covers") => {
+            ensure!(args.len() == 2, "Use leafdesk covers on|off.");
+            let enabled = match args[1].to_str() {
+                Some("on") => true,
+                Some("off") => false,
+                _ => bail!("Use leafdesk covers on|off."),
+            };
+            library::covers::set_enabled(enabled)?;
+        }
+        Some("attachments") => {
+            ensure!(
+                args.len() == 3 || (args.len() == 4 && args[3] == "--dry-run"),
+                "Use leafdesk attachments push|pull REMOTE:PATH [--dry-run]."
+            );
+            attachments::copy(
+                &library::capture::vault_root()?,
+                args[1].to_str().unwrap_or_default(),
+                args[2].to_str().unwrap_or_default(),
+                args.len() == 4,
+            )?;
+        }
         Some("index") => {
             let errors = library::index_path(&path()?)?;
             for error in &errors {

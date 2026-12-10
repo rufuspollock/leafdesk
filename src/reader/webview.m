@@ -94,6 +94,10 @@ void ld_reader_frame(void *view, double x, double y, double w, double h) {
     NSRect rect = readerFrame(web.superview, x, y, w, h);
     if (!NSEqualRects(web.frame, rect)) web.frame = rect;
 }
+void ld_reader_visible(void *view, bool visible) {
+    LDReaderView *web = ((__bridge LDReaderHost *)view).web;
+    web.hidden = !visible;
+}
 void ld_reader_eval(void *view, const char *script) {
     [((__bridge LDReaderHost *)view).web evaluateJavaScript:[NSString stringWithUTF8String:script] completionHandler:nil];
 }

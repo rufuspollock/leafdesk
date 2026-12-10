@@ -28,7 +28,7 @@ static void receive(void *ctx,const char *raw) {
              "let a=document.querySelector('em').firstChild,b=document.querySelectorAll('p')[1].firstChild,r=new Range();"
              "r.setStart(a,0);r.setEnd(b,7);getSelection().removeAllRanges();getSelection().addRange(r);"
              "leafdesk.command('annotate');document.querySelector('textarea').value='Keep this idea';"
-             "leafdesk.setTheme('datadeck');[getComputedStyle(document.querySelector('#text')).fontFamily,"
+             "leafdesk.setFontSize(24);if(getComputedStyle(document.documentElement).getPropertyValue('--type')!=='24px')throw Error('font size');leafdesk.setTheme('datadeck');[getComputedStyle(document.querySelector('#text')).fontFamily,"
              "document.querySelector('textarea').value,document.querySelector('#quote').textContent]",^(id state){
             check([state[0] containsString:@"Aile"],@"DataDeck applies Iosevka prose");
             check([state[1] isEqual:@"Keep this idea"],@"Unsubmitted note survives theme switch");
@@ -43,7 +43,7 @@ static void receive(void *ctx,const char *raw) {
         if (failed) return;
         NSMutableDictionary *note=[msg mutableCopy]; note[@"id"]=@"n1";
         NSString *json=[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@{@"id":@"n1",@"notes":@[note]} options:0 error:nil] encoding:NSUTF8StringEncoding];
-        run([NSString stringWithFormat:@"leafdesk.saved(%@);leafdesk.command('bigger');document.querySelector('.jump').click();[...document.querySelectorAll('#highlights i.active')].filter(n=>n.getBoundingClientRect().width>0).length",json],^(id r){
+        run([NSString stringWithFormat:@"leafdesk.saved(%@);leafdesk.setFontSize(22);document.querySelector('.jump').click();[...document.querySelectorAll('#highlights i.active')].filter(n=>n.getBoundingClientRect().width>0).length",json],^(id r){
             check([r integerValue]>=3,@"Click saved note paints all three text fragments after reflow");
             if (failed) return;
             [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *error) {

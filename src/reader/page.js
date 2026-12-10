@@ -463,11 +463,7 @@
         break;
       case "bigger":
       case "smaller":
-        fontSize = Math.max(
-          15,
-          Math.min(34, fontSize + (name === "bigger" ? 1 : -1)),
-        );
-        document.documentElement.style.setProperty("--type", fontSize + "px");
+        post({action: "adjustsize", steps: name === "bigger" ? 1 : -1});
         break;
       case "annotate":
         if (selection || anchorSelection())
@@ -569,6 +565,11 @@
     saveTimer = setTimeout(record, 120);
   });
   document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && ["=", "+", "-"].includes(e.key)) {
+      e.preventDefault();
+      command(e.key === "-" ? "smaller" : "bigger");
+      return;
+    }
     if (e.target.closest("textarea,input")) {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
@@ -597,8 +598,7 @@
   });
   // Keep the first visible line in place while the new typeface reflows the page.
   let appearanceRevision = 0;
-  function setTheme(theme) {
-    if (document.documentElement.dataset.theme === theme) return;
+  function reflow(change) {
     const revision = ++appearanceRevision;
     const content = text.firstChild;
     const bounds = text.getBoundingClientRect();
@@ -608,7 +608,7 @@
     const oldY = anchor?.getBoundingClientRect().top;
     const position = scrollFraction();
     const scrollTop = reading.scrollTop;
-    document.documentElement.dataset.theme = theme;
+    change();
     const restore = () => {
       if (revision !== appearanceRevision || text.firstChild !== content) return;
       if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
@@ -621,15 +621,47 @@
       if (Math.abs(adjusted - reading.scrollTop) < 2) restore();
     });
   }
+  function setTheme(theme) {
+    if (document.documentElement.dataset.theme !== theme)
+      reflow(() => { document.documentElement.dataset.theme = theme; });
+  }
+  function applySize(size) {
+    fontSize = size;
+    document.documentElement.style.setProperty("--type", size + "px");
+    document.documentElement.style.setProperty("--page-scale", String(size / 21));
+  }
+  function setFontSize(size) {
+    if (Number.isInteger(size) && size >= 15 && size <= 34 && size !== fontSize)
+      reflow(() => applySize(size));
+  }
   window.leafdesk = {
-    setTheme,
+    setTheme, setFontSize,
     init(data) {
       document.documentElement.dataset.theme = data.theme || "serif";
+      applySize(data.size || 21);
       ids = data.ids;
       titles = data.titles;
       notes = data.notes;
       chapterPage(data.page);
       if (data.error) status(data.error);
+    },
+    // Used by the packaged-app smoke test after init. Check the first rendered text
+    // range in the viewport, including hit testing, before reporting its contents.
+    probe() {
+      const probe = () => {
+        const paragraph = text.querySelector("p");
+        if (!paragraph) return;
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        const box = range.getClientRects()[0];
+        const at = box && document.elementFromPoint(box.left + 1, box.top + box.height / 2);
+        if (!at || !paragraph.contains(at)) {
+          requestAnimationFrame(probe);
+          return;
+        }
+        post({action: "painted", title: $("chapterTitle").textContent, text: paragraph.innerText});
+      };
+      document.fonts.ready.then(() => requestAnimationFrame(probe));
     },
     page: chapterPage,
     command,

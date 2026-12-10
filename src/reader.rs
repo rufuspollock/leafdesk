@@ -15,6 +15,7 @@ use native::Surface;
 
 pub enum ReaderEvent {
     Open(PathBuf),
+    AdjustSize(i8),
 }
 impl EventEmitter<ReaderEvent> for Reader {}
 
@@ -22,6 +23,13 @@ impl EventEmitter<ReaderEvent> for Reader {}
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Message {
     Ready,
+    Painted {
+        title: String,
+        text: String,
+    },
+    AdjustSize {
+        steps: i8,
+    },
     Rails {
         toc: bool,
         margin: bool,
@@ -114,6 +122,18 @@ impl Reader {
         cx.notify();
     }
 
+    pub fn set_visible(&self, visible: bool) {
+        if let Some(view) = self.surface.borrow().as_ref() {
+            view.set_visible(visible);
+        }
+    }
+
+    pub fn set_reading_size(&self, size: crate::ReadingSize) {
+        if self.ready {
+            self.eval("setFontSize", json!(size.0));
+        }
+    }
+
     pub fn open_passage(&mut self, chapter: &str, quote: &str) {
         if let Some(index) = self.book.chapters.iter().position(|c| c.id == chapter) {
             self.chapter = index;
@@ -156,6 +176,15 @@ impl Reader {
     }
     fn receive(&mut self, message: Message, cx: &mut Context<Self>) {
         match message {
+            Message::AdjustSize { steps } => cx.emit(ReaderEvent::AdjustSize(steps.signum())),
+            Message::Painted { title, text } => {
+                if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
+                    eprintln!(
+                        "LEAFDESK_PAINTED {}",
+                        json!({ "title": title, "text": text })
+                    );
+                }
+            }
             Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
             Message::Ready => {
                 self.ready = true;
@@ -168,7 +197,10 @@ impl Reader {
                     .collect::<Vec<_>>();
                 let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
                 let offset = self.state.as_ref().map_or(0., |s| s.position.offset);
-                self.eval("init",json!({"theme":cx.global::<crate::Theme>(),"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"theme":cx.global::<crate::Theme>(),"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
+                if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
+                    self.eval("probe", Value::Null);
+                }
                 self.search_quote = None;
                 cx.notify();
             }
@@ -358,8 +390,6 @@ impl Render for Reader {
                 cx,
             ))
             .child(div().flex_1())
-            .child(self.button("smaller", "A−", false, self.ready, cx))
-            .child(self.button("bigger", "A+", false, self.ready, cx))
             .child(div().h(px(14.)).w(px(1.)).mx_2().bg(rgb(colors.rule)))
             .child(self.button(
                 "margin",

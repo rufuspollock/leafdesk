@@ -2,6 +2,8 @@
 
 These are Rufus’s product requirements and open design questions, captured on 10 December 2026. Start here when resuming the project. The [product guide](PRODUCT.md) describes the reader experience, the [roadmap](ROADMAP.md) proposes sequencing, and Beads tracks implementation work. Update this document when the intended product changes.
 
+The original [annotated library planning note](../planning/ideas/epub-pdf-to-markdown-annotated-library.md) traces this project to the earlier digital library and unified reader ideas. Retain PDF page numbers in exported excerpts, support cross-page selection where possible and keep private sharing of selected texts with commentary as a later idea.
+
 ## Who and what comes first
 
 Build for someone who reads closely, collects papers and wants to find a passage again. The desktop reader comes first. A lightweight alternative to the everyday parts of Zotero grows around that reader. Reading pleasure, speed and ownership of the library take priority over adding formats or integrations.
@@ -19,7 +21,7 @@ Build for someone who reads closely, collects papers and wants to find a passage
 
 - The Leafdesk wordmark is a Home link. Home is a place to browse books, papers and collections, resume reading, paste a link or drop a work.
 - Distinguish opening an existing work in place from importing a managed copy. Adding a collection folder should index its contents without moving the collection.
-- Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
+- Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier, clearly structured Markdown text or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
 - Show a book’s own cover when available. Prefer its embedded cover, then a reliable edition match from a catalog such as Open Library. Keep the book readable immediately if the cover is unavailable or the device is offline.
 - Capture ordinary web URLs as durable source records. Capture supported document links with their attachment when possible. A failed transfer should leave enough information to retry.
 - Search across titles, authors and document text. Open a search match at the relevant passage. Support quick capture and retrieval from the terminal as well as the window.
@@ -47,3 +49,11 @@ Use Rust and GPUI on desktop. The release approach should follow DataDeck with s
 ## Decisions still open
 
 The automatic attachment backend, sync conflict handling for edits to the same note, depth of citation management and eventual shape of spaced repetition need experience with the desktop reader. A Git checkout plus a folder of attachments is the baseline recovery scenario. Public release and website publication require a separate go-ahead.
+
+## Open-source reference points
+
+Foliate is a reference for adjustable EPUB typography, plain JSON annotations and in-book navigation. Leafdesk takes its visual direction from DataDeck. [Foliate](https://johnfactotum.github.io/foliate/)
+
+Zotero is the reference for recognizing a source, collecting papers and citing them later. The first Leafdesk workflow is deliberately small enough to try in one sitting: paste a paper, read it, mark a passage and find it again. [Zotero](https://www.zotero.org/)
+
+KOReader offers a reference for reading the same EPUB and PDF formats across devices, particularly on E Ink. Leafdesk’s next-device brief is a phone that can reopen the same passage and notes. [KOReader](https://koreader.rocks/)

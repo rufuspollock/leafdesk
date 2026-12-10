@@ -42,17 +42,50 @@ struct Item {
     properties: String,
 }
 
-pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
-    let mut archive =
-        ZipArchive::new(File::open(path)?).context("This file is not a readable EPUB archive")?;
-    let container = String::from_utf8(bytes(&mut archive, "META-INF/container.xml", ENTRY_LIMIT)?)?;
+fn package_document(archive: &mut Archive) -> Result<(String, String)> {
+    let container = String::from_utf8(bytes(archive, "META-INF/container.xml", ENTRY_LIMIT)?)?;
     let package = xml(&container)?
         .descendants()
         .find(|n| n.has_tag_name("rootfile"))
         .and_then(|n| n.attribute("full-path"))
         .context("Missing EPUB package location")?
         .to_owned();
-    let opf = String::from_utf8(bytes(&mut archive, &package, ENTRY_LIMIT)?)?;
+    let opf = String::from_utf8(bytes(archive, &package, ENTRY_LIMIT)?)?;
+    Ok((package, opf))
+}
+
+/// The package identifies its cover explicitly in EPUB 2 or EPUB 3.
+pub(crate) fn cover_metadata(path: &Path) -> Result<(Option<Vec<u8>>, Vec<String>)> {
+    let mut archive = ZipArchive::new(File::open(path)?)?;
+    let (package, opf) = package_document(&mut archive)?;
+    let opf = xml(&opf)?;
+    let legacy = opf
+        .descendants()
+        .find(|n| n.has_tag_name("meta") && n.attribute("name") == Some("cover"))
+        .and_then(|n| n.attribute("content"));
+    let cover = opf
+        .descendants()
+        .filter(|n| n.has_tag_name("item"))
+        .find(|n| {
+            n.attribute("properties")
+                .is_some_and(|p| p.split_whitespace().any(|v| v == "cover-image"))
+                || legacy.is_some_and(|id| n.attribute("id") == Some(id))
+        })
+        .and_then(|n| n.attribute("href"))
+        .and_then(|href| markup::target(&package, href))
+        .and_then(|(member, _)| bytes(&mut archive, &member, 8 * 1024 * 1024).ok());
+    let ids = opf
+        .descendants()
+        .filter(|n| n.has_tag_name("identifier"))
+        .filter_map(|n| n.text())
+        .map(str::to_owned)
+        .collect();
+    Ok((cover, ids))
+}
+pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
+    let mut archive =
+        ZipArchive::new(File::open(path)?).context("This file is not a readable EPUB archive")?;
+    let (package, opf) = package_document(&mut archive)?;
     let opf = xml(&opf).context("Invalid EPUB package metadata")?;
     let metadata = opf.descendants().find(|n| n.has_tag_name("metadata"));
     let meta = |name: &str| {

@@ -1,4 +1,9 @@
+#[cfg(target_os = "macos")]
+mod browser_drop;
+pub mod capture;
+pub mod covers;
 mod field;
+pub(crate) mod identifiers;
 mod index;
 use field::{QueryEvent, QueryField};
 use gpui::{
@@ -11,8 +16,47 @@ use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, PartialEq)]
+enum SourceInput {
+    Url(String),
+    File(PathBuf),
+}
+
+fn source_input(text: &str) -> Option<SourceInput> {
+    let text = text.trim();
+    if let Some(url) = identifiers::source_url(text) {
+        return Some(SourceInput::Url(url));
+    }
+    let path = if let Some(relative) = text.strip_prefix("~/") {
+        dirs::home_dir()?.join(relative)
+    } else if let Ok(url) = url::Url::parse(text)
+        && url.scheme() == "file"
+    {
+        url.to_file_path().ok()?
+    } else {
+        PathBuf::from(text)
+    };
+    (path.is_absolute() && path.exists()).then_some(SourceInput::File(path))
+}
+fn clipboard_sources(cx: &App) -> Option<Vec<SourceInput>> {
+    #[cfg(target_os = "macos")]
+    {
+        let files = browser_drop::clipboard_files();
+        if !files.is_empty() {
+            return Some(files.into_iter().map(SourceInput::File).collect());
+        }
+    }
+    let text = cx.read_from_clipboard()?.text()?;
+    let inputs = text
+        .lines()
+        .filter(|s| !s.trim().is_empty())
+        .map(source_input)
+        .collect::<Option<Vec<_>>>()?;
+    (!inputs.is_empty()).then_some(inputs)
+}
+
 pub struct OpenBook(pub PathBuf, pub Option<Passage>);
-actions!(leafdesk_library, [FocusSearch]);
+actions!(leafdesk_library, [FocusSearch, CapturePaste]);
 
 pub fn bind_keys(cx: &mut App) {
     field::bind(cx);
@@ -27,6 +71,8 @@ const PAGE: usize = 250;
 
 pub struct Library {
     field: Entity<QueryField>,
+    #[cfg(target_os = "macos")]
+    drop_installed: bool,
     roots: Vec<PathBuf>,
     selected: Option<PathBuf>,
     hits: Vec<SearchHit>,
@@ -45,7 +91,7 @@ impl EventEmitter<OpenBook> for Library {}
 
 impl Library {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let field = cx.new(QueryField::new);
+        let field = cx.new(|cx| QueryField::new("Search titles, authors, or passages", cx));
         cx.subscribe(&field, |this, _, event, cx| match event {
             QueryEvent::Change(query) => {
                 this.query = query.clone();
@@ -53,6 +99,7 @@ impl Library {
                 this.pending_submit = false;
                 this.read(cx);
             }
+            QueryEvent::Capture(inputs) => this.capture_inputs(inputs.clone(), cx),
             QueryEvent::Submit => {
                 if this.read_task.is_some() {
                     this.pending_submit = true;
@@ -64,6 +111,8 @@ impl Library {
         .detach();
         let mut library = Self {
             field,
+            #[cfg(target_os = "macos")]
+            drop_installed: false,
             roots: Vec::new(),
             selected: None,
             hits: Vec::new(),
@@ -78,13 +127,99 @@ impl Library {
             initial_load: true,
             pending_submit: false,
         };
+        if let Ok(vault) = capture::vault_root() {
+            let sources = vault.join("Sources");
+            if sources.is_dir() {
+                library.queue(sources, true);
+            }
+        }
         library.read(cx);
         library
     }
     fn open_first(&self, cx: &mut Context<Self>) {
         if let Some(hit) = self.hits.first() {
-            cx.emit(OpenBook(hit.path.clone(), hit.passage.clone()));
+            cx.emit(OpenBook(
+                capture::reading_path(&hit.path).unwrap_or_else(|| hit.path.clone()),
+                hit.passage.clone(),
+            ));
         }
+    }
+    pub fn browse_all(&mut self, cx: &mut Context<Self>) {
+        self.field.update(cx, |field, cx| field.clear(cx));
+        self.choose(None, cx);
+    }
+    pub fn paste_source(&mut self, cx: &mut Context<Self>) {
+        if let Some(inputs) = clipboard_sources(cx) {
+            self.capture_inputs(inputs, cx);
+        } else {
+            self.status = Some("Copy a link, DOI, ISBN or book file to add it.".into());
+            cx.notify();
+        }
+    }
+    fn capture_inputs(&mut self, inputs: Vec<SourceInput>, cx: &mut Context<Self>) {
+        for input in inputs {
+            if let SourceInput::File(p) = &input
+                && p.is_dir()
+            {
+                self.add_folder(p.clone(), cx);
+            } else {
+                self.capture(input, cx);
+            }
+        }
+    }
+    pub fn capture_drops(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for path in paths {
+            if path.is_dir() {
+                self.add_folder(path.clone(), cx);
+            } else {
+                self.capture(SourceInput::File(path.clone()), cx);
+            }
+        }
+    }
+    fn capture(&mut self, input: SourceInput, cx: &mut Context<Self>) {
+        self.status = Some("Saving source…".into());
+        let job = cx.background_executor().spawn(async move {
+            let vault = capture::vault_root()?;
+            let saved = match input {
+                SourceInput::Url(url) => capture::capture_url(&vault, &url)?,
+                SourceInput::File(path) => capture::capture_file(&vault, &path)?,
+            };
+            anyhow::Ok((vault, saved))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok((vault, saved)) => {
+                        let cache = cx.background_executor().spawn({
+                            let saved = saved.clone();
+                            async move { covers::cache_capture(&saved) }
+                        });
+                        cx.spawn(async move |this, cx| {
+                            if cache.await.is_ok() {
+                                let _ = this.update(cx, |_, cx| cx.notify());
+                            }
+                        })
+                        .detach();
+                        this.status = Some(
+                            saved
+                                .warning
+                                .unwrap_or_else(|| format!("Saved {}", saved.title)),
+                        );
+                        this.selected = None;
+                        let next = (vault.join("Sources"), true);
+                        if !this.pending.contains(&next) {
+                            this.pending.push_back(next);
+                        }
+                        this.advance(cx);
+                    }
+                    Err(e) => this.status = Some(format!("Couldn’t save source · {e:#}")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
     pub fn focus_search(&self, window: &mut Window, cx: &App) {
         window.focus(&self.field.read(cx).focus_handle(cx));
@@ -195,7 +330,7 @@ impl Library {
         self.advance(cx);
     }
     pub fn add_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.queue(path, false);
+        self.queue(capture::managed_record(&path).unwrap_or(path), false);
         self.advance(cx);
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -278,7 +413,7 @@ impl Library {
     fn row(&self, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = cx.global::<crate::Theme>().palette();
         let hit = &self.hits[i];
-        let path = hit.path.clone();
+        let path = capture::reading_path(&hit.path).unwrap_or_else(|| hit.path.clone());
         let passage = hit.passage.clone();
         let details = if !self.query.is_empty() && !hit.snippet.is_empty() {
             hit.snippet.clone()
@@ -311,10 +446,25 @@ impl Library {
                 div()
                     .w(px(52.))
                     .flex_shrink_0()
-                    .font_family("Menlo")
-                    .text_size(px(10.))
-                    .text_color(rgb(colors.accent))
-                    .child(hit.format.to_uppercase()),
+                    .flex()
+                    .justify_center()
+                    .when_some(hit.cover.as_ref().filter(|p| p.is_file()), |s, path| {
+                        s.child(
+                            gpui::img(path.clone())
+                                .w(px(37.))
+                                .h(px(54.))
+                                .object_fit(gpui::ObjectFit::Contain),
+                        )
+                    })
+                    .when(hit.cover.as_ref().is_none_or(|p| !p.is_file()), |s| {
+                        s.child(
+                            div()
+                                .font_family("Menlo")
+                                .text_size(px(10.))
+                                .text_color(rgb(colors.accent))
+                                .child(hit.format.to_uppercase()),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -365,8 +515,27 @@ fn leaf_name(path: &Path) -> String {
 }
 
 impl Render for Library {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.global::<crate::Theme>().palette();
+        #[cfg(not(target_os = "macos"))]
+        let _ = window;
+        #[cfg(target_os = "macos")]
+        if !self.drop_installed
+            && let Some(urls) = browser_drop::browser_drops(window)
+        {
+            self.drop_installed = true;
+            cx.spawn(async move |this, cx| {
+                while let Ok(url) = urls.recv().await {
+                    if this
+                        .update(cx, |this, cx| this.capture(SourceInput::Url(url), cx))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         let count = self.hits.len();
         let filtered = !self.query.trim().is_empty();
         let count_text = if self.more {
@@ -493,7 +662,7 @@ impl Render for Library {
             let hint = if filtered {
                 "Try a title, an author, or a few words from the text."
             } else {
-                "Drop an EPUB, Markdown file, or PDF here, or add a folder as a collection."
+                "Drop a book or paste a file, link, DOI or ISBN. Add a folder to browse a collection."
             };
             let open = button("open-book-library", "Open book…")
                 .on_click(cx.listener(|s, _, _, cx| s.picker(false, cx)));

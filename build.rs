@@ -2,7 +2,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/reader/webview.m");
         println!("cargo:rerun-if-changed=src/book/pdf.m");
+        println!("cargo:rerun-if-changed=src/library/browser_drop.m");
         cc::Build::new()
+            .file("src/library/browser_drop.m")
             .file("src/reader/webview.m")
             .file("src/book/pdf.m")
             .flag("-fobjc-arc")

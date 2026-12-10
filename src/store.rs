@@ -116,6 +116,9 @@ pub fn sidecar_path(book: &Book) -> PathBuf {
     if book.path.is_dir() {
         return book.path.join(".leafdesk.json");
     }
+    if let Some(record) = crate::library::capture::managed_record(&book.path) {
+        return record.with_extension("leafdesk.json");
+    }
     let mut name = book.path.file_name().unwrap_or_default().to_owned();
     name.push(".leafdesk.json");
     book.path.with_file_name(name)
@@ -170,7 +173,12 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
     let encode = |s: &str| {
         percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
     };
-    let source = encode(&book.path.file_name().unwrap_or_default().to_string_lossy());
+    let basename = encode(&book.path.file_name().unwrap_or_default().to_string_lossy());
+    let source = if crate::library::capture::managed_record(&book.path).is_some() {
+        format!("../Files/{basename}")
+    } else {
+        basename
+    };
     let items = snapshot
         .notes
         .iter()

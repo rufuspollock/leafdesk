@@ -21,6 +21,7 @@ pub struct SearchHit {
     pub snippet: String,
     pub passage: Option<Passage>,
     pub format: String,
+    pub cover: Option<PathBuf>,
 }
 
 pub(super) fn connect() -> Result<Connection> {
@@ -37,6 +38,7 @@ fn setup(conn: &Connection) -> Result<()> {
         CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, folder INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS works(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, stamp TEXT NOT NULL, format TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS members(root TEXT NOT NULL, work INTEGER NOT NULL, PRIMARY KEY(root,work));
+        CREATE TABLE IF NOT EXISTS covers(work INTEGER PRIMARY KEY, path TEXT);
         CREATE TABLE IF NOT EXISTS spines(work INTEGER PRIMARY KEY, starts TEXT NOT NULL);
         CREATE VIRTUAL TABLE IF NOT EXISTS catalog USING fts5(title,author,body,tokenize='unicode61 remove_diacritics 2');")?;
     Ok(())
@@ -69,7 +71,7 @@ pub(super) fn results(
         .join(" AND ");
     // Rank the whole work (including terms from different chapters). Excerpt
     // extraction happens after ranking so SQLite never sorts entire book texts.
-    let cols = "SELECT works.id,catalog.title,catalog.author,works.path,works.format FROM catalog JOIN works ON works.id=catalog.rowid ";
+    let cols = "SELECT works.id,catalog.title,catalog.author,works.path,works.format,covers.path FROM catalog JOIN works ON works.id=catalog.rowid LEFT JOIN covers ON covers.work=works.id ";
     let collection = " AND (?2 IS NULL OR EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?2)) ";
     let sql = if words.is_empty() {
         format!(
@@ -96,6 +98,7 @@ pub(super) fn results(
                         author: row.get(2)?,
                         path: PathBuf::from(row.get::<_, String>(3)?),
                         format: row.get(4)?,
+                        cover: row.get::<_, Option<String>>(5)?.map(PathBuf::from),
                         snippet: String::new(),
                         passage: None,
                     },
@@ -257,7 +260,7 @@ fn discover(path: &Path, found: &mut BTreeSet<PathBuf>) -> Result<()> {
             "md" | "markdown" | "mdown" | "epub" | "pdf"
         )
     {
-        found.insert(path.to_owned());
+        found.insert(super::capture::managed_record(path).unwrap_or_else(|| path.to_owned()));
     }
     Ok(())
 }
@@ -285,7 +288,11 @@ fn fingerprint(path: &Path, hasher: &mut DefaultHasher) -> Result<()> {
 fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     let mut hash = DefaultHasher::new();
     fingerprint(path, &mut hash)?;
-    let stamp = hash.finish().to_string();
+    let attachment = super::capture::reading_path(path);
+    if let Some(p) = attachment.as_ref() {
+        fingerprint(p, &mut hash)?;
+    }
+    let stamp = format!("covers1-{}", hash.finish());
     let path_str = path.to_str().context("The book path is not UTF-8")?;
     let old = conn
         .query_row(
@@ -304,7 +311,14 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
         return Ok(());
     }
 
-    let book = book::load_for_search(path)?;
+    let file = attachment.as_deref().unwrap_or(path);
+    let mut book = book::load_for_search(file)?;
+    let cover = super::covers::indexed(path, file);
+    if attachment.is_some()
+        && let Ok(record) = book::load_for_search(path)
+    {
+        book.title = record.title;
+    }
     let mut text = String::new();
     let mut spine = Vec::with_capacity(book.chapters.len());
     for chapter in &book.chapters {
@@ -317,6 +331,10 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     let spine = serde_json::to_string(&spine)?;
     let tx = conn.transaction()?;
     let id: i64=tx.query_row("INSERT INTO works(path,stamp,format) VALUES(?1,?2,?3) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,book.format], |r|r.get(0))?;
+    tx.execute(
+        "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
+        params![id, cover.as_ref().and_then(|p| p.to_str())],
+    )?;
     tx.execute(
         "INSERT OR REPLACE INTO spines(work,starts) VALUES(?1,?2)",
         params![id, spine],
@@ -344,6 +362,7 @@ fn remove_work(conn: &Connection, path: &Path) -> Result<()> {
     {
         conn.execute("DELETE FROM catalog WHERE rowid=?1", [id])?;
         conn.execute("DELETE FROM spines WHERE work=?1", [id])?;
+        conn.execute("DELETE FROM covers WHERE work=?1", [id])?;
         conn.execute("DELETE FROM members WHERE work=?1", [id])?;
         conn.execute("DELETE FROM works WHERE id=?1", [id])?;
     }

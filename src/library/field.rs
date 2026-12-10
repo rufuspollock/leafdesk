@@ -46,11 +46,13 @@ pub(super) fn bind(cx: &mut App) {
 }
 
 pub(super) enum QueryEvent {
+    Capture(Vec<super::SourceInput>),
     Change(String),
     Submit,
 }
 pub(super) struct QueryField {
     value: String,
+    prompt: &'static str,
     anchor: usize,
     caret: usize,
     marked: Option<Range<usize>>,
@@ -65,15 +67,21 @@ impl Focusable for QueryField {
 }
 
 impl QueryField {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(prompt: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             value: String::new(),
+            prompt,
             anchor: 0,
             caret: 0,
             marked: None,
             focus: cx.focus_handle().tab_stop(true),
             layout: None,
         }
+    }
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.anchor = 0;
+        self.caret = self.value.len();
+        self.replace(None, "", cx);
     }
     fn selection(&self) -> Range<usize> {
         self.anchor.min(self.caret)..self.anchor.max(self.caret)
@@ -258,7 +266,7 @@ impl Render for QueryField {
                     let focused = field.focus.is_focused(window);
                     let empty = field.value.is_empty();
                     let text = if empty {
-                        "Search titles, authors, or passages"
+                        field.prompt
                     } else {
                         field.value.as_str()
                     };
@@ -308,7 +316,7 @@ impl Render for QueryField {
         .h(px(24.))
         .w_full();
         div()
-            .id("query")
+            .id(self.prompt)
             .track_focus(&self.focus)
             .key_context("LeafdeskQuery")
             .flex()
@@ -354,7 +362,11 @@ impl Render for QueryField {
                 s.replace(None, "", cx);
             }))
             .on_action(cx.listener(|s, _: &Paste, _, cx| {
-                if let Some(v) = cx.read_from_clipboard().and_then(|i| i.text()) {
+                if (s.value.is_empty() || s.selection().len() == s.value.len())
+                    && let Some(inputs) = super::clipboard_sources(cx)
+                {
+                    cx.emit(QueryEvent::Capture(inputs));
+                } else if let Some(v) = cx.read_from_clipboard().and_then(|i| i.text()) {
                     s.replace(None, &v, cx);
                 }
             }))

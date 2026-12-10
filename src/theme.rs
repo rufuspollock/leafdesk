@@ -11,6 +11,45 @@ pub enum Theme {
     Serif,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ReadingSize(pub u8);
+
+impl gpui::Global for ReadingSize {}
+
+impl ReadingSize {
+    pub const DEFAULT: u8 = 21;
+    pub const MIN: u8 = 15;
+    pub const MAX: u8 = 34;
+
+    pub fn load(directory: &Path) -> Self {
+        let saved = std::fs::read(directory.join("reading-size.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<u8>(&bytes).ok());
+        Self(saved.unwrap_or(Self::DEFAULT).clamp(Self::MIN, Self::MAX))
+    }
+
+    pub fn adjusted(self, steps: i8) -> Self {
+        Self(
+            self.0
+                .saturating_add_signed(steps)
+                .clamp(Self::MIN, Self::MAX),
+        )
+    }
+
+    pub fn save(self, directory: &Path) -> anyhow::Result<()> {
+        save_value(directory, "reading-size.json", &self.0)
+    }
+}
+
+fn save_value(directory: &Path, filename: &str, value: &impl Serialize) -> anyhow::Result<()> {
+    std::fs::create_dir_all(directory)?;
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    serde_json::to_writer(&mut file, value)?;
+    writeln!(file)?;
+    file.persist(directory.join(filename))?;
+    Ok(())
+}
+
 impl gpui::Global for Theme {}
 
 impl Theme {
@@ -22,12 +61,7 @@ impl Theme {
     }
 
     pub fn save(self, directory: &Path) -> anyhow::Result<()> {
-        std::fs::create_dir_all(directory)?;
-        let mut file = tempfile::NamedTempFile::new_in(directory)?;
-        serde_json::to_writer(&mut file, &self)?;
-        writeln!(file)?;
-        file.persist(directory.join("appearance.json"))?;
-        Ok(())
+        save_value(directory, "appearance.json", &self)
     }
 
     pub fn palette(self) -> Palette {
@@ -71,6 +105,17 @@ pub struct Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reading_size_is_bounded_and_survives_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let initial = ReadingSize::load(dir.path());
+        assert_eq!(initial.0, 21);
+        assert_eq!(initial.adjusted(-100).0, ReadingSize::MIN);
+        assert_eq!(initial.adjusted(100).0, ReadingSize::MAX);
+        initial.adjusted(3).save(dir.path()).unwrap();
+        assert_eq!(ReadingSize::load(dir.path()).0, 24);
+    }
+
     #[test]
     fn appearance_is_local_and_survives_restart() {
         let dir = tempfile::tempdir().unwrap();

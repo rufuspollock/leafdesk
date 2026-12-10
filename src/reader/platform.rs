@@ -113,6 +113,10 @@ impl Surface {
         }
     }
 
+    pub fn set_visible(&self, visible: bool) {
+        let _ = self.web.set_visible(visible);
+    }
+
     pub fn eval(&self, method: &str, arg: &serde_json::Value) {
         let _ = self
             .web

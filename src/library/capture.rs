@@ -1,0 +1,486 @@
+//! A source record is portable Markdown. Attachments are copied separately and may be synced independently.
+use anyhow::{Context, Result, bail, ensure};
+use fs2::FileExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tempfile::{Builder, NamedTempFile};
+use url::Url;
+
+const LIMIT: u64 = 64 * 1024 * 1024;
+const TYPE: &str = "leafdesk-source";
+
+#[derive(Serialize, Deserialize)]
+struct Record {
+    #[serde(rename = "type")]
+    kind: String,
+    id: String,
+    title: String,
+    source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attachment: Option<String>,
+    #[serde(flatten, default)]
+    extra: std::collections::BTreeMap<String, serde_yaml_ng::Value>,
+}
+
+#[derive(Clone)]
+pub struct Capture {
+    pub record: PathBuf,
+    pub attachment: Option<PathBuf>,
+    pub title: String,
+    pub warning: Option<String>,
+}
+
+pub fn vault_root() -> Result<PathBuf> {
+    let dir = crate::data_dir();
+    match fs::read(dir.join("vault.json")) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).context("Invalid vault preference")?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if Some(dir.clone()) == dirs::data_dir().map(|p| p.join("Leafdesk")) {
+                Ok(dirs::document_dir()
+                    .or_else(dirs::home_dir)
+                    .context("Cannot locate Documents")?
+                    .join("Leafdesk"))
+            } else {
+                Ok(dir.join("Library"))
+            }
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+pub fn set_vault_root(path: &Path) -> Result<()> {
+    fs::create_dir_all(path)?;
+    let dir = path.canonicalize()?;
+    initialize(&dir)?;
+    fs::create_dir_all(crate::data_dir())?;
+    write_atomic(
+        &crate::data_dir().join("vault.json"),
+        &serde_json::to_vec_pretty(&dir)?,
+    )?;
+    Ok(())
+}
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp = NamedTempFile::new_in(path.parent().context("Missing parent directory")?)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}
+fn initialize(root: &Path) -> Result<()> {
+    fs::create_dir_all(root.join("Sources"))?;
+    fs::create_dir_all(root.join("Files"))?;
+    let mut ignore = NamedTempFile::new_in(root)?;
+    ignore.write_all(b"/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n")?;
+    match ignore.persist_noclobber(root.join(".gitignore")) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn web_url(input: &str) -> Option<Url> {
+    let s = input.trim();
+    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Url::parse(s).ok().filter(|u| {
+        matches!(u.scheme(), "http" | "https")
+            && u.has_host()
+            && u.username().is_empty()
+            && u.password().is_none()
+    })
+}
+fn extension(name: &str) -> Option<&'static str> {
+    match Path::new(name)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "pdf" => Some("pdf"),
+        "epub" => Some("epub"),
+        "md" | "markdown" | "mdown" => Some("md"),
+        _ => None,
+    }
+}
+fn slug(name: &str) -> String {
+    let slug = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = slug.chars().take(40).collect::<String>().to_lowercase();
+    if slug.is_empty() {
+        "source".into()
+    } else {
+        slug
+    }
+}
+fn url_title(url: &Url) -> String {
+    let name = url
+        .path_segments()
+        .and_then(|mut s| s.rfind(|s| !s.is_empty()))
+        .unwrap_or_else(|| url.host_str().unwrap_or("Source"));
+    percent_encoding::percent_decode_str(name)
+        .decode_utf8_lossy()
+        .replace(['_', '-'], " ")
+}
+fn id(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn read_record(path: &Path) -> Result<(Record, BufReader<File>)> {
+    let mut file = BufReader::new(File::open(path)?);
+    let mut line = String::new();
+    file.read_line(&mut line)?;
+    ensure!(line.trim_end() == "---", "Missing source frontmatter");
+    let mut yaml = String::new();
+    loop {
+        line.clear();
+        ensure!(
+            file.read_line(&mut line)? > 0 && yaml.len() < 65536,
+            "Invalid source frontmatter"
+        );
+        if line.trim_end() == "---" {
+            break;
+        }
+        yaml.push_str(&line);
+    }
+    let record: Record = serde_yaml_ng::from_str(&yaml)?;
+    ensure!(record.kind == TYPE, "Unsupported source record");
+    Ok((record, file))
+}
+pub(super) fn record_isbn(path: &Path) -> Option<String> {
+    if path.parent()?.file_name()? != "Sources" || path.extension()? != "md" {
+        return None;
+    }
+    let (record, _) = read_record(path).ok()?;
+    if let Some(value) = record.extra.get("isbn") {
+        let text = value
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| value.as_u64().map(|n| n.to_string()));
+        if let Some(id) = text.and_then(|s| super::identifiers::isbn(&s)) {
+            return Some(id);
+        }
+    }
+    let u = web_url(record.url.as_deref()?)?;
+    if !matches!(
+        u.host_str(),
+        Some("openlibrary.org" | "www.openlibrary.org")
+    ) {
+        return None;
+    }
+    super::identifiers::isbn(u.path().strip_prefix("/isbn/")?.trim_end_matches('/'))
+}
+
+fn attachment_path(path: &Path, record: &Record) -> Option<PathBuf> {
+    let name = Path::new(record.attachment.as_deref()?)
+        .strip_prefix("../Files")
+        .ok()?;
+    if name.components().count() != 1 || name.file_name().is_none() {
+        return None;
+    }
+    Some(path.parent()?.parent()?.join("Files").join(name))
+}
+
+/// Open managed records at their attachment, and keep offline references readable as Markdown.
+pub fn reading_path(path: &Path) -> Option<PathBuf> {
+    if path.parent()?.file_name()? != "Sources" || path.extension()? != "md" {
+        return None;
+    }
+    let (record, _) = read_record(path).ok()?;
+    attachment_path(path, &record).filter(|p| p.is_file())
+}
+
+pub fn managed_record(path: &Path) -> Option<PathBuf> {
+    if path.parent()?.file_name()? != "Files" {
+        return None;
+    }
+    let record = path
+        .parent()?
+        .parent()?
+        .join("Sources")
+        .join(path.file_stem()?)
+        .with_extension("md");
+    (reading_path(&record).as_deref() == Some(path)).then_some(record)
+}
+
+struct Document {
+    file: NamedTempFile,
+    ext: &'static str,
+    title: String,
+    hash: String,
+}
+fn document(dir: &Path, ext: &'static str, mut input: impl Read) -> Result<Document> {
+    let mut file = Builder::new()
+        .prefix(".capture-")
+        .suffix(&format!(".{ext}"))
+        .tempfile_in(dir)?;
+    let mut digest = Sha256::new();
+    let mut total = 0;
+    let mut buffer = [0; 65536];
+    {
+        let mut out = BufWriter::new(file.as_file_mut());
+        loop {
+            let n = input.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            ensure!(total <= LIMIT, "Attachment exceeds the 64 MiB limit");
+            digest.update(&buffer[..n]);
+            out.write_all(&buffer[..n])?;
+        }
+        out.flush()?;
+    }
+    ensure!(total > 0, "Empty document");
+    if ext == "md" {
+        let start = fs::read_to_string(file.path()).context("Markdown must contain UTF-8 text")?;
+        let start = start
+            .trim_start_matches('\u{feff}')
+            .trim_start()
+            .to_ascii_lowercase();
+        ensure!(
+            !start.starts_with("<!doctype html")
+                && !start.starts_with("<html")
+                && !start.contains('\0'),
+            "The attachment is not a Markdown document"
+        );
+    }
+    let book = crate::book::load_for_search(file.path()).context("Unreadable attachment")?;
+    Ok(Document {
+        file,
+        ext,
+        title: book.title,
+        hash: format!("{:x}", digest.finalize()),
+    })
+}
+
+fn fetch(root: &Path, url: &Url) -> Result<(String, Option<Document>)> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(18)))
+        .max_redirects(5)
+        .build()
+        .new_agent();
+    let mut response = agent
+        .get(url.as_str())
+        .header("User-Agent", "Leafdesk/0.1")
+        .call()?;
+    let mime = response
+        .body()
+        .mime_type()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let requested = extension(url.path());
+    let by_mime = match mime.as_str() {
+        "application/pdf" => Some("pdf"),
+        "application/epub+zip" => Some("epub"),
+        "text/markdown" | "text/x-markdown" => Some("md"),
+        _ => None,
+    };
+    if matches!(mime.as_str(), "text/html" | "application/xhtml+xml") {
+        ensure!(
+            requested.is_none(),
+            "Server returned a web page instead of the requested document"
+        );
+        let mut bytes = Vec::new();
+        response
+            .body_mut()
+            .as_reader()
+            .take(512 * 1024)
+            .read_to_end(&mut bytes)?;
+        let dom = scraper::Html::parse_document(&String::from_utf8_lossy(&bytes));
+        let title = dom
+            .select(&scraper::Selector::parse("title").unwrap())
+            .next()
+            .map(|x| x.text().collect::<String>())
+            .unwrap_or_default();
+        let title = title
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(350)
+            .collect::<String>();
+        return Ok((
+            if title.is_empty() {
+                url_title(url)
+            } else {
+                title
+            },
+            None,
+        ));
+    }
+    if let Some(ext) = by_mime.or(requested) {
+        let doc = document(&root.join("Files"), ext, response.body_mut().as_reader())?;
+        let title = if doc.title.starts_with(".capture ") || doc.title.starts_with(".capture-") {
+            url_title(url)
+        } else {
+            doc.title.clone()
+        };
+        return Ok((title, Some(doc)));
+    }
+    Ok((url_title(url), None))
+}
+
+fn find_record(root: &Path, key: &str, name: &str) -> Result<PathBuf> {
+    let suffix = format!("-{}.md", &key[..20]);
+    let dir = root.join("Sources");
+    let candidate = dir.join(format!("{}{suffix}", slug(name)));
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().ends_with(&suffix) {
+            return Ok(entry.path());
+        }
+    }
+    Ok(candidate)
+}
+fn commit(
+    root: &Path,
+    mut record: Record,
+    doc: Option<Document>,
+    warning: Option<String>,
+) -> Result<Capture> {
+    let _lock = {
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join(".leafdesk-capture.lock"))?;
+        f.lock_exclusive()?;
+        f
+    };
+    let path = find_record(root, &record.id, &record.title)?;
+    let existing = path.exists();
+    let mut body = if existing {
+        let (old, mut reader) = read_record(&path)?;
+        let mut body = String::new();
+        reader.read_to_string(&mut body)?;
+        ensure!(old.id == record.id, "Conflicting source record");
+        record = old;
+        body
+    } else {
+        let title = record.title.replace(['\n', '\r'], " ");
+        let mut body = format!("\n# {title}\n");
+        if let Some(url) = &record.url {
+            body.push_str(&format!("\n[Open source](<{url}>)\n"));
+        }
+        body
+    };
+    let mut changed = !existing;
+    if let Some(doc) = doc {
+        let name = format!(
+            "{}.{}",
+            path.file_stem().unwrap().to_string_lossy(),
+            doc.ext
+        );
+        let target = root.join("Files").join(&name);
+        ensure!(
+            record.attachment.is_none()
+                || attachment_path(&path, &record).as_ref() == Some(&target),
+            "Attachment format changed since the previous capture"
+        );
+        if !target.exists() {
+            doc.file.persist_noclobber(&target)?;
+        }
+        if record.attachment.is_none() {
+            record.attachment = Some(format!("../Files/{name}"));
+            body.push_str(&format!("\n[Open attachment](<../Files/{name}>)\n"));
+            changed = true;
+        }
+    }
+    if changed {
+        let yaml = serde_yaml_ng::to_string(&record)?;
+        write_atomic(&path, format!("---\n{yaml}---\n{body}").as_bytes())?;
+    }
+    Ok(Capture {
+        attachment: attachment_path(&path, &record).filter(|p| p.exists()),
+        record: path,
+        title: record.title,
+        warning,
+    })
+}
+pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
+    let url = web_url(input).context("Enter a complete HTTP or HTTPS URL")?;
+    initialize(root)?;
+    let key = id(url.as_str().as_bytes());
+    let path = find_record(root, &key, &url_title(&url))?;
+    if path.is_file() {
+        let (r, _) = read_record(&path)?;
+        ensure!(r.id == key, "Conflicting source record");
+        if let Some(a) = attachment_path(&path, &r).filter(|p| p.is_file()) {
+            return Ok(Capture {
+                record: path,
+                attachment: Some(a),
+                title: r.title,
+                warning: None,
+            });
+        }
+    }
+    let (title, doc, warning) = match fetch(root, &url) {
+        Ok((title, doc)) => (title, doc, None),
+        Err(e) => (
+            url_title(&url),
+            None,
+            Some(format!("Source saved; could not fetch the link: {e:#}")),
+        ),
+    };
+    commit(
+        root,
+        Record {
+            kind: TYPE.into(),
+            id: key,
+            title,
+            source: "web".into(),
+            url: Some(url.into()),
+            attachment: None,
+            extra: Default::default(),
+        },
+        doc,
+        warning,
+    )
+}
+pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
+    ensure!(path.is_file(), "Choose an EPUB, PDF or Markdown file");
+    let name = path
+        .file_name()
+        .context("File name is missing")?
+        .to_string_lossy();
+    let Some(ext) = extension(&name) else {
+        bail!("Choose an EPUB, PDF or Markdown file")
+    };
+    ensure!(
+        fs::metadata(path)?.len() <= LIMIT,
+        "Attachment exceeds the 64 MiB limit"
+    );
+    initialize(root)?;
+    let doc = document(&root.join("Files"), ext, File::open(path)?)?;
+    let title = if doc.title.starts_with(".capture ") || doc.title.starts_with(".capture-") {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        doc.title.clone()
+    };
+    let record = Record {
+        kind: TYPE.into(),
+        id: doc.hash.clone(),
+        title,
+        source: name.into_owned(),
+        url: None,
+        attachment: None,
+        extra: Default::default(),
+    };
+    commit(root, record, Some(doc), None)
+}
