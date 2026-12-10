@@ -19,6 +19,8 @@ Build for someone who reads closely, collects papers and wants to find a passage
 
 - The Leafdesk wordmark is a Home link. Home is a place to browse books, papers and collections, resume reading, paste a link or drop a work.
 - Distinguish opening an existing work in place from importing a managed copy. Adding a collection folder should index its contents without moving the collection.
+- Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
+- Show a book’s own cover when available. Prefer its embedded cover, then a reliable edition match from a catalog such as Open Library. Keep the book readable immediately if the cover is unavailable or the device is offline.
 - Capture ordinary web URLs as durable source records. Capture supported document links with their attachment when possible. A failed transfer should leave enough information to retry.
 - Search across titles, authors and document text. Open a search match at the relevant passage. Support quick capture and retrieval from the terminal as well as the window.
 - Use the existing private Life Itself library as the real-world corpus. For redistributable examples, use openly available books and a small original fixture. Keep private book text outside the application repository.

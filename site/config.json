@@ -7,7 +7,7 @@
   "nav": {
     "title": "Leafdesk",
     "links": [{"name": "Product guide", "href": "/product"}, {"name": "Roadmap", "href": "/roadmap"}],
-    "cta": {"name": "Build for Mac", "href": "/#install"}
+    "cta": {"name": "Get Leafdesk", "href": "/#install"}
   },
   "theme": {"defaultMode": "light", "showModeSwitch": false},
   "showSidebar": false,
