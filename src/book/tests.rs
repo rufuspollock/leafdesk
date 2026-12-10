@@ -64,3 +64,18 @@ fn native_pdf_draws_one_selectable_page_without_loading_all_page_text() {
     assert!(html.contains(">reader</span>"));
     assert!(html.contains("aspect-ratio:492/672"));
 }
+
+#[test]
+fn archive_links_keep_the_same_member_id_on_every_os() {
+    let source = "OPS/chapters/first.xhtml";
+    assert_eq!(
+        markup::target(source, "../figures/./snow%20drop.jpg#green%20stem"),
+        Some(("OPS/figures/snow drop.jpg".into(), "green stem".into()))
+    );
+    assert_eq!(
+        markup::target(source, "#top"),
+        Some((source.into(), "top".into()))
+    );
+    assert!(markup::target(source, "../../../outside").is_none());
+    assert!(markup::target(source, "bad%5Cpath").is_none());
+}

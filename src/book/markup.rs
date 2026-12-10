@@ -2,7 +2,6 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ego_tree::NodeRef;
 use scraper::{Html, Node, Selector};
-use std::path::Component;
 
 pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -19,22 +18,22 @@ pub(super) fn target(from: &str, href: &str) -> Option<(String, String)> {
     if decoded.contains([':', '\\', '\0', '?']) || decoded.starts_with('/') {
         return None;
     }
-    let mut path = PathBuf::new();
-    let joined = if decoded.is_empty() {
-        PathBuf::from(from)
-    } else {
-        Path::new(from).parent()?.join(&*decoded)
-    };
-    for part in joined.components() {
-        match part {
-            Component::Normal(p) => path.push(p),
-            Component::CurDir => {}
-            Component::ParentDir if path.pop() => {}
-            _ => return None,
+    // EPUB members and Markdown chapter IDs are URL paths, including on Windows.
+    let mut parts = from.split('/').collect::<Vec<_>>();
+    if !decoded.is_empty() {
+        parts.pop();
+        for part in decoded.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop()?;
+                }
+                name => parts.push(name),
+            }
         }
     }
     Some((
-        path.to_str()?.to_owned(),
+        parts.join("/"),
         percent_encoding::percent_decode_str(anchor)
             .decode_utf8_lossy()
             .into_owned(),

@@ -95,7 +95,10 @@ pub(super) fn single(path: &Path, images: bool) -> Result<(String, String, Vec<C
 }
 
 fn listed_files(root: &Path, summary: &Path) -> Result<Vec<(String, PathBuf)>> {
-    let id = summary.strip_prefix(root)?.to_string_lossy();
+    let id = summary
+        .strip_prefix(root)?
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/");
     let md = fs::read_to_string(summary)?;
     let mut html = String::new();
     pulldown_cmark::html::push_html(&mut html, Parser::new(&md));
@@ -164,7 +167,10 @@ pub(super) fn folder(root: &Path, images: bool) -> Result<(String, String, Vec<C
     );
     let mut chapters = Vec::new();
     for (name, path) in files {
-        let id = path.strip_prefix(root)?.to_string_lossy();
+        let id = path
+            .strip_prefix(root)?
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
         let md = fs::read_to_string(&path)?.replace("\r\n", "\n");
         let (_, body) = frontmatter(&md);
         chapters.push(render(&id, &name, body, root, images));
