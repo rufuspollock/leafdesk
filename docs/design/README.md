@@ -116,7 +116,7 @@ No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothi
 
 ## Words in the interface
 
-Follow the voice in [brand.md](../brand.md). Say what happens to a file. "Nothing is moved or renamed." "Saved to walden.notes.md, beside the book." Counts are always "of" the total when something is being brought in. No "library successfully synced", no exclamation marks, no empty-state cartoons: an empty library says "Add a folder, or drop a book here."
+Follow the voice in [brand.md](../brand.md). Say what happens to a file. "Nothing is moved or renamed." "Saved to leafdesk-notes.md, beside the book." Counts are always "of" the total when something is being brought in. No "library successfully synced", no exclamation marks, no empty-state cartoons: an empty library says "Add a folder, or drop a book here."
 
 ## Building it in GPUI
 
