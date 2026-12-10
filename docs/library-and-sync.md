@@ -1,6 +1,6 @@
 # The library on disk
 
-Use **Library Home** to browse the books you already own. Indexing an existing folder leaves the works in place. Use **Capture** to keep a managed copy of a book or save a source URL for later. The same operations are available in the terminal.
+Use **Library Home** to browse the books you already own. Indexing an existing folder leaves the works in place. Paste or drop directly on Home to keep a managed copy of a book or save a source URL for later. A copied file, file path, document link, ISBN or DOI is enough. An ordinary phrase pasted into search finds matching works. The same operations are available in the terminal.
 
 ```sh
 leafdesk vault
@@ -9,6 +9,8 @@ leafdesk capture ~/Downloads/paper.pdf
 leafdesk capture https://www.gutenberg.org/cache/epub/23/pg23-images-3.epub
 leafdesk capture https://www.gutenberg.org/ebooks/23
 ```
+
+By default, the managed vault is `~/Documents/Leafdesk` on macOS. When available, the library shows an embedded EPUB cover, or looks for a cover by exact ISBN on Open Library when you capture a source. Covers are cached on this device. Use `leafdesk covers off` to disable online cover lookup and `leafdesk covers on` to enable it again. [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers)
 
 The first command prints the vault location. The second selects a folder. You can open that folder directly as an Obsidian vault. Each captured source has a readable Markdown record and an attachment link when a document is available.
 

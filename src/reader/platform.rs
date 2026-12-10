@@ -24,7 +24,13 @@ impl Surface {
             include_str!("page.js")
         );
         let drop_tx = tx.clone();
-        let builder = WebViewBuilder::new()
+        #[cfg(target_os = "windows")]
+        let mut context = wry::WebContext::new(Some(crate::data_dir().join("WebView2")));
+        #[cfg(target_os = "windows")]
+        let builder = WebViewBuilder::new_with_web_context(&mut context);
+        #[cfg(target_os = "linux")]
+        let builder = WebViewBuilder::new();
+        let builder = builder
             .with_html(page_html())
             .with_initialization_script(bridge)
             .with_navigation_handler(|url| url == "about:blank")

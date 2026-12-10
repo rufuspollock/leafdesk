@@ -3,6 +3,10 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 pub(super) fn read() -> Vec<PathBuf> {
+    // GPUI and the embedded reader share the X11 backend, including on XWayland.
+    if !gtk::is_initialized() {
+        gtk::gdk::set_allowed_backends("x11");
+    }
     if gtk::init().is_err() {
         return Vec::new();
     }

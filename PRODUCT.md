@@ -12,7 +12,7 @@ The desktop prototype opens from Finder, a file drop or the terminal. DRM-free E
 
 ## From a passage to a paper collection
 
-Click the Leafdesk name to browse Library Home, or use Resume reading to return to your book. A folder on disk can be a collection of papers, books or both. Add it once and Leafdesk indexes the text in the background. Press **⌘L**, enter a phrase and open a match at its passage. The terminal uses the same index. For example, `leafdesk find collective action` can surface a paper whose title you have forgotten. Today, `leafdesk cite paper.pdf` prints a short citation from the available metadata. In prototype measurements on one Mac, a sample EPUB opened to readable text in 0.51 seconds. Warm searches across a 168-work library took 8–61 ms.
+Click the Leafdesk name to browse Library Home, or use Resume reading to return to your book. Paste a copied file, web link, DOI or ISBN directly on Home to add it. Books use their embedded cover when available, with an Open Library cover lookup for an identified edition. A folder on disk can be a collection of papers, books or both. Add it once and Leafdesk indexes the text in the background. Press **⌘L**, enter a phrase and open a match at its passage. The terminal uses the same index. For example, `leafdesk find collective action` can surface a paper whose title you have forgotten. Today, `leafdesk cite paper.pdf` prints a short citation from the available metadata. In prototype measurements on one Mac, a sample EPUB opened to readable text in 0.51 seconds. Warm searches across a 168-work library took 8–61 ms.
 
 ## What you own
 

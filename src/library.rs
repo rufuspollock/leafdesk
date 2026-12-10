@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
 mod browser_drop;
 pub mod capture;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod clipboard_files;
 pub mod covers;
 mod field;
 pub(crate) mod identifiers;
@@ -20,6 +22,7 @@ use std::path::{Path, PathBuf};
 enum SourceInput {
     Url(String),
     File(PathBuf),
+    Markdown(String),
 }
 
 fn source_input(text: &str) -> Option<SourceInput> {
@@ -46,7 +49,26 @@ fn clipboard_sources(cx: &App) -> Option<Vec<SourceInput>> {
             return Some(files.into_iter().map(SourceInput::File).collect());
         }
     }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    {
+        let files = clipboard_files::read();
+        if !files.is_empty() {
+            return Some(files.into_iter().map(SourceInput::File).collect());
+        }
+    }
     let text = cx.read_from_clipboard()?.text()?;
+    pasted_text(&text)
+}
+fn pasted_text(text: &str) -> Option<Vec<SourceInput>> {
+    let mut lines = text.trim().lines();
+    if lines
+        .next()
+        .and_then(|line| line.strip_prefix("# "))
+        .is_some_and(|s| !s.trim().is_empty())
+        && lines.any(|line| !line.trim().is_empty())
+    {
+        return Some(vec![SourceInput::Markdown(text.to_owned())]);
+    }
     let inputs = text
         .lines()
         .filter(|s| !s.trim().is_empty())
@@ -138,10 +160,7 @@ impl Library {
     }
     fn open_first(&self, cx: &mut Context<Self>) {
         if let Some(hit) = self.hits.first() {
-            cx.emit(OpenBook(
-                capture::reading_path(&hit.path).unwrap_or_else(|| hit.path.clone()),
-                hit.passage.clone(),
-            ));
+            cx.emit(OpenBook(hit.reading_path.clone(), hit.passage.clone()));
         }
     }
     pub fn browse_all(&mut self, cx: &mut Context<Self>) {
@@ -183,6 +202,7 @@ impl Library {
             let saved = match input {
                 SourceInput::Url(url) => capture::capture_url(&vault, &url)?,
                 SourceInput::File(path) => capture::capture_file(&vault, &path)?,
+                SourceInput::Markdown(text) => capture::capture_markdown(&vault, &text)?,
             };
             anyhow::Ok((vault, saved))
         });
@@ -197,7 +217,7 @@ impl Library {
                         });
                         cx.spawn(async move |this, cx| {
                             if cache.await.is_ok() {
-                                let _ = this.update(cx, |_, cx| cx.notify());
+                                let _ = this.update(cx, |this, cx| this.read(cx));
                             }
                         })
                         .detach();
@@ -413,7 +433,7 @@ impl Library {
     fn row(&self, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = cx.global::<crate::Theme>().palette();
         let hit = &self.hits[i];
-        let path = capture::reading_path(&hit.path).unwrap_or_else(|| hit.path.clone());
+        let path = hit.reading_path.clone();
         let passage = hit.passage.clone();
         let details = if !self.query.is_empty() && !hit.snippet.is_empty() {
             hit.snippet.clone()
@@ -448,7 +468,7 @@ impl Library {
                     .flex_shrink_0()
                     .flex()
                     .justify_center()
-                    .when_some(hit.cover.as_ref().filter(|p| p.is_file()), |s, path| {
+                    .when_some(hit.cover.as_ref(), |s, path| {
                         s.child(
                             gpui::img(path.clone())
                                 .w(px(37.))
@@ -456,7 +476,7 @@ impl Library {
                                 .object_fit(gpui::ObjectFit::Contain),
                         )
                     })
-                    .when(hit.cover.as_ref().is_none_or(|p| !p.is_file()), |s| {
+                    .when(hit.cover.is_none(), |s| {
                         s.child(
                             div()
                                 .font_family("Menlo")

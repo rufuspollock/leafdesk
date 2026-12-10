@@ -18,6 +18,7 @@ pub struct SearchHit {
     pub title: String,
     pub author: String,
     pub path: PathBuf,
+    pub reading_path: PathBuf,
     pub snippet: String,
     pub passage: Option<Passage>,
     pub format: String,
@@ -91,14 +92,21 @@ pub(super) fn results(
                 limit.map_or(-1, |n| n as i64)
             ],
             |row| {
+                let path = PathBuf::from(row.get::<_, String>(3)?);
+                let reading_path =
+                    super::capture::reading_path(&path).unwrap_or_else(|| path.clone());
                 Ok((
                     row.get::<_, i64>(0)?,
                     SearchHit {
                         title: row.get(1)?,
                         author: row.get(2)?,
-                        path: PathBuf::from(row.get::<_, String>(3)?),
+                        path,
+                        reading_path,
                         format: row.get(4)?,
-                        cover: row.get::<_, Option<String>>(5)?.map(PathBuf::from),
+                        cover: row
+                            .get::<_, Option<String>>(5)?
+                            .map(PathBuf::from)
+                            .filter(|p| p.is_file()),
                         snippet: String::new(),
                         passage: None,
                     },
@@ -474,6 +482,22 @@ pub fn index_path(path: &Path) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn managed_vault_registers_one_searchable_document_even_when_both_folders_indexed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().join("vault");
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+        let saved = crate::library::capture::capture_file(&vault, &file).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        assert!(index(&mut db, &vault).unwrap().is_empty());
+        assert_eq!(results(&db, "", None, None).unwrap().len(), 1);
+        let hits = results(&db, "garden", None, None).unwrap();
+        assert_eq!(hits[0].path, saved.record.canonicalize().unwrap());
+        assert_eq!(hits[0].format, "EPUB");
+        assert!(hits[0].passage.is_some());
+    }
+
     #[test]
     fn deleted_loose_files_and_changed_unreadable_files_leave_no_stale_hits() {
         let tmp = tempfile::tempdir().unwrap();

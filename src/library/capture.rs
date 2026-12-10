@@ -349,6 +349,7 @@ fn commit(
     mut record: Record,
     doc: Option<Document>,
     warning: Option<String>,
+    initial_body: Option<&str>,
 ) -> Result<Capture> {
     let _lock = {
         let f = OpenOptions::new()
@@ -369,6 +370,8 @@ fn commit(
         ensure!(old.id == record.id, "Conflicting source record");
         record = old;
         body
+    } else if let Some(text) = initial_body {
+        text.to_owned()
     } else {
         let title = record.title.replace(['\n', '\r'], " ");
         let mut body = format!("\n# {title}\n");
@@ -411,7 +414,9 @@ fn commit(
     })
 }
 pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
-    let url = web_url(input).context("Enter a complete HTTP or HTTPS URL")?;
+    let normalized =
+        super::identifiers::source_url(input).context("Enter an HTTP link, DOI or ISBN")?;
+    let url = Url::parse(&normalized)?;
     initialize(root)?;
     let key = id(url.as_str().as_bytes());
     let path = find_record(root, &key, &url_title(&url))?;
@@ -440,7 +445,7 @@ pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
         Record {
             kind: TYPE.into(),
             id: key,
-            title,
+            title: super::identifiers::landing_title(&url, &title),
             source: "web".into(),
             url: Some(url.into()),
             attachment: None,
@@ -448,6 +453,7 @@ pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
         },
         doc,
         warning,
+        None,
     )
 }
 pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
@@ -482,5 +488,153 @@ pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
         attachment: None,
         extra: Default::default(),
     };
-    commit(root, record, Some(doc), None)
+    commit(root, record, Some(doc), None, None)
+}
+
+pub(super) fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
+    ensure!(
+        text.len() as u64 <= LIMIT,
+        "Pasted Markdown exceeds the 64 MiB limit"
+    );
+    let title = text
+        .trim_start()
+        .lines()
+        .next()
+        .and_then(|s| s.strip_prefix("# "))
+        .context("Pasted Markdown needs a heading")?
+        .trim()
+        .to_owned();
+    initialize(root)?;
+    let mut hash = Sha256::new();
+    hash.update(b"clipboard-markdown\0");
+    hash.update(text.as_bytes());
+    let record = Record {
+        kind: TYPE.into(),
+        id: format!("{:x}", hash.finalize()),
+        title,
+        source: "clipboard".into(),
+        url: None,
+        attachment: None,
+        extra: Default::default(),
+    };
+    commit(root, record, None, None, Some(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{net::TcpListener, thread};
+    fn server(listener: TcpListener, mime: &'static str, data: Vec<u8>) -> thread::JoinHandle<()> {
+        thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&client);
+            let mut header = String::new();
+            while reader.read_line(&mut header).unwrap() > 0 {
+                if header.trim().is_empty() {
+                    break;
+                }
+                header.clear();
+            }
+            write!(client,"HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len()).unwrap();
+            client.write_all(&data).unwrap();
+        })
+    }
+    #[test]
+    fn copied_files_share_one_record_and_keep_annotations_beside_notes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let file = tmp.path().join("first.md");
+        let renamed = tmp.path().join("renamed.md");
+        fs::write(&file, "# The birches\n\nPale green.").unwrap();
+        fs::copy(&file, &renamed).unwrap();
+        let saved = capture_file(&root, &file).unwrap();
+        let attachment = saved.attachment.unwrap();
+        assert_eq!(fs::read(&attachment).unwrap(), fs::read(&file).unwrap());
+        let mut notes = fs::read_to_string(&saved.record).unwrap();
+        notes.push_str("\nMy edited note.");
+        fs::write(&saved.record, &notes).unwrap();
+        assert_eq!(capture_file(&root, &renamed).unwrap().record, saved.record);
+        assert_eq!(fs::read_to_string(&saved.record).unwrap(), notes);
+        assert_eq!(reading_path(&saved.record), Some(attachment.clone()));
+        let book = crate::book::load(&attachment).unwrap();
+        assert_eq!(crate::store::sidecar_path(&book).canonicalize().ok(), None);
+        assert_eq!(
+            crate::store::sidecar_path(&book),
+            saved
+                .record
+                .canonicalize()
+                .unwrap()
+                .with_extension("leafdesk.json")
+        );
+        assert_eq!(fs::read_dir(root.join("Files")).unwrap().count(), 1);
+    }
+    #[test]
+    fn captured_link_retains_user_metadata_when_attachment_becomes_available() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/paper.epub", socket.local_addr().unwrap());
+        let failed = server(
+            socket.try_clone().unwrap(),
+            "text/html",
+            b"Try later".to_vec(),
+        );
+        let saved = capture_url(root, &url).unwrap();
+        failed.join().unwrap();
+        assert!(saved.warning.is_some() && saved.attachment.is_none());
+        let mut notes = fs::read_to_string(&saved.record).unwrap().replacen(
+            "type: ",
+            "tags: [garden]\ntype: ",
+            1,
+        );
+        notes.push_str("\nPersonal note.\n");
+        fs::write(&saved.record, notes).unwrap();
+        let ready = server(
+            socket,
+            "application/epub+zip",
+            include_bytes!("../../tests/fixtures/garden.epub").to_vec(),
+        );
+        let retry = capture_url(root, &url).unwrap();
+        ready.join().unwrap();
+        assert_eq!(retry.record, saved.record);
+        assert!(retry.warning.is_none() && retry.attachment.is_some());
+        let notes = fs::read_to_string(&saved.record).unwrap();
+        assert!(notes.contains("Personal note."));
+        assert!(notes.contains("garden"));
+        assert_eq!(
+            capture_url(root, &url).unwrap().attachment,
+            retry.attachment
+        );
+        assert!(
+            fs::read_to_string(root.join(".gitignore"))
+                .unwrap()
+                .contains("/Files/")
+        );
+    }
+    #[test]
+    fn bookmark_and_markdown_paste_remain_readable_without_attachments() {
+        let tmp = tempfile::tempdir().unwrap();
+        let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/essay", socket.local_addr().unwrap());
+        let ready = server(
+            socket,
+            "text/html",
+            b"<title>Reading in winter</title>".to_vec(),
+        );
+        let bookmark = capture_url(tmp.path(), &url).unwrap();
+        ready.join().unwrap();
+        assert_eq!(bookmark.title, "Reading in winter");
+        assert!(bookmark.attachment.is_none() && bookmark.warning.is_none());
+        let text = "# A quick note\n\nThe violet woods.\n";
+        let a = capture_markdown(tmp.path(), text).unwrap();
+        assert_eq!(a.title, "A quick note");
+        assert!(a.attachment.is_none());
+        assert_eq!(capture_markdown(tmp.path(), text).unwrap().record, a.record);
+        assert!(fs::read_to_string(&a.record).unwrap().ends_with(text));
+        assert!(matches!(
+            super::super::pasted_text(text).unwrap().as_slice(),
+            [super::super::SourceInput::Markdown(_)]
+        ));
+        assert!(super::super::pasted_text("a collection of books").is_none());
+    }
 }

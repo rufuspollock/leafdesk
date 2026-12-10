@@ -120,3 +120,65 @@ pub fn cache_capture(saved: &capture::Capture) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    fn fixture(path: &Path, manifest: &str, metadata: &str) {
+        let zipfile = fs::File::create(path).unwrap();
+        let mut zip = zip::ZipWriter::new(zipfile);
+        let opf = format!(
+            "<package><metadata><identifier>urn:isbn:9780140328721</identifier>{metadata}</metadata><manifest>{manifest}</manifest></package>"
+        );
+        let mut cover = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(200, 300)
+            .write_to(&mut cover, image::ImageFormat::Png)
+            .unwrap();
+        for (name, data) in [
+            (
+                "META-INF/container.xml",
+                &b"<container><rootfile full-path='Book/package.opf'/></container>"[..],
+            ),
+            ("Book/package.opf", opf.as_bytes()),
+            ("Book/plates/Cover art.png", cover.get_ref().as_slice()),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    #[test]
+    fn embedded_epub2_and_epub3_covers_beat_isbn_and_share_cached_thumbnail() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("covers");
+        let p = tmp.path().join("book.epub");
+        let mut thumbnails = vec![];
+        for (item, meta) in [
+            (
+                "<item id='jacket' href='plates/Cover%20art.png' properties='cover-image'/>",
+                "",
+            ),
+            (
+                "<item id='jacket' href='plates/Cover%20art.png'/>",
+                "<meta name='cover' content='jacket'/>",
+            ),
+        ] {
+            fixture(&p, item, meta);
+            let cover = inspect(&p, &p, &cache).unwrap();
+            assert!(cover.remote_isbn.is_none());
+            assert!(cover.path.is_file());
+            let (w, h) = image::image_dimensions(&cover.path).unwrap();
+            assert!(w <= 120 && h <= 176);
+            thumbnails.push(cover.path);
+        }
+        assert_eq!(thumbnails[0], thumbnails[1]);
+        fixture(&p, "", "");
+        let cover = inspect(&p, &p, &cache).unwrap();
+        assert_eq!(cover.remote_isbn.as_deref(), Some("9780140328721"));
+        assert!(!cover.path.exists());
+        fs::write(&p, "malformed").unwrap();
+        assert!(inspect(&p, &p, &cache).is_none());
+    }
+}
