@@ -4,6 +4,7 @@ mod library;
 mod reader;
 mod store;
 mod theme;
+mod zotero;
 
 use theme::{ReadingSize, Theme};
 
