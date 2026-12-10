@@ -147,7 +147,10 @@ fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
     let away = library
         .join("Notes")
         .join(format!("{name}.{code}{}", crate::notes::SUFFIX));
-    let writable = || near.parent().is_some_and(|d| tempfile::tempfile_in(d).is_ok());
+    let writable = || {
+        near.parent()
+            .is_some_and(|d| tempfile::tempfile_in(d).is_ok())
+    };
     if away.exists() || (for_write && !writable()) {
         away
     } else {
@@ -157,12 +160,20 @@ fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
 
 /// The Markdown notes file for a work.
 pub fn sidecar_path(book: &Book) -> PathBuf {
-    resolve(book, crate::library::capture::vault_root().ok().as_deref(), false)
+    resolve(
+        book,
+        crate::library::capture::vault_root().ok().as_deref(),
+        false,
+    )
 }
 
 /// The Markdown notes file to write for a work, which may fall back to the library folder.
 pub fn write_path(book: &Book) -> PathBuf {
-    resolve(book, crate::library::capture::vault_root().ok().as_deref(), true)
+    resolve(
+        book,
+        crate::library::capture::vault_root().ok().as_deref(),
+        true,
+    )
 }
 
 pub fn load_legacy(path: &Path) -> Result<(Vec<Note>, Position)> {
@@ -328,9 +339,13 @@ impl State {
         std::fs::create_dir_all(path.parent().context("No annotation directory")?)?;
         // The lock keeps the name it had for JSON sidecars, which libraries already ignore.
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let stem = name
-            .strip_suffix(crate::notes::SUFFIX)
-            .unwrap_or(if name == crate::notes::FOLDER_FILE { "" } else { &name });
+        let stem = name.strip_suffix(crate::notes::SUFFIX).unwrap_or(
+            if name == crate::notes::FOLDER_FILE {
+                ""
+            } else {
+                &name
+            },
+        );
         let lock_name = format!(".{stem}{LEGACY_SUFFIX}.lock");
         let lock = OpenOptions::new()
             .read(true)

@@ -18,7 +18,15 @@ fn orchard() -> (tempfile::TempDir, PathBuf) {
 }
 
 fn note(exact: &str, body: &str) -> Note {
-    Note::new("c".into(), exact.into(), "before ".into(), " after".into(), 3, 9, body.into())
+    Note::new(
+        "c".into(),
+        exact.into(),
+        "before ".into(),
+        " after".into(),
+        3,
+        9,
+        body.into(),
+    )
 }
 
 #[test]
@@ -33,7 +41,11 @@ fn json_ld_fixture_converts_to_markdown_and_back_without_loss() {
     cli(&[tmp.path().into()], &mut out).unwrap();
     let out = String::from_utf8(out).unwrap();
     assert!(out.starts_with("converted  "), "{out}");
-    assert_eq!(fs::read(&sidecar).unwrap(), original, "the JSON file is left untouched");
+    assert_eq!(
+        fs::read(&sidecar).unwrap(),
+        original,
+        "the JSON file is left untouched"
+    );
 
     let book = crate::book::load(&path).unwrap();
     let target = store::sidecar_path(&book);
@@ -57,7 +69,11 @@ fn json_ld_fixture_converts_to_markdown_and_back_without_loss() {
     // Converting again changes nothing.
     let mut again = Vec::new();
     cli(&[sidecar.clone().into()], &mut again).unwrap();
-    assert!(String::from_utf8(again).unwrap().starts_with("already converted"));
+    assert!(
+        String::from_utf8(again)
+            .unwrap()
+            .starts_with("already converted")
+    );
     assert_eq!(fs::read_to_string(&target).unwrap(), markdown);
 }
 
@@ -89,10 +105,18 @@ fn awkward_text_survives_a_round_trip() {
         ("blank\n\nline inside", "\nstarts blank"),
         ("ends with newline\n", "ends blank\n\n"),
         ("\n", " "),
-        ("dashes -- and --> arrows", "<!-- leafdesk:note {\"id\":\"fake\"} -->"),
+        (
+            "dashes -- and --> arrows",
+            "<!-- leafdesk:note {\"id\":\"fake\"} -->",
+        ),
         ("windows\r\nline", "carriage\rreturn\r\n"),
         ("> already quoted\n>> twice", "---\nleafdesk: x\n---"),
         ("emoji 🍐 café", "# heading\n- list\n```\ncode\n```"),
+        ("line\u{2028}separator\u{a0}", "tab\t"),
+        (
+            "last quotation ends in a space ",
+            "and so does the last note \t",
+        ),
     ];
     let notes: Vec<Note> = cases.iter().map(|(e, b)| note(e, b)).collect();
     let position = Position {
@@ -133,8 +157,14 @@ fn hand_edits_and_unknown_fields_are_kept_when_the_app_saves() {
     let edited = fs::read_to_string(&file)
         .unwrap()
         .replace("edition:", "tags: [reading]\nedition:")
-        .replace("# Notes on Leaf", "# Notes on Leaf\n\nMy summary, with a [[link]].")
-        .replace("\"suffix\":\" and then\"", "\"suffix\":\" and then\",\"color\":\"yellow\"")
+        .replace(
+            "# Notes on Leaf",
+            "# Notes on Leaf\n\nMy summary, with a [[link]].",
+        )
+        .replace(
+            "\"suffix\":\" and then\"",
+            "\"suffix\":\" and then\",\"color\":\"yellow\"",
+        )
         .replace("first thought", "second thought");
     fs::write(&file, edited).unwrap();
 
@@ -168,13 +198,26 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
     let (desk, phone) = (note("desk", "written at the desk"), note("phone", ""));
     let at = |offset| Position { chapter: 1, offset };
     let base = render(&Doc::new(vec![shared.clone()], at(0.1)), &meta);
-    let ours = render(&Doc::new(vec![shared.clone(), desk.clone()], at(0.2)), &meta);
-    let theirs = render(&Doc::new(vec![shared.clone(), phone.clone()], at(0.6)), &meta);
+    let ours = render(
+        &Doc::new(vec![shared.clone(), desk.clone()], at(0.2)),
+        &meta,
+    );
+    let theirs = render(
+        &Doc::new(vec![shared.clone(), phone.clone()], at(0.6)),
+        &meta,
+    );
     // A real Git merge, with the attribute a managed library is given.
     let repo = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
         std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"])
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.org",
+                "-c",
+                "commit.gpgsign=false",
+            ])
             .args(args)
             .current_dir(repo.path())
             .output()
@@ -189,11 +232,18 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
         eprintln!("git is not available; merge check skipped");
         return;
     }
-    fs::write(repo.path().join(".gitattributes"), "*.notes.md merge=union\n").unwrap();
+    fs::write(
+        repo.path().join(".gitattributes"),
+        "*.notes.md merge=union\n",
+    )
+    .unwrap();
     assert!(commit(&base));
     assert!(git(&["checkout", "-qb", "phone"]) && commit(&theirs));
     assert!(git(&["checkout", "-q", "desk"]) && commit(&ours));
-    assert!(git(&["merge", "-q", "phone", "-m", "merge"]), "the merge must not conflict");
+    assert!(
+        git(&["merge", "-q", "phone", "-m", "merge"]),
+        "the merge must not conflict"
+    );
     let doc = parse(&fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(doc.notes.len(), 3);
     for expected in [&shared, &desk, &phone] {
@@ -203,10 +253,14 @@ fn a_union_merge_from_two_devices_keeps_every_note() {
     // A block that arrives twice is one note; two different versions are both kept.
     let twice = format!("{ours}\n{}", &ours[ours.find(MARK).unwrap()..]);
     assert_eq!(parse(&twice).unwrap().notes.len(), 2);
-    let changed = format!("{ours}\n{}", ours[ours.find(MARK).unwrap()..].replace("\"start\":3", "\"start\":4"));
+    let changed = format!(
+        "{ours}\n{}",
+        ours[ours.find(MARK).unwrap()..].replace("\"start\":3", "\"start\":4")
+    );
     let kept = parse(&changed).unwrap().notes;
     assert_eq!(kept.len(), 4);
-    assert_ne!(kept[2].id, shared.id);
+    assert_eq!(kept[2].id, format!("{}-2", shared.id));
+    assert_eq!(parse(&changed).unwrap().notes, kept);
 }
 
 #[test]
@@ -237,5 +291,52 @@ fn a_folder_book_keeps_its_notes_file_out_of_the_chapters() {
 fn a_newer_format_is_refused_instead_of_misread() {
     assert!(parse("---\nleafdesk: notes/2\n---\n").is_err());
     assert!(parse("<!-- leafdesk:note {\"id\":\"x\"} -->\n> q\n").is_err());
-    assert!(parse("Just a page someone wrote.\n").unwrap().notes.is_empty());
+    assert!(
+        parse("Just a page someone wrote.\n")
+            .unwrap()
+            .notes
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_position_rewritten_by_an_editor_is_still_read() {
+    let block = "\u{feff}---\nleafdesk: notes/1\nposition:\n  chapter: 3\n  offset: 0.5\ntags:\n  - a\n---\n";
+    let doc = parse(block).unwrap();
+    assert_eq!(
+        doc.position,
+        Position {
+            chapter: 3,
+            offset: 0.5
+        }
+    );
+    assert_eq!(doc.front, ["tags:", "  - a"]);
+    assert_eq!(
+        parse("---\nposition: somewhere\n---\n").unwrap().position,
+        Position::default()
+    );
+}
+
+#[test]
+fn only_leafdesk_notes_files_are_kept_out_of_the_library() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (own, ours) = (
+        tmp.path().join("lecture.notes.md"),
+        tmp.path().join("b.md.notes.md"),
+    );
+    fs::write(&own, "# Lecture notes\n\nMine.").unwrap();
+    fs::write(
+        &ours,
+        render(
+            &Doc::default(),
+            &Meta {
+                source: "b.md".into(),
+                edition: "e".into(),
+                title: "B".into(),
+            },
+        ),
+    )
+    .unwrap();
+    assert!(!is_notes_file(&own));
+    assert!(is_notes_file(&ours));
 }

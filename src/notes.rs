@@ -74,11 +74,24 @@ impl Meta {
     }
 }
 
-/// True for files Leafdesk writes notes into, which are never books or chapters.
+/// True for files Leafdesk writes notes into, which are never books or chapters. The name
+/// alone is not enough: someone's own `lecture.notes.md` is still a document.
 pub fn is_notes_file(path: &Path) -> bool {
-    path.file_name()
+    use std::io::Read;
+    if !path
+        .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n == FOLDER_FILE || n.ends_with(SUFFIX))
+    {
+        return false;
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(4096).read_to_end(&mut head))
+        .is_ok_and(|_| {
+            let head = String::from_utf8_lossy(&head);
+            head.contains("\nleafdesk: notes/") || head.contains(MARK)
+        })
 }
 
 fn is_marker(line: &str) -> bool {
@@ -121,7 +134,7 @@ fn offset(map: &mut Map<String, Value>, key: &str) -> Result<usize> {
 }
 
 pub fn parse(source: &str) -> Result<Doc> {
-    let source = source.replace("\r\n", "\n");
+    let source = source.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let lines: Vec<&str> = source.split('\n').collect();
     let mut doc = Doc::default();
     let mut body = &lines[..];
@@ -129,8 +142,19 @@ pub fn parse(source: &str) -> Result<Doc> {
         && let Some(end) = lines[1..].iter().position(|l| l.trim_end() == "---")
     {
         // Line by line, so a key repeated by a union merge is tolerated: the last one wins.
+        let mut in_position = false;
         for line in &lines[1..=end] {
             let (key, value) = line.split_once(':').unwrap_or((line, ""));
+            // An editor may rewrite the position as an indented block. Read that too.
+            if in_position && line.starts_with([' ', '\t']) {
+                match key.trim() {
+                    "chapter" => doc.position.chapter = value.trim().parse().unwrap_or_default(),
+                    "offset" => doc.position.offset = value.trim().parse().unwrap_or_default(),
+                    _ => {}
+                }
+                continue;
+            }
+            in_position = key == "position";
             match key {
                 "leafdesk" => ensure!(
                     value.trim() == SCHEMA,
@@ -145,13 +169,14 @@ pub fn parse(source: &str) -> Result<Doc> {
                         let end = rest.find([',', '}', ' ']).unwrap_or(rest.len());
                         Some(&rest[..end])
                     };
+                    // A reading position that cannot be read is not worth refusing the notes for.
                     doc.position = Position {
                         chapter: number("chapter")
                             .and_then(|s| s.parse().ok())
-                            .context("Unreadable reading position")?,
+                            .unwrap_or_default(),
                         offset: number("offset")
                             .and_then(|s| s.parse().ok())
-                            .context("Unreadable reading position")?,
+                            .unwrap_or_default(),
                     };
                 }
                 _ => doc.front.push((*line).to_owned()),
@@ -187,8 +212,14 @@ pub fn parse(source: &str) -> Result<Doc> {
             if *same == note {
                 continue;
             }
-            // Two versions of one note survived a merge. Keep both.
-            note.id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
+            // Two versions of one note survived a merge. Keep both, under an identifier that
+            // is the same on every reading so the second can be edited before it is rewritten.
+            let original = note.id.clone();
+            let mut n = 2;
+            while doc.notes.iter().any(|other| other.id == note.id) {
+                note.id = format!("{original}-{n}");
+                n += 1;
+            }
         }
         if !map.is_empty() {
             doc.extra.insert(note.id.clone(), map);
@@ -200,6 +231,20 @@ pub fn parse(source: &str) -> Result<Doc> {
 
 fn json(s: &str) -> String {
     serde_json::to_string(s).expect("strings serialize")
+}
+
+/// A YAML value: bare when that is unambiguous, otherwise a double-quoted string.
+fn scalar(s: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "._/-".contains(c);
+    if !s.is_empty()
+        && s.chars().all(|c| plain(c) || c == ' ')
+        && s.starts_with(plain)
+        && s.ends_with(plain)
+    {
+        s.to_owned()
+    } else {
+        json(s)
+    }
 }
 
 fn render_note(note: &Note, extra: Option<&Map<String, Value>>, out: &mut String) {
@@ -243,14 +288,17 @@ fn render_note(note: &Note, extra: Option<&Map<String, Value>>, out: &mut String
     marker.push('}');
     // "--" would end the comment early. It can only occur inside a JSON string.
     let marker = marker.replace("--", "-\\u002d");
-    out.push_str(&format!("{MARK}{marker} {MARK_END}\n{}\n", shown.trim_end_matches('\n')));
+    out.push_str(&format!(
+        "{MARK}{marker} {MARK_END}\n{}\n",
+        shown.trim_end_matches('\n')
+    ));
     out.push('\n');
 }
 
 pub fn render(doc: &Doc, meta: &Meta) -> String {
     let mut out = format!(
         "---\nleafdesk: {SCHEMA}\nsource: {}\nedition: {}\nposition: {{chapter: {}, offset: {}}}\n",
-        json(&meta.source),
+        scalar(&meta.source),
         meta.edition,
         doc.position.chapter,
         doc.position.offset
@@ -269,7 +317,7 @@ pub fn render(doc: &Doc, meta: &Meta) -> String {
     for note in &doc.notes {
         render_note(note, doc.extra.get(&note.id), &mut out);
     }
-    out.truncate(out.trim_end().len());
+    out.truncate(out.trim_end_matches('\n').len());
     out.push('\n');
     out
 }
@@ -312,8 +360,8 @@ fn find_sidecars(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
 /// Writes the Markdown notes file for one old sidecar. The JSON file is only read, and an
 /// existing notes file is never replaced. Returns a line describing what happened.
 pub fn convert(sidecar: &Path) -> Result<String> {
-    let book_path = book_for(sidecar)
-        .with_context(|| format!("No book found for {}", sidecar.display()))?;
+    let book_path =
+        book_for(sidecar).with_context(|| format!("No book found for {}", sidecar.display()))?;
     let book = crate::book::load(&book_path)?;
     let (notes, position) = store::load_legacy(sidecar)?;
     let target = store::write_path(&book);
@@ -361,7 +409,11 @@ pub fn cli(args: &[OsString], out: &mut impl Write) -> Result<()> {
         [flag, path] if flag == "--json" => {
             let book = crate::book::load(Path::new(path))?;
             let state = store::State::load(&book)?;
-            writeln!(out, "{}", store::json_ld(&book, &state.notes, state.position)?)?;
+            writeln!(
+                out,
+                "{}",
+                store::json_ld(&book, &state.notes, state.position)?
+            )?;
         }
         [path] if !path.to_string_lossy().starts_with('-') => {
             let path = Path::new(path);
@@ -372,7 +424,11 @@ pub fn cli(args: &[OsString], out: &mut impl Write) -> Result<()> {
                 sidecars.push(path.to_owned());
             } else {
                 let sidecar = store::legacy_sidecar_path(&crate::book::load(path)?);
-                ensure!(sidecar.is_file(), "No JSON-LD notes beside {}", path.display());
+                ensure!(
+                    sidecar.is_file(),
+                    "No JSON-LD notes beside {}",
+                    path.display()
+                );
                 sidecars.push(sidecar);
             }
             let mut failed = 0;

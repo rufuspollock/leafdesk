@@ -277,7 +277,10 @@ fn discover(path: &Path, found: &mut BTreeSet<PathBuf>) -> Result<()> {
 fn fingerprint(path: &Path, hasher: &mut DefaultHasher) -> Result<()> {
     if path.is_dir() {
         for entry in entries(path)? {
-            if entry.is_dir() || matches!(extension(&entry).as_str(), "md" | "markdown" | "mdown") {
+            if entry.is_dir()
+                || matches!(extension(&entry).as_str(), "md" | "markdown" | "mdown")
+                    && !crate::notes::is_notes_file(&entry)
+            {
                 fingerprint(&entry, hasher)?;
             }
         }
