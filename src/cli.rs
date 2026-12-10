@@ -34,6 +34,8 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk markdown PATH    Write a reading copy to standard output
   leafdesk notes PATH       Write quoted passages and notes as Markdown
   leafdesk anki PATH        Export written notes as two-column Anki TSV
+  leafdesk notes-convert PATH
+                            Write Markdown notes from older JSON-LD files (kept untouched)
 
   --data-dir DIR            Choose the index and preferences directory
   --help                    Show this help
@@ -145,6 +147,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 )?;
             }
         }
+        Some("notes-convert") => crate::notes::cli(&args[1..], &mut output)?,
         Some("cite" | "markdown" | "notes" | "anki") => {
             let book = book::load(&path()?)?;
             match command.to_str().unwrap() {

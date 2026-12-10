@@ -1,0 +1,129 @@
+{
+  "@context": [
+    "http://www.w3.org/ns/anno.jsonld",
+    {
+      "leafdesk": "urn:leafdesk:"
+    }
+  ],
+  "type": "AnnotationPage",
+  "id": "urn:leafdesk:annotations:2c87ca5f8be306cfb6942d1cac65eca6a8a76068f97a970fc21e4eb5e38ddfb8",
+  "leafdesk:edition": "2c87ca5f8be306cfb6942d1cac65eca6a8a76068f97a970fc21e4eb5e38ddfb8",
+  "leafdesk:position": {
+    "chapter": 0,
+    "offset": 0.42
+  },
+  "items": [
+    {
+      "id": "urn:uuid:0b6f3c1e-5a52-4c0e-9d5b-1f0a7c2e4d11",
+      "type": "Annotation",
+      "motivation": "commenting",
+      "body": {
+        "type": "TextualBody",
+        "value": "Who audits the wasps?",
+        "format": "text/plain"
+      },
+      "target": {
+        "type": "SpecificResource",
+        "source": "orchard%2Emd",
+        "leafdesk:chapter": "orchard.md",
+        "selector": [
+          {
+            "type": "TextQuoteSelector",
+            "exact": "Nobody wrote any of this down.\nThe wasps did the auditing.",
+            "prefix": "a little into debt.\n",
+            "suffix": "\n\"Café\" was painted"
+          },
+          {
+            "type": "TextPositionSelector",
+            "start": 182,
+            "end": 240
+          }
+        ]
+      }
+    },
+    {
+      "id": "urn:uuid:7d1a9e02-33c4-4b8f-8a61-52c0de9b7a22",
+      "type": "Annotation",
+      "motivation": "highlighting",
+      "body": {
+        "type": "TextualBody",
+        "value": "",
+        "format": "text/plain"
+      },
+      "target": {
+        "type": "SpecificResource",
+        "source": "orchard%2Emd",
+        "leafdesk:chapter": "orchard.md",
+        "selector": [
+          {
+            "type": "TextQuoteSelector",
+            "exact": "paid in full -- and the plums, as ever, ran a little into debt",
+            "prefix": "the pear trees ",
+            "suffix": "."
+          },
+          {
+            "type": "TextPositionSelector",
+            "start": 118,
+            "end": 180
+          }
+        ]
+      }
+    },
+    {
+      "id": "urn:uuid:c4e2f7a9-9b0d-4e3a-b6f1-0a8d3e5c6b33",
+      "type": "Annotation",
+      "motivation": "commenting",
+      "body": {
+        "type": "TextualBody",
+        "value": "Compare the ledger in chapter 2.\n\n> \"accounts\" again -- a running joke?",
+        "format": "text/plain"
+      },
+      "target": {
+        "type": "SpecificResource",
+        "source": "orchard%2Emd",
+        "leafdesk:chapter": "orchard.md",
+        "selector": [
+          {
+            "type": "TextQuoteSelector",
+            "exact": "\"Café\" was painted on the shed door",
+            "prefix": "the auditing.\n",
+            "suffix": ", though no coffee"
+          },
+          {
+            "type": "TextPositionSelector",
+            "start": 242,
+            "end": 277
+          }
+        ]
+      }
+    },
+    {
+      "id": "urn:uuid:e98b1d47-2f6a-4d15-a3c8-6b7f4e0d9c44",
+      "type": "Annotation",
+      "motivation": "commenting",
+      "body": {
+        "type": "TextualBody",
+        "value": "\nA pear, of course.\n",
+        "format": "text/plain"
+      },
+      "target": {
+        "type": "SpecificResource",
+        "source": "orchard%2Emd",
+        "leafdesk:chapter": "orchard.md",
+        "selector": [
+          {
+            "type": "TextQuoteSelector",
+            "exact": " 🍐",
+            "prefix": "ever served there ",
+            "suffix": "."
+          },
+          {
+            "type": "TextPositionSelector",
+            "start": 318,
+            "end": 320
+          }
+        ]
+      }
+    }
+  ]
+}
