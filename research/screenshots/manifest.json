@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Foliate",
+    "file": "foliate.webp",
+    "page": "https://johnfactotum.github.io/foliate/",
+    "image_url": "https://johnfactotum.github.io/foliate/screenshot.webp",
+    "description": "Desktop reading window showing Moby-Dick."
+  },
+  {
+    "name": "calibre",
+    "file": "calibre.webp",
+    "page": "https://calibre-ebook.com/new-in/fourteen",
+    "image_url": "https://download.calibre-ebook.com/images/4/creating-a-highlight.png",
+    "description": "The ebook viewer’s highlight editor in calibre 5."
+  },
+  {
+    "name": "Thorium Reader",
+    "file": "thorium-reader.webp",
+    "page": "https://www.edrlab.org/software/thorium-reader/",
+    "image_url": "https://www.edrlab.org/wp-content/uploads/2020/01/Macbook-Thorium-1024x717.png",
+    "description": "Thorium displayed on a laptop in EDRLab’s product overview."
+  },
+  {
+    "name": "Apple Books",
+    "file": "apple-books.webp",
+    "page": "https://apps.apple.com/us/app/apple-books/id364709193",
+    "image_url": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/b2/47/5a/b2475afd-e7dd-4abc-0a05-9beb0ab1cb79/Books-iPadPro12p9-RaveB-USEN-Wrapper3.png/1200x900bb.jpg",
+    "description": "Apple’s iPad App Store preview showing a sepia reading page and its appearance controls."
+  },
+  {
+    "name": "Readwise Reader",
+    "file": "readwise-reader.webp",
+    "page": "https://readwise.io/read",
+    "image_url": "https://d34adp677peecb.cloudfront.net/static/images/reader/Hero-Screen@1x.72ad6bf1deaa.webp",
+    "description": "The desktop Reader inbox from the official product preview."
+  },
+  {
+    "name": "BookFusion",
+    "file": "bookfusion.webp",
+    "page": "https://support.bookfusion.com/hc/en-us/articles/4406953784973-Adding-Deleting-and-Exporting-Highlights",
+    "image_url": "https://support.bookfusion.com/hc/article_attachments/4406952902669/mceclip0.png",
+    "description": "Book-specific highlights showing notes and their location in the text."
+  },
+  {
+    "name": "Zotero",
+    "file": "zotero.webp",
+    "page": "https://www.zotero.org/blog/zotero-7/",
+    "image_url": "https://www.zotero.org/static/images/blog/7.0/epub.png",
+    "description": "The Hound of the Baskervilles open in Zotero 7’s EPUB reader."
+  },
+  {
+    "name": "KOReader",
+    "file": "koreader.webp",
+    "page": "https://koreader.rocks/user_guide/",
+    "image_url": "https://koreader.rocks/user_guide/pictures/main_ui.png",
+    "description": "A page of Alice’s Adventures in Wonderland with the KOReader guide’s callouts for progress, notes and page numbers."
+  },
+  {
+    "name": "Paperpile",
+    "file": "paperpile.webp",
+    "page": "https://paperpile.com/h/add-notes-annotate-pdfs/",
+    "image_url": "https://cdn.paperpile.com/help/img/add-notes-annotations-sidebar-1424x730.png",
+    "description": "The PDF reader’s annotation sidebar alongside a research paper."
+  },
+  {
+    "name": "Readest",
+    "file": "readest.webp",
+    "page": "https://github.com/readest/readest#screenshots",
+    "image_url": "https://raw.githubusercontent.com/readest/readest/main/data/screenshots/annotations.png",
+    "description": "The project’s annotated reading view."
+  }
+]

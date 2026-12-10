@@ -1,0 +1,189 @@
+[
+  {
+    "name": "Apple Books",
+    "license": "Proprietary",
+    "platforms": "iPhone, iPad and Mac among Apple devices",
+    "price": "US App Store app is free. Store books and audiobooks priced separately.",
+    "history": "Apple announced the redesigned Apple Books app in June 2018.",
+    "reading": "EPUB and PDF library, type settings for reflowable books, bookmarks and notes.",
+    "library": "Cover-based collections and a bookstore.",
+    "portability": "iCloud coordinates supported devices. An ordinary-folder annotation restore workflow is unverified.",
+    "sources": [
+      "https://apps.apple.com/us/app/apple-books/id364709193",
+      "https://support.apple.com/guide/books/welcome/mac",
+      "https://www.apple.com/newsroom/2018/06/apple-books-all-new-for-iphone-and-ipad-celebrates-reading/"
+    ],
+    "screenshot": "https://www.apple.com/newsroom/2018/06/apple-books-all-new-for-iphone-and-ipad-celebrates-reading/",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "BookFusion",
+    "license": "Proprietary reader and hosted library service.",
+    "platforms": "Web, Windows, iPhone, iPad and Android. Android e-ink devices and a KOReader integration extend device coverage.",
+    "price": "Free for 10 books. Listed early-adopter rates in USD: Casual $1.99/month or $18.99/year for 5 GB, Advanced $4.99/month or $47.99/year for 20 GB, Power $9.99/month or $95.99/year for 100 GB.",
+    "history": "BookFusion announced its web reader in April 2015 with EPUB and PDF support, tagging and position sync. Its current product connects the reader to Calibre libraries, Obsidian vaults and e-ink devices.",
+    "reading": "Resume a book on another device with position, notes and highlights intact. Select text or images in EPUBs, and capture a rectangular area from a PDF. Region highlights are a useful precedent for diagrams in papers.",
+    "library": "Browse shelves by cover and progress, organize works with tags, or send selected books and metadata from Calibre. Paid Advanced and Power plans add smart bookshelves.",
+    "portability": "Export highlights as Markdown, CSV, HTML or PDF. The Obsidian plugin can write individual highlights into a vault. Mobile apps allow local reading without an account. Cross-device sync uses a BookFusion account.",
+    "sources": [
+      "https://www.blog.bookfusion.com/introducing-bookfusion-web/",
+      "https://www.bookfusion.com/pricing",
+      "https://www.bookfusion.com/terms",
+      "https://www.bookfusion.com/features",
+      "https://www.bookfusion.com/download",
+      "https://www.bookfusion.com/reading/highlights",
+      "https://www.bookfusion.com/reading/obsidian"
+    ],
+    "screenshot": "https://www.bookfusion.com/vite/assets/library-8LrrN_BO.webp",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "calibre",
+    "license": "Open source, GPL-3.0",
+    "platforms": "Windows, macOS, Linux, browser access through content server",
+    "price": "Free app.",
+    "history": "Began as libprs500 in 2006 and took the calibre name in 2008.",
+    "reading": "Desktop e-book viewer, highlighting and conversion across formats.",
+    "library": "Rich local catalog, downloadable metadata and covers, device transfers and content server.",
+    "portability": "Local managed library, backup and import/export, CLI tools. Metadata and layout follow calibre conventions.",
+    "sources": [
+      "https://calibre-ebook.com/about",
+      "https://manual.calibre-ebook.com/viewer.html",
+      "https://manual.calibre-ebook.com/generated/en/cli-index.html",
+      "https://api.github.com/repos/kovidgoyal/calibre"
+    ],
+    "screenshot": "https://calibre-ebook.com/demo",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Foliate",
+    "license": "Open source, GPL-3.0",
+    "platforms": "Linux",
+    "price": "Free desktop app.",
+    "history": "Repository created May 2019.",
+    "reading": "EPUB and PDF, pagination or scrolling, typography, notes and find in book.",
+    "library": "Book browsing and reading progress. Research citation workflow unverified.",
+    "portability": "Reading progress and annotations are plain JSON.",
+    "sources": [
+      "https://johnfactotum.github.io/foliate/",
+      "https://api.github.com/repos/johnfactotum/foliate"
+    ],
+    "screenshot": "https://johnfactotum.github.io/foliate/",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "KOReader",
+    "license": "Open source, AGPL-3.0",
+    "platforms": "Kobo, Kindle, PocketBook, Android and Linux among others",
+    "price": "Free app.",
+    "history": "Current project repository created March 2013.",
+    "reading": "EPUB and PDF on dedicated e-readers, including fine layout controls.",
+    "library": "File browsing and device-oriented reading.",
+    "portability": "Document settings and annotations can accompany books in sidecar directories. Built-in highlight exporter.",
+    "sources": [
+      "https://koreader.rocks/",
+      "https://koreader.rocks/user_guide/",
+      "https://api.github.com/repos/koreader/koreader"
+    ],
+    "screenshot": "https://github.com/koreader/koreader",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Paperpile",
+    "license": "Proprietary",
+    "platforms": "Web, browser extension, iOS and Android",
+    "price": "USD billed annually. Regular $8.30/month, Expert $11.50/month. Eligible academics pay $4.15 and $5.75 respectively. 30-day trial.",
+    "history": "Regular and Expert replaced earlier Academic and Business plans in March 2026.",
+    "reading": "Read PDFs on Regular. Expert adds PDF annotations and across-PDF full-text search. Native EPUB reading unverified.",
+    "library": "Bibliographies and integration with Word and Google Docs.",
+    "portability": "Citation export includes BibTeX. Ordinary-folder annotation recovery is unverified.",
+    "sources": [
+      "https://paperpile.com/pricing/",
+      "https://paperpile.com/h/choose-plan/",
+      "https://paperpile.com/"
+    ],
+    "screenshot": "https://paperpile.com/",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Readest",
+    "license": "Open source, AGPL-3.0",
+    "platforms": "macOS, Windows, Linux, Android, iOS, web",
+    "price": "Free, 500 MB and three devices. Monthly display in USD: Plus $4.99, Pro $9.99. Optional one-time customizations and storage.",
+    "history": "Repository created October 2024. The project describes itself as a rewrite of Foliate using Tauri.",
+    "reading": "EPUB, Markdown and PDF, annotations, configurable typography, split reading.",
+    "library": "Shelf-wide full-text search, directory import, web clipping and OPDS.",
+    "portability": "Per-book Markdown export, structured backup, Obsidian integration on desktop and Android, and personal storage options including WebDAV and S3-compatible services. Check feature-tier conditions for personal sync.",
+    "sources": [
+      "https://github.com/readest/readest",
+      "https://api.github.com/repos/readest/readest",
+      "https://readest.com/pricing",
+      "https://readest.com/docs/library",
+      "https://readest.com/docs/sync"
+    ],
+    "screenshot": "https://github.com/readest/readest#screenshots",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Readwise Reader",
+    "license": "Proprietary apps and hosted subscription service.",
+    "platforms": "Web, macOS, Windows, iOS and Android. Browser extensions capture material into the library.",
+    "price": "Full Readwise includes Reader and Highlights. USD $12.99 per month or $9.99 per month billed annually. The cheaper Highlights-only plan excludes Reader.",
+    "history": "Reader entered public beta on December 14, 2022 as a reading app integrated with Readwise Highlights. The current standard subscription rates for new accounts took effect on February 18, 2024.",
+    "reading": "Read and highlight EPUBs, PDFs, web articles and newsletters. RSS and videos with transcripts share the reading queue. Highlights feed Readwise Daily Review.",
+    "library": "Separate a curated library from incoming feed items. Tags, filtered views and reading status help readers choose what to read next. Its inbox and keyboard commands are useful models for Leafdesk capture.",
+    "portability": "Export the document catalog to CSV and feed subscriptions to OPML. Download uploaded files and saved article content in a ZIP. Highlights can be sent to Obsidian or downloaded as Markdown. Sync runs through a Readwise account.",
+    "sources": [
+      "https://readwise.io/changelog/reader-launch",
+      "https://blog.readwise.io/update-jan2024/",
+      "https://docs.readwise.io/reader/docs/faqs",
+      "https://readwise.io/upgrade?period=annual&plan=full",
+      "https://readwise.io/terms-of-service",
+      "https://docs.readwise.io/reader/docs/organizing-content",
+      "https://docs.readwise.io/reader/docs/faqs/exporting",
+      "https://readwise.io/read"
+    ],
+    "screenshot": "https://d34adp677peecb.cloudfront.net/static/images/reader/Hero-Screen@1x.72ad6bf1deaa.webp",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Thorium Reader",
+    "license": "Open source, BSD-3-Clause",
+    "platforms": "Windows, macOS, Linux",
+    "price": "Free desktop app.",
+    "history": "EDRLab repository created March 2017.",
+    "reading": "Accessible EPUB 3, fixed layouts, PDF, DAISY and support for LCP-protected publications.",
+    "library": "Local publication library and OPDS catalogs.",
+    "portability": "Local reading and support for standards-based publication formats. Passage recovery after moving external files is unverified.",
+    "sources": [
+      "https://www.edrlab.org/software/thorium-reader/",
+      "https://github.com/edrlab/thorium-reader",
+      "https://api.github.com/repos/edrlab/thorium-reader"
+    ],
+    "screenshot": "https://www.edrlab.org/software/thorium-reader/",
+    "checked": "2026-12-10"
+  },
+  {
+    "name": "Zotero",
+    "license": "Free and open source, AGPL-3.0.",
+    "platforms": "macOS, Windows, Linux, iOS, Android and a web library.",
+    "price": "Free app and metadata sync. Hosted attachment storage in USD per year: 300 MB free, 2 GB $20, 6 GB $60, unlimited $120.",
+    "history": "Zotero 7 added EPUB and web snapshot annotation in 2024. Version 8 added a unified citation dialog in January 2026. Version 9 added Read Aloud in April. Version 10 added reflowable PDF reading and expanded search in August. The December 4, 2026 maintenance release is 10.0.10.",
+    "reading": "Highlight and annotate PDFs, EPUBs and saved web pages. Switch a PDF between its original layout and reflowable text while keeping the same annotations and position.",
+    "library": "Collect references and attachments, organize them in collections, search annotations and cite sources from a word processor. This is the closest reference-management comparison for Leafdesk.",
+    "portability": "Zotero stores PDF annotations in its local database and can export a PDF with embedded annotations. Users can sync personal attachments through Zotero Storage or a WebDAV server. Leafdesk saves its annotation records beside the source files.",
+    "sources": [
+      "https://www.zotero.org/blog/zotero-7/",
+      "https://www.zotero.org/blog/zotero-8/",
+      "https://www.zotero.org/blog/zotero-9/",
+      "https://www.zotero.org/support/changelog",
+      "https://www.zotero.org/support/licensing",
+      "https://www.zotero.org/download/",
+      "https://www.zotero.org/storage/",
+      "https://www.zotero.org/support/kb/annotations_in_database",
+      "https://www.zotero.org/support/sync"
+    ],
+    "screenshot": "https://www.zotero.org/static/images/blog/7.0/epub.png",
+    "checked": "2026-12-10"
+  }
+]

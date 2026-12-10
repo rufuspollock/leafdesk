@@ -67,3 +67,10 @@
 }
 @media(max-width:480px){.ld-home .ld-imprint{font-size:8px}.ld-home .ld-prose h3{font-size:23px}.ld-home .ld-stage{min-height:450px}}
 @media(prefers-reduced-motion:reduce){.ld-home *{scroll-behavior:auto!important;transition:none!important}}
+
+.leaf-market table { border-collapse: collapse; width: 100%; margin: 1.5rem 0 2rem; }
+.leaf-market th, .leaf-market td { padding: .6rem .5rem; border-bottom: 1px solid currentColor; text-align: left; vertical-align: top; }
+.leaf-market details { padding: .85rem 0; border-top: 1px solid currentColor; }
+.leaf-market summary { cursor: pointer; font-weight: 600; }
+.leaf-market a { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .leaf-market table { font-size: .85rem; } .leaf-market td, .leaf-market th { padding: .4rem .25rem; } }

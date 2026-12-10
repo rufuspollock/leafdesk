@@ -2,9 +2,11 @@
 
 A free, open-source desktop reader for EPUBs, Markdown books and PDF papers. Open a file from Finder, drag it into the window, or start with a path in the terminal. Launching without a path opens Library Home.
 
-[Product requirements](REQUIREMENTS.md) · [Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Flowershow website source](site/index.md)
+[Product requirements](REQUIREMENTS.md) · [Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Reader market study](research/2026-12-10-market.md) · [App database](research/readers.json) · [Flowershow website source](site/index.md)
 
 ![Leafdesk with a saved passage and its margin note](site/reader.jpg)
+
+The [reader project brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk.md) and [market-study brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk-market.md) record the decision questions and completion criteria.
 
 ## Run
 

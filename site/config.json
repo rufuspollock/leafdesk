@@ -6,7 +6,7 @@
   "image": "/reader.jpg",
   "nav": {
     "title": "Leafdesk",
-    "links": [{"name": "Product guide", "href": "/product"}, {"name": "Roadmap", "href": "/roadmap"}],
+    "links": [{"name": "Product guide", "href": "/product"}, {"name": "Roadmap", "href": "/roadmap"}, {"name": "Market study", "href": "/market"}],
     "cta": {"name": "Get Leafdesk", "href": "/#install"}
   },
   "theme": {"defaultMode": "light", "showModeSwitch": false},

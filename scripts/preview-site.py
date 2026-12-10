@@ -15,7 +15,7 @@ class Preview(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path.strip("/") or "index"
-        if path not in {"index", "product", "roadmap"}:
+        if path not in {"index", "product", "roadmap", "market"}:
             return super().do_GET()
         config = json.loads((SITE / "config.json").read_text())
         page = (SITE / (path + ".md")).read_text()
