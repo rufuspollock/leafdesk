@@ -16,7 +16,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 | Feature | Why (vision) | Prototype today |
 | --- | --- | --- |
-| A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
+| A beautiful reading page and library | Beautiful | Designed: see [the design](docs/design/README.md), approved 11 December 2026. The prototype still has the old look; phase 3 rebuilds it. |
 | Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class | Files stay where they are | Working on Mac. |
 | Notes saved as Markdown beside the book | Everything is plain text | Done in the engine: one Markdown page per book, older JSON files still read and convertible. Format in [docs/notes-format.md](docs/notes-format.md), open to Rufus's revision. |
 | Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |

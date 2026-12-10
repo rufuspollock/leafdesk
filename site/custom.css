@@ -1,69 +1,79 @@
+/* Leafdesk site. Follows docs/design/README.md: the Margin theme.
+   Book text and titles in Literata, everything the site says in Source Sans 3, one blue for the reader's hand. */
+@import url("https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&display=swap");
 @import url("/css/home.css");
-@font-face { font-family: "Iosevka Ext"; src: url("/fonts/iosevka-ext-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Iosevka Ext"; src: url("/fonts/iosevka-ext-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Iosevka Ext"; src: url("/fonts/iosevka-ext-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
-@font-face { font-family: "Iosevka Etoile"; src: url("/fonts/iosevka-etoile-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
-@font-face { font-family: "Iosevka Aile"; src: url("/fonts/iosevka-aile-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Iosevka Aile"; src: url("/fonts/iosevka-aile-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/fonts/source-serif-4-var.woff2") format("woff2"); }
-@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 400; font-display: swap; src: url("/fonts/source-serif-4-italic.woff2") format("woff2"); }
 
-/* ---------- theme tokens ---------- */
 :root {
-  --color-l-background: #ffffff;
-  --color-l-foreground: #2a2a2a;
-  --color-l-accent: #aa4169;
-  --font-heading: "Iosevka Etoile", -apple-system, "Helvetica Neue", sans-serif;
-  --font-body: "Plex Sans", -apple-system, "Helvetica Neue", sans-serif;
+  --ld-paper: #fbfbf8;
+  --ld-desk: #f4f4f1;
+  --ld-print: #16171a;
+  --ld-quiet: #63656b;
+  --ld-faint: #808288;
+  --ld-rule: #e2e1da;
+  --ld-ink: #1f3fa8;
+  --ld-wash: #dfe6fa;
+  --ld-read: "Literata", Georgia, "Times New Roman", serif;
+  --ld-ui: "Source Sans 3", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --ld-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ld-pad: clamp(20px, 4vw, 56px);
+
+  --color-l-background: #fbfbf8;
+  --color-l-foreground: #16171a;
+  --color-l-accent: #1f3fa8;
+  --font-heading: "Literata", Georgia, serif;
+  --font-body: "Source Sans 3", -apple-system, "Helvetica Neue", sans-serif;
   --radius: 2px;
-  --navbar-height: 3.75rem;
-  --color-cta-bg: #111111;
-  --color-cta-bg-hover: #aa4169;
-  --color-cta-text: #ffffff;
-  --dd-pad: clamp(20px, 4vw, 56px);
-  --dd-rule: #dcdcdc;
-  --dd-mute: #6a6a6a;
-  --dd-mono: "Iosevka Ext", "Plex Mono", ui-monospace, Menlo, monospace;
-  --changelog-marker-radius: 0;
+  --navbar-height: 4rem;
+  --color-cta-bg: #16171a;
+  --color-cta-bg-hover: #1f3fa8;
+  --color-cta-text: #fbfbf8;
+}
+body { background: var(--ld-paper); color: var(--ld-print); }
+
+/* navbar: paper, no rule, the wordmark in Literata, links as quiet words */
+.site-navbar { background: var(--ld-paper); border-bottom: 0; box-shadow: none !important; }
+.site-navbar-inner { max-width: 1136px; margin: 0 auto; padding: 0 var(--ld-pad); display: flex; align-items: center; gap: 26px; }
+.site-navbar-site-title { color: var(--ld-print); text-decoration: none; display: flex; align-items: center; margin-right: auto; }
+.site-navbar-site-title > * + * { margin-left: 10px; }
+.site-navbar-site-logo { width: 26px; height: 26px; border-radius: 0; }
+.site-navbar-site-name { font: 500 20px/1 var(--ld-read); letter-spacing: 0; text-transform: none; color: var(--ld-print); }
+.site-navbar-links-container { display: flex; justify-content: flex-end; gap: 24px; }
+.site-navbar-links-container > * + * { margin-left: 0; }
+.site-navbar-link { font: 400 15px/1 var(--ld-ui); color: var(--ld-quiet); text-decoration: none; }
+.site-navbar-link:hover, .site-navbar-link[aria-current="page"] { color: var(--ld-print); }
+.site-navbar-cta-button { margin-left: 0; padding: 9px 14px; border-radius: 2px; font: 500 14.5px/1 var(--ld-ui); box-shadow: none; background: var(--ld-print); color: var(--ld-paper); text-decoration: none; }
+.mobile-nav-cta-button { border-radius: 2px; font-family: var(--ld-ui); box-shadow: none; }
+.mobile-nav-link { font-family: var(--ld-ui); }
+@media (max-width: 680px) {
+  .site-navbar-inner { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 10px; gap: 10px 18px; }
+  .site-navbar-links-container { order: 4; flex-basis: 100%; justify-content: flex-start; gap: 18px; }
 }
 
-/* ---------- navbar: white, a hairline rule, hand + DATADECK, quiet mono links ---------- */
-.site-navbar { background: #ffffff; border-bottom: 1px solid var(--dd-rule); box-shadow: none !important; }
-.site-navbar-inner { max-width: none; padding: 0 var(--dd-pad); }
-.site-navbar-site-title { color: #111111; text-decoration: none; }
-.site-navbar-site-title > * + * { margin-left: 9px; }
-.site-navbar-site-logo { width: 22px; height: 22px; }
-.site-navbar-site-name { font: 800 13px/1 "Iosevka Ext", var(--dd-mono); letter-spacing: 0.14em; text-transform: uppercase; color: #111111; }
-.site-navbar-links-container { justify-content: flex-end; }
-.site-navbar-links-container > * + * { margin-left: 22px; }
-.site-navbar-link { font: 400 13px/1 var(--dd-mono); letter-spacing: 0; color: var(--dd-mute); text-decoration: none; }
-.site-navbar-link:hover, .site-navbar-link[aria-current="page"] { color: #111111; }
-.site-navbar-cta-button { margin-left: 26px; padding: 9px 12px; border-radius: 2px; font: 500 12.5px/1 var(--dd-mono); box-shadow: none; }
-.mobile-nav-cta-button { border-radius: 2px; font-family: var(--dd-mono); box-shadow: none; }
-.mobile-nav-link { font-family: var(--dd-mono); }
+/* footer */
+.ld-foot { max-width: 1136px; margin: 0 auto; padding: 28px var(--ld-pad) 56px; border-top: 1px solid var(--ld-rule); display: flex; flex-wrap: wrap; gap: 10px 28px; font: 400 14.5px/1.4 var(--ld-ui); color: var(--ld-quiet); }
+.ld-foot span { margin-right: auto; }
+.ld-foot a { color: var(--ld-quiet); text-decoration: none; }
+.ld-foot a:hover { color: var(--ld-print); }
 
-
-:root{--font-body:"Iosevka Aile",sans-serif;--font-heading:"Iosevka Etoile",serif}
-.site-navbar-inner{display:flex;align-items:center;gap:14px}.site-navbar-cta-button{margin-left:0}
-.theme-switch{display:inline-flex;flex:none;border:1px solid #bbb;align-self:center;white-space:nowrap;line-height:1}
-.theme-switch button{cursor:pointer;font:12px "Iosevka Ext",monospace;padding:6px 8px;color:#303030;background:#fff;border:0}
-.theme-switch button[aria-pressed=true]{color:white;background:#202020}
-.theme-switch button:focus-visible{outline:2px solid #bf4a1f;outline-offset:2px}
-.leaf-guide{max-width:76rem;margin:auto;padding:clamp(44px,7vw,94px) var(--dd-pad);color:#171717}
-.leaf-guide h1{max-width:19ch;font:800 clamp(42px,5.6vw,78px)/1.01 "Iosevka Etoile",serif;letter-spacing:-.04em;margin:0 0 30px}
-.leaf-guide h1+p{max-width:46ch;font:400 clamp(21px,2.1vw,30px)/1.45 "Iosevka Aile",sans-serif}
-.leaf-guide h2{border-top:1px solid #ccc;padding-top:20px;margin:40px 0 12px;max-width:760px;font:800 clamp(26px,3vw,37px)/1.12 "Iosevka Etoile",serif}
-.leaf-guide p{max-width:66ch;font:400 18px/1.58 "Iosevka Aile",sans-serif;margin:12px 0}.leaf-guide code{font:0.87em "Iosevka Ext",monospace;overflow-wrap:anywhere}
-:root[data-reader-theme=serif]{--font-body:"Source Serif 4",Georgia,serif;--font-heading:"Source Serif 4",Georgia,serif}
-[data-reader-theme=serif] .ld-home{--sans:"Source Serif 4",Georgia,serif;--head:"Source Serif 4",Georgia,serif;--paper:#fbf8ef;--wash:#efebe0}
-[data-reader-theme=serif] :is(.ld-home h1,.ld-home h2,.leaf-guide h1,.leaf-guide h2){font-family:"Source Serif 4",Georgia,serif;font-weight:450}
-[data-reader-theme=serif] :is(.leaf-guide p,.ld-home .standfirst,.ld-home .words p:not(.eyebrow,.fine)){font-family:"Source Serif 4",Georgia,serif}
-[data-reader-theme=serif] body{background:#fbf8ef}
-@media(max-width:600px){.site-navbar-inner{gap:7px}.theme-switch button{padding:5px}}
-.preview-nav{min-height:var(--navbar-height);box-sizing:border-box}.preview-nav a{text-decoration:none}
-.preview-nav .site-navbar-site-title{display:flex;align-items:center;margin-right:auto}.preview-nav .site-navbar-cta-button{background:#111;color:#fff}
-.preview-nav .site-navbar-links-container{display:flex;gap:12px}
-@media(max-width:680px){.preview-nav{height:auto;flex-wrap:wrap;padding-top:9px;padding-bottom:8px}.preview-nav .site-navbar-links-container{order:4;flex-basis:100%;justify-content:start}.preview-nav .site-navbar-links-container a{margin:0}}
-.leaf-guide :is(ul,ol){max-width:66ch;padding-left:1.3em;margin:12px 0}.leaf-guide li{font:400 18px/1.58 "Iosevka Aile",sans-serif;margin:6px 0}
-.leaf-guide table{width:100%;max-width:1000px;border-collapse:collapse;margin:18px 0;font:400 16px/1.45 "Iosevka Aile",sans-serif}.leaf-guide :is(th,td){text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid #ddd}.leaf-guide th{font:500 13px/1.3 "Iosevka Ext",monospace;text-transform:uppercase;letter-spacing:.04em;border-bottom-color:#171717}
-[data-reader-theme=serif] .leaf-guide :is(li,td){font-family:"Source Serif 4",Georgia,serif}
+/* reading pages: vision, story, roadmap, prototype guide, market study. Set like a book page. */
+.leaf-guide { max-width: 1136px; margin: 0 auto; padding: clamp(40px, 6vw, 80px) var(--ld-pad) 80px; color: var(--ld-print); }
+.leaf-guide .heading-link { display: none; }
+.leaf-guide h1 { max-width: 20ch; font: 400 clamp(38px, 5vw, 58px)/1.06 var(--ld-read); letter-spacing: -0.012em; margin: 0 0 26px; text-wrap: balance; }
+.leaf-guide h1 + p { max-width: 34em; font: 400 clamp(19px, 1.8vw, 22px)/1.5 var(--ld-ui); color: #33353a; }
+.leaf-guide h2 { max-width: 660px; font: 500 clamp(24px, 2.6vw, 30px)/1.18 var(--ld-read); margin: 56px 0 12px; text-wrap: balance; }
+.leaf-guide h3 { max-width: 660px; font: 600 17px/1.3 var(--ld-ui); margin: 32px 0 6px; }
+.leaf-guide p { max-width: 660px; font: 400 18px/1.62 var(--ld-read); margin: 0 0 14px; }
+.leaf-guide :is(ul, ol) { max-width: 660px; padding-left: 1.2em; margin: 0 0 14px; }
+.leaf-guide li { font: 400 18px/1.62 var(--ld-read); margin: 5px 0; }
+.leaf-guide a { color: inherit; text-decoration: underline; text-decoration-color: var(--ld-faint); text-underline-offset: 4px; }
+.leaf-guide a:hover { color: var(--ld-ink); text-decoration-color: var(--ld-ink); }
+.leaf-guide strong { font-weight: 500; }
+.leaf-guide code { font: 0.84em var(--ld-mono); overflow-wrap: anywhere; }
+.leaf-guide pre { max-width: 660px; background: var(--ld-desk); padding: 16px 18px; border-radius: 2px; overflow-x: auto; font: 13.5px/1.6 var(--ld-mono); }
+.leaf-guide blockquote { max-width: 660px; margin: 0 0 14px; padding-left: 16px; border-left: 1.5px solid var(--ld-rule); color: #33353a; }
+.leaf-guide table { width: 100%; max-width: 1000px; border-collapse: collapse; margin: 18px 0 22px; font: 400 16px/1.45 var(--ld-ui); display: table; }
+.leaf-guide :is(th, td) { text-align: left; vertical-align: top; padding: 11px 18px 11px 0; border-bottom: 1px solid var(--ld-rule); font-variant-numeric: tabular-nums; }
+.leaf-guide th { font: 600 13.5px/1.3 var(--ld-ui); color: var(--ld-quiet); text-transform: none; letter-spacing: 0; border-bottom-color: var(--ld-print); }
+.leaf-guide td:first-child { font-family: var(--ld-read); font-size: 16.5px; }
+.leaf-guide img { max-width: 100%; height: auto; }
+@media (max-width: 700px) { .leaf-guide table { display: block; overflow-x: auto; } }
