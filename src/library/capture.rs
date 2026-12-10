@@ -76,6 +76,14 @@ fn initialize(root: &Path) -> Result<()> {
     fs::create_dir_all(root.join("Files"))?;
     let mut ignore = NamedTempFile::new_in(root)?;
     ignore.write_all(b"/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n")?;
+    // Notes added on two devices both survive a Git merge.
+    let mut attributes = NamedTempFile::new_in(root)?;
+    attributes.write_all(b"*.notes.md merge=union\nleafdesk-notes.md merge=union\n")?;
+    match attributes.persist_noclobber(root.join(".gitattributes")) {
+        Ok(_) => {}
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e.into()),
+    }
     match ignore.persist_noclobber(root.join(".gitignore")) {
         Ok(_) => Ok(()),
         Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
@@ -564,7 +572,7 @@ mod tests {
                 .record
                 .canonicalize()
                 .unwrap()
-                .with_extension("leafdesk.json")
+                .with_extension("notes.md")
         );
         assert_eq!(fs::read_dir(root.join("Files")).unwrap().count(), 1);
     }

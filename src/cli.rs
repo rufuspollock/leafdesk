@@ -26,12 +26,16 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk attachments push REMOTE:PATH [--dry-run]
   leafdesk attachments pull REMOTE:PATH [--dry-run]
                             Copy vault attachments with rclone (Drive, R2 or other remote)
+  leafdesk zotero-import [ZOTERO] [--to FOLDER] [--also-in FOLDER] [--dry-run]
+                            Import a Zotero data folder (default ~/Zotero) or a BibTeX/CSL JSON export
   leafdesk index PATH       Add or refresh a file or folder in the search index
   leafdesk find WORDS       Search the indexed titles, authors and full text
   leafdesk cite PATH        Print a short citation for a book
   leafdesk markdown PATH    Write a reading copy to standard output
   leafdesk notes PATH       Write quoted passages and notes as Markdown
   leafdesk anki PATH        Export written notes as two-column Anki TSV
+  leafdesk notes-convert PATH
+                            Write Markdown notes from older JSON-LD files (kept untouched)
 
   --data-dir DIR            Choose the index and preferences directory
   --help                    Show this help
@@ -93,6 +97,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 eprintln!("{error}");
             }
         }
+        Some("zotero-import") => crate::zotero::run(&args[1..], &mut output)?,
         Some("covers") => {
             ensure!(args.len() == 2, "Use leafdesk covers on|off.");
             let enabled = match args[1].to_str() {
@@ -142,6 +147,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 )?;
             }
         }
+        Some("notes-convert") => crate::notes::cli(&args[1..], &mut output)?,
         Some("cite" | "markdown" | "notes" | "anki") => {
             let book = book::load(&path()?)?;
             match command.to_str().unwrap() {

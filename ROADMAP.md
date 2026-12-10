@@ -18,9 +18,9 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | --- | --- | --- |
 | A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
 | Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class | Files stay where they are | Working on Mac. |
-| Notes saved as Markdown beside the book | Everything is plain text | Saved as JSON beside the book, with Markdown export. Format to change. |
+| Notes saved as Markdown beside the book | Everything is plain text | Done in the engine: one Markdown page per book, older JSON files still read and convertible. Format in [docs/notes-format.md](docs/notes-format.md), open to Rufus's revision. |
 | Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |
-| Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | New. |
+| Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | Built as `leafdesk zotero-import`; tried on Rufus's library into a scratch folder. The real import waits for Zotero to download his files. |
 | Add by drop or paste, with details filled in by lookup and AI | Add, don't catalogue | Paste of a file, a DOI and Markdown has been exercised on Mac; links and ISBN are built but less tested. AI fill-in is new. |
 | Find a work or passage by a remembered phrase | Light and fast | Working: 8 to 61 ms across 168 works on one Mac. |
 | A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are already separate. Transfers are manual and were tested between two local folders only, never against a real R2 account. |
@@ -59,7 +59,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 ## Open decisions
 
-These are recorded in [the requirements](REQUIREMENTS.md). The note format blocks the Markdown notes row. Zotero import depth blocks the import row. How AI fill-in runs blocks the adding row. The name and whether phase 3 rebuilds from scratch block nothing in phase 2.
+These are recorded in [the requirements](REQUIREMENTS.md). The note format blocks the Markdown notes row. Zotero import depth has a working default. How AI fill-in runs blocks the adding row. The name and whether phase 3 rebuilds from scratch block nothing in phase 2.
 
 ## Starting a new session
 

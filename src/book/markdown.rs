@@ -141,7 +141,10 @@ fn walk(dir: &Path, files: &mut Vec<(String, PathBuf)>) -> Result<()> {
         let kind = entry.file_type()?;
         if kind.is_dir() {
             walk(&entry.path(), files)?
-        } else if kind.is_file() && is_markdown(&entry.path()) {
+        } else if kind.is_file()
+            && is_markdown(&entry.path())
+            && !crate::notes::is_notes_file(&entry.path())
+        {
             files.push((String::new(), entry.path()))
         }
     }

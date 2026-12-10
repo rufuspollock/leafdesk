@@ -1,9 +1,11 @@
 mod book;
 mod cli;
 mod library;
+mod notes;
 mod reader;
 mod store;
 mod theme;
+mod zotero;
 
 use theme::{ReadingSize, Theme};
 
