@@ -64,3 +64,6 @@
 .preview-nav .site-navbar-site-title{display:flex;align-items:center;margin-right:auto}.preview-nav .site-navbar-cta-button{background:#111;color:#fff}
 .preview-nav .site-navbar-links-container{display:flex;gap:12px}
 @media(max-width:680px){.preview-nav{height:auto;flex-wrap:wrap;padding-top:9px;padding-bottom:8px}.preview-nav .site-navbar-links-container{order:4;flex-basis:100%;justify-content:start}.preview-nav .site-navbar-links-container a{margin:0}}
+.leaf-guide :is(ul,ol){max-width:66ch;padding-left:1.3em;margin:12px 0}.leaf-guide li{font:400 18px/1.58 "Iosevka Aile",sans-serif;margin:6px 0}
+.leaf-guide table{width:100%;max-width:1000px;border-collapse:collapse;margin:18px 0;font:400 16px/1.45 "Iosevka Aile",sans-serif}.leaf-guide :is(th,td){text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid #ddd}.leaf-guide th{font:500 13px/1.3 "Iosevka Ext",monospace;text-transform:uppercase;letter-spacing:.04em;border-bottom-color:#171717}
+[data-reader-theme=serif] .leaf-guide :is(li,td){font-family:"Source Serif 4",Georgia,serif}

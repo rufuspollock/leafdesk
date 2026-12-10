@@ -1,12 +1,12 @@
 {
   "siteName": "Leafdesk",
-  "description": "A desktop reader for books, papers and the notes you keep in their margins.",
+  "description": "A light, beautiful library and reader for the books and papers you own, read where they already live.",
   "logo": "/icon.svg",
   "favicon": "/icon.svg",
   "image": "/reader.jpg",
   "nav": {
     "title": "Leafdesk",
-    "links": [{"name": "Product guide", "href": "/product"}, {"name": "Roadmap", "href": "/roadmap"}, {"name": "Market study", "href": "/market"}],
+    "links": [{"name": "Vision", "href": "/vision"}, {"name": "Story", "href": "/story"}, {"name": "Roadmap", "href": "/roadmap"}, {"name": "Prototype guide", "href": "/product"}],
     "cta": {"name": "Get Leafdesk", "href": "/#install"}
   },
   "theme": {"defaultMode": "light", "showModeSwitch": false},

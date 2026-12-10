@@ -1,15 +1,20 @@
 #!/bin/sh
-# Generate the two editorial Flowershow pages from the canonical product documents.
+# Generate the editorial Flowershow pages from the canonical documents in the repository root.
+# Sections from "## Open decisions" onward are for contributors and are left off the site.
 set -eu
 cd "$(dirname "$0")/.."
-for doc in product roadmap; do
+for doc in vision story roadmap product; do
   case "$doc" in
-    product) source=PRODUCT.md; title="Product guide";;
+    vision) source=VISION.md; title="Vision";;
+    story) source=STORY.md; title="Story";;
+    product) source=PRODUCT.md; title="Prototype guide";;
     roadmap) source=ROADMAP.md; title=Roadmap;;
   esac
   {
     printf '%s\n' '---' "title: $title" 'layout: plain' 'showToc: false' '---' '' '<article class="leaf-guide">'
-    pandoc --from=commonmark --to=html5 --wrap=none "$source"
+    sed '/^## Open decisions/,$d' "$source" |
+      sed -e 's#](VISION\.md)#](/vision)#g' -e 's#](STORY\.md)#](/story)#g' -e 's#](ROADMAP\.md)#](/roadmap)#g' -e 's#](PRODUCT\.md)#](/product)#g' |
+      pandoc --from=commonmark+pipe_tables --to=html5 --wrap=none
     printf '%s\n' '</article>'
   } > "site/$doc.md"
 done

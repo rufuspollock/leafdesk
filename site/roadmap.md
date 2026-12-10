@@ -6,18 +6,159 @@ showToc: false
 
 <article class="leaf-guide">
 <h1>Leafdesk roadmap</h1>
-<p>The desktop prototype opens the same sample EPUB on macOS, Windows and Linux. The sequence below is proposed, with a reader-visible milestone for each phase.</p>
-<h2>Available now · Desktop reading and Mac annotation checks</h2>
-<p>Native previews target Apple silicon Macs and x86-64 Windows and Linux. The Mac app has also been tested for selection, notes and recovery after restarting. Open or drop an EPUB, PDF or Markdown book. Choose a DataDeck or Serif reading theme, highlight text, write in the margin, and reopen the passage after a restart. Browse a folder as a collection, search across works and jump to a match. The Leafdesk name returns to Library Home. Managed sources have Markdown records in an Obsidian-readable vault, with separate attachments. Notes travel with the library. The CLI exports Markdown and Anki TSV and prints a short citation.</p>
-<h2>Next · A desktop reader for daily use</h2>
-<p>Exercise the Windows and Linux packages with real collections, including PDF page rendering. Extend the appearance controls with adjustable line spacing and column width. Add find-within-book with next and previous matches. Make the Mac build available as a signed, notarized download.</p>
-<p><strong>Milestone:</strong> Install on a clean Mac, set a comfortable page, find a repeated phrase in a long EPUB, annotate the second occurrence and return to it the next morning.</p>
-<h2>Next platform · iPhone and sync</h2>
-<p>Carry the same library, reading position and margin notes onto iPhone. Prototype Cloudflare R2 as the first automatic sync backend. Git already supports a manual desktop workflow. Evaluate GitHub-backed automatic sync after the R2 round trip works.</p>
-<p><strong>Milestone:</strong> Annotate a book offline on the phone and add a different note on the Mac. Reconnect and recover both notes at their passages on both devices.</p>
-<h2>Alongside mobile · A lightweight reference library</h2>
-<p>Start with papers. Let readers correct a work’s title, authors, year and DOI, bring in an existing BibTeX collection, and copy a citation key or export a bibliography. Keep those records alongside the files so other tools can read them.</p>
-<p><strong>Milestone:</strong> Bring in a small paper collection, correct one reference, find a paper from a remembered phrase and cite it in a Markdown draft.</p>
-<h2>Possible later additions</h2>
-<p>Deeper Obsidian links, card review inside the reader and private sharing of selected annotations are candidates. Markdown and Anki export already give readers a way to try those workflows before we expand the app.</p>
+<p>Leafdesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The <a href="/vision">vision</a> says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.</p>
+<p>The work runs in three phases, in order. Phase 1 drafted the vision and this roadmap. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Zotero import and the note format wait only on their open decisions.</p>
+<h2>Now · Replace Zotero on one Mac</h2>
+<p><strong>Done when</strong> all of these hold on Rufus's Mac:</p>
+<ul>
+<li>His Zotero library is imported and the count of items and attached files matches Zotero's.</li>
+<li>He points the app at his existing library folders and nothing in them is moved or renamed.</li>
+<li>He reads and annotates for two weeks without opening Zotero, and every note he made opens in Obsidian.</li>
+<li>The large files are backed up to his own R2 bucket and the Zotero storage subscription is cancelled.</li>
+<li>The app idles at under a quarter of Zotero's memory on the same library.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Why (vision)</th>
+<th>Prototype today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A beautiful reading page and library</td>
+<td>Beautiful</td>
+<td>Works but plain. Redesigned in phase 2.</td>
+</tr>
+<tr>
+<td>Open and annotate EPUB, PDF and Markdown in place</td>
+<td>Files stay where they are</td>
+<td>Working on Mac.</td>
+</tr>
+<tr>
+<td>Notes saved as Markdown beside the book</td>
+<td>Everything is plain text</td>
+<td>Saved as JSON beside the book, with Markdown export. Format to change.</td>
+</tr>
+<tr>
+<td>Index the folders you name, in place, and notice when an imported file is already on disk</td>
+<td>Files stay where they are</td>
+<td>Indexes named folders. Duplicate detection is new.</td>
+</tr>
+<tr>
+<td>Bulk import from Zotero: items, files, collections, annotations</td>
+<td>A way out of Zotero</td>
+<td>New.</td>
+</tr>
+<tr>
+<td>Add by drop or paste, with details filled in by lookup and AI</td>
+<td>Add, don't catalogue</td>
+<td>Paste of a file, a DOI and Markdown has been exercised on Mac; links and ISBN are built but less tested. AI fill-in is new.</td>
+</tr>
+<tr>
+<td>Find a work or passage by a remembered phrase</td>
+<td>Light and fast</td>
+<td>Working: 8 to 61 ms across 168 works on one Mac.</td>
+</tr>
+<tr>
+<td>A library folder pattern: text records in Git, big files in your own R2 bucket</td>
+<td>Storage you choose</td>
+<td>Records and files are already separate. Transfers are manual and were tested between two local folders only, never against a real R2 account.</td>
+</tr>
+</tbody>
+</table>
+<h2>Next · One connected library</h2>
+<p><strong>Done when</strong> the app has found every EPUB and PDF on the Mac and flagged the duplicates, a second Mac rebuilds the whole library from the Git repository and the bucket with one command, and a footnote in one book opens the cited book.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Why (vision)</th>
+<th>Prototype today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scout the whole machine for books and papers and deduplicate, moving nothing</td>
+<td>Files stay where they are</td>
+<td>New.</td>
+</tr>
+<tr>
+<td>Automatic sync of big files to Cloudflare R2 or Git LFS</td>
+<td>Storage you choose</td>
+<td>Manual, through rclone.</td>
+</tr>
+<tr>
+<td>A Markdown copy of every book, kept in the library's repository</td>
+<td>Everything is plain text</td>
+<td>Export of one EPUB at a time works.</td>
+</tr>
+<tr>
+<td>Links between texts: citations and footnotes that open the cited work</td>
+<td>Texts connect</td>
+<td>New.</td>
+</tr>
+<tr>
+<td>Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (moves to Now if Rufus cites from Zotero today)</td>
+<td>A way out of Zotero</td>
+<td>A simple <code>cite</code> command exists.</td>
+</tr>
+<tr>
+<td>Themes and layouts you can edit yourself</td>
+<td>Yours to change</td>
+<td>Two fixed themes.</td>
+</tr>
+</tbody>
+</table>
+<h2>Later</h2>
+<ul>
+<li>iPhone: read and annotate offline, with notes from both devices kept.</li>
+<li>Publish a library, or part of one, as a website.</li>
+<li>Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).</li>
+<li>Share a passage with your note attached.</li>
+<li>Spaced repetition from questions written in the margin (a basic Anki export exists).</li>
+</ul>
+<h2>Parked or dropped from the prototype</h2>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Decision</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows and Linux builds</td>
+<td>Parked</td>
+<td>The first goal is one Mac. Keep the code portable; stop verifying those platforms for now.</td>
+</tr>
+<tr>
+<td>The five-person comparative trial against Readest and Zotero</td>
+<td>Dropped</td>
+<td>The test is whether Rufus leaves Zotero, not market demand.</td>
+</tr>
+<tr>
+<td>Saving ordinary web pages as source records</td>
+<td>Parked</td>
+<td>This is a library of books and papers, not a read-later queue.</td>
+</tr>
+<tr>
+<td>The DataDeck theme as the product's look</td>
+<td>Dropped</td>
+<td>The product gets its own identity in phase 2.</td>
+</tr>
+<tr>
+<td>The managed vault as the main way in (import a copy)</td>
+<td>Demoted</td>
+<td>Opening in place is the default. A managed folder remains for things with no other home.</td>
+</tr>
+<tr>
+<td>Anki export, the CLI</td>
+<td>Kept as they are</td>
+<td>Cheap, useful, not the focus.</td>
+</tr>
+</tbody>
+</table>
 </article>

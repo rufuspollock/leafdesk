@@ -1,65 +1,66 @@
 # Leafdesk roadmap
 
-Leafdesk is a desktop reader for people who keep their books, papers and notes in ordinary folders. The next milestone is comfortable daily reading on the desktop.
+Leafdesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The [vision](VISION.md) says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.
 
-```text
-Working     Open a book -> mark a passage -> reopen it or export the note
-            Paste a source -> browse its record -> find it again by its text
+The work runs in three phases, in order. Phase 1 drafted the vision and this roadmap. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Zotero import and the note format wait only on their open decisions.
 
-Next        Find a repeated phrase -> step to the second match -> annotate it
-Parallel    Verify note editing and recovery on Windows and Linux
-Trial       Compare the same workflow with Readest and Zotero + Obsidian
+## Now · Replace Zotero on one Mac
 
-Later       Reconcile offline notes across devices -> bring the reader to iPhone
-            Extend paper metadata -> import and export bibliographies
-```
+**Done when** all of these hold on Rufus's Mac:
+
+- His Zotero library is imported and the count of items and attached files matches Zotero's.
+- He points the app at his existing library folders and nothing in them is moved or renamed.
+- He reads and annotates for two weeks without opening Zotero, and every note he made opens in Obsidian.
+- The large files are backed up to his own R2 bucket and the Zotero storage subscription is cancelled.
+- The app idles at under a quarter of Zotero's memory on the same library.
+
+| Feature | Why (vision) | Prototype today |
+| --- | --- | --- |
+| A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
+| Open and annotate EPUB, PDF and Markdown in place | Files stay where they are | Working on Mac. |
+| Notes saved as Markdown beside the book | Everything is plain text | Saved as JSON beside the book, with Markdown export. Format to change. |
+| Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |
+| Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | New. |
+| Add by drop or paste, with details filled in by lookup and AI | Add, don't catalogue | Paste of a file, a DOI and Markdown has been exercised on Mac; links and ISBN are built but less tested. AI fill-in is new. |
+| Find a work or passage by a remembered phrase | Light and fast | Working: 8 to 61 ms across 168 works on one Mac. |
+| A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are already separate. Transfers are manual and were tested between two local folders only, never against a real R2 account. |
+
+## Next · One connected library
+
+**Done when** the app has found every EPUB and PDF on the Mac and flagged the duplicates, a second Mac rebuilds the whole library from the Git repository and the bucket with one command, and a footnote in one book opens the cited book.
+
+| Feature | Why (vision) | Prototype today |
+| --- | --- | --- |
+| Scout the whole machine for books and papers and deduplicate, moving nothing | Files stay where they are | New. |
+| Automatic sync of big files to Cloudflare R2 or Git LFS | Storage you choose | Manual, through rclone. |
+| A Markdown copy of every book, kept in the library's repository | Everything is plain text | Export of one EPUB at a time works. |
+| Links between texts: citations and footnotes that open the cited work | Texts connect | New. |
+| Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (moves to Now if Rufus cites from Zotero today) | A way out of Zotero | A simple `cite` command exists. |
+| Themes and layouts you can edit yourself | Yours to change | Two fixed themes. |
+
+## Later
+
+- iPhone: read and annotate offline, with notes from both devices kept.
+- Publish a library, or part of one, as a website.
+- Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).
+- Share a passage with your note attached.
+- Spaced repetition from questions written in the margin (a basic Anki export exists).
+
+## Parked or dropped from the prototype
+
+| What | Decision | Reason |
+| --- | --- | --- |
+| Windows and Linux builds | Parked | The first goal is one Mac. Keep the code portable; stop verifying those platforms for now. |
+| The five-person comparative trial against Readest and Zotero | Dropped | The test is whether Rufus leaves Zotero, not market demand. |
+| Saving ordinary web pages as source records | Parked | This is a library of books and papers, not a read-later queue. |
+| The DataDeck theme as the product's look | Dropped | The product gets its own identity in phase 2. |
+| The managed vault as the main way in (import a copy) | Demoted | Opening in place is the default. A managed folder remains for things with no other home. |
+| Anki export, the CLI | Kept as they are | Cheap, useful, not the focus. |
+
+## Open decisions
+
+These are recorded in [the requirements](REQUIREMENTS.md). The note format blocks the Markdown notes row. Zotero import depth blocks the import row. How AI fill-in runs blocks the adding row. The name and whether phase 3 rebuilds from scratch block nothing in phase 2.
 
 ## Starting a new session
 
-Run `bd list --label=focus` in the Leafdesk checkout and read the named issue with `bd show <id>`. The current starting point is find-within-book. Use a long EPUB with a repeated phrase. The reader should be able to move between occurrences, annotate the second one, change type size and reopen that exact passage. Library-wide search already works. Windows and Linux annotation checks can proceed independently.
-
-[Requirements](REQUIREMENTS.md) preserve Rufus’s product intent. The [project brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk.md) gives the SCQ and done-check. The [market study](research/2026-12-10-market.md) explains why Readest and Zotero with Obsidian are the comparison points. Beads holds implementation tasks and dependencies.
-
-## Feature status · 10 December 2026
-
-**EPUB, Markdown and PDF — working desktop prototype.** EPUBs retain chapter order, emphasis, links and illustrations. Standalone Markdown and chapter folders open directly, including mdBook manifests. macOS uses PDFKit for original PDF pages. Windows and Linux use Poppler for original layout and a text fallback when Poppler is absent. Scanned pages need a text layer for passage selection.
-
-**Annotations and reading position — verified on Mac.** Select text, highlight it, edit a margin note, quit and recover it. JSON-LD stores quotation, context and location. Windows and Linux annotation round trips across a representative corpus are still open.
-
-**Appearance and navigation — working.** DataDeck and Serif themes, a persistent font-size control, chapter navigation, clickable Leafdesk Home and Resume reading. Line spacing, column width and repeated-match navigation within a book are next.
-
-**Library and capture — working.** Browse folder collections, search titles, authors and full text, and jump to a passage. Paste a file, file path, URL, ISBN, DOI or heading-led Markdown on Home. Direct document URLs can become attachments; ordinary web pages become source records. Finder-file, DOI and Markdown pastes were exercised on Mac. Covers come from embedded EPUB artwork or an exact ISBN lookup.
-
-**Storage and sync — local storage verified, automatic sync planned.** Managed records and annotations live under Sources, attachments under Files; SQLite can be rebuilt. A two-vault test recovered searchable text after copying records and transferring attachments with rclone. Actual Drive and R2 accounts, automatic sync and offline device conflict resolution remain unverified.
-
-**CLI, Obsidian and study — working baseline.** Launch, capture, index and search from the terminal. Export notes or a Markdown reading copy and generate Anki TSV from written questions. Obsidian can open the vault as ordinary Markdown. A dedicated plugin, automatic card generation and in-app review remain ideas.
-
-**Papers and citations — partial.** Folder collections, paper search, DOI capture and simple citations exist. Editable bibliography metadata, BibTeX import, citation keys and bibliography export are planned.
-
-**Distribution — desktop previews.** All three native preview packages passed 18 tests per platform and opened the sample chapter. Linux and Windows also passed desktop screenshot checks. [Verified build and artifacts](https://github.com/rufuspollock/leafdesk/actions/runs/48548260612) Mac has the strongest interaction coverage. Clean-install coverage, broader Windows/Linux interactions and a publicly distributed notarized Mac release remain open.
-
-**Market study — desk research complete, comparative user trial proposed.** Ten products cataloged with prices, history and screenshots. Readest and calibre were exercised with the same sample EPUB. Whether people prefer Leafdesk for ordinary-folder capture and recovery remains open.
-
-**iPhone — later phase.** The intended milestone is offline reading and annotation, followed by recovery of independent phone and desktop notes on both devices.
-
-## Next · A desktop reader for daily use
-
-Exercise the Windows and Linux packages with real collections, including PDF page rendering. Extend the appearance controls with adjustable line spacing and column width. Add find-within-book with next and previous matches. Make the Mac build available as a signed, notarized download.
-
-**Done when** — Install on a clean Mac, set a comfortable page, find a repeated phrase in a long EPUB, annotate the second occurrence and return to it the next morning.
-
-## Next platform · iPhone and sync
-
-Carry the same library, reading position and margin notes onto iPhone. Prototype Cloudflare R2 as the first automatic sync backend. Git already supports a manual desktop workflow. Evaluate GitHub-backed automatic sync after the R2 round trip works.
-
-**Done when** — Annotate a book offline on the phone and add a different note on the Mac. Reconnect and recover both notes at their passages on both devices.
-
-## Alongside mobile · A lightweight reference library
-
-Start with papers. Let readers correct a work’s title, authors, year and DOI, bring in an existing BibTeX collection, and copy a citation key or export a bibliography. Keep those records alongside the files so other tools can read them.
-
-**Done when** — Bring in a small paper collection, correct one reference, find a paper from a remembered phrase and cite it in a Markdown draft.
-
-## Possible later additions
-
-Deeper Obsidian links, card review inside the reader and private sharing of selected annotations are candidates. Markdown and Anki export already give readers a way to try those workflows before we expand the app.
+Run `bd list --label=focus` and read the named issue with `bd show <id>`. Read [VISION.md](VISION.md) first, then [REQUIREMENTS.md](REQUIREMENTS.md). The brief for phase 1, with the survey of the prototype, is in [docs/plans/2026-12-10-vision.md](docs/plans/2026-12-10-vision.md), and Rufus's own words are in [docs/notes/2026-12-10-rufus-what-i-want.md](docs/notes/2026-12-10-rufus-what-i-want.md). A detailed status of each prototype feature as of 10 December 2026 is in [docs/prototype-status-2026-12-10.md](docs/prototype-status-2026-12-10.md).

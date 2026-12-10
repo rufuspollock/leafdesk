@@ -1,12 +1,26 @@
 # Leafdesk product requirements
 
-These are Rufus’s product requirements and open design questions, captured on 10 December 2026. Start here when resuming the project. The [product guide](PRODUCT.md) describes the reader experience, the [roadmap](ROADMAP.md) proposes sequencing, and Beads tracks implementation work. Update this document when the intended product changes.
+These are Rufus’s product requirements and open decisions. The [vision](VISION.md) is the short statement of what the product is and is not; this document holds the detail behind it. It was first captured on 10 December 2026 and revised the same day after the vision work, from [Rufus’s own notes](docs/notes/2026-12-10-rufus-what-i-want.md). Where an older requirement below conflicts with the vision, the vision wins. The [roadmap](ROADMAP.md) orders the work, [docs/brand.md](docs/brand.md) covers name and voice, the [prototype guide](PRODUCT.md) describes what the current app does, and Beads tracks tasks. Update this document when the intended product changes.
 
 The original [annotated library planning note](https://github.com/rufuspollock/planning/blob/main/ideas/epub-pdf-to-markdown-annotated-library.md) traces this project to the earlier digital library and unified reader ideas. Retain PDF page numbers in exported excerpts, support cross-page selection where possible and keep private sharing of selected texts with commentary as a later idea.
 
 ## Who and what comes first
 
-Build for someone who reads closely, collects papers and wants to find a passage again. The desktop reader comes first. A lightweight alternative to the everyday parts of Zotero grows around that reader. Reading pleasure, speed and ownership of the library take priority over adding formats or integrations.
+Build for Rufus first: someone with thousands of EPUBs and PDFs across folders who writes in Obsidian, keeps work in Git and researches with AI. The goal is to replace his Zotero with something light, beautiful and his to change. It is not being shaped for a market. The library, indexed in place, is the centre; reading and annotating are how it is used. Beauty, speed and ownership of files take priority over adding formats or integrations.
+
+## Replacing Zotero
+
+- Bulk import a Zotero library: items, attached files, collections and annotations. After import nothing should require Zotero to be installed.
+- Work on files where they are. Opening or annotating a book must never require copying it into the app. Rufus should be able to open the shared Life Itself library folder and work there.
+- Scout the machine for every EPUB and PDF, index them and detect duplicates, without moving, renaming or restructuring anything. Eagle and DataDeck’s file scouting are the reference.
+- Offer a default home for works that have no other place, following a documented library-folder pattern: Markdown records and notes in a Git repository, large files pushed to storage the reader owns (Cloudflare R2 first, Git LFS as an option). No paid storage and no app account.
+- Fill in bibliographic details automatically when a work is added, by lookup and by AI. Never ask for them in a form. Corrections are possible but optional.
+- Stay light. Zotero idles above a gigabyte of memory; that is the thing to beat.
+- Keep a Markdown extraction of each book where useful. A few thousand books as Markdown fit comfortably in one Git repository.
+- Unified text, the long aim: citations and footnotes that refer to another work in the library open that work. Prefer features that link texts, notes and books to each other.
+- The app complements Obsidian and AI tools. Notes and records are Markdown those tools can open directly; nothing is locked inside the app.
+- Rufus must be able to customise the look and behaviour himself.
+- Publishing a library as a website is wanted later and is a separate matter.
 
 ## Reading and annotation
 
@@ -14,7 +28,7 @@ Build for someone who reads closely, collects papers and wants to find a passage
 - Read PDFs as papers. Preserve their original page layout where the renderer supports it. Keep exact passage annotations on text-backed pages and make the limits of scans explicit.
 - Read and annotate standalone Markdown and books made of Markdown chapters. Recognize an existing chapter manifest such as mdBook’s `SUMMARY.md`. A predictable filename order suffices for loose chapter folders.
 - Give readers a visible font-size control and selectable visual themes. DataDeck draws on the actual DataDeck design and type system. Serif offers a more bookish page. Switching should preserve the current passage, including an in-progress note.
-- Highlight arbitrary passages and add, revisit and edit notes in context. Restore reading position after restart. Keep quotations, surrounding context and positions in readable files using standard selectors where possible.
+- Highlight arbitrary passages and add, revisit and edit notes in context. Restore reading position after restart. Keep quotations, surrounding context and positions in readable files beside the work. The target is annotations as Markdown that Obsidian can open, in a transparent, open, transactional format (taken here to mean each change is written safely and can be followed and merged; to be confirmed with Rufus); the prototype uses JSON-LD with W3C selectors (see open decisions).
 - Keep the fast CLI launch and measure time to readable text and library search on real books. Record fixture, machine and cache conditions with any numbers.
 
 ## Library Home, capture and retrieval
@@ -23,7 +37,7 @@ Build for someone who reads closely, collects papers and wants to find a passage
 - Distinguish opening an existing work in place from importing a managed copy. Adding a collection folder should index its contents without moving the collection.
 - Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier, clearly structured Markdown text or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
 - Show a book’s own cover when available. Prefer its embedded cover, then a reliable edition match from a catalog such as Open Library. Keep the book readable immediately if the cover is unavailable or the device is offline.
-- Capture ordinary web URLs as durable source records. Capture supported document links with their attachment when possible. A failed transfer should leave enough information to retry.
+- (Superseded by the vision: saving ordinary web pages is parked.) Capture ordinary web URLs as durable source records. Capture supported document links with their attachment when possible. A failed transfer should leave enough information to retry.
 - Search across titles, authors and document text. Open a search match at the relevant passage. Support quick capture and retrieval from the terminal as well as the window.
 - Use the existing private Life Itself library as the real-world corpus. For redistributable examples, use openly available books and a small original fixture. Keep private book text outside the application repository.
 
@@ -44,11 +58,21 @@ Build for someone who reads closely, collects papers and wants to find a passage
 
 ## Product design and distribution
 
-Use Rust and GPUI on desktop. The release approach should follow DataDeck with separate macOS, Windows and Linux builds, package checks and honest per-platform support notes. The website should use Flowershow, make DataDeck’s design lineage apparent, and offer both themes. Keep the product guide and roadmap discoverable from the homepage.
+The app should have the finish of a good iPhone app and its own identity; the phase 2 redesign owns this, starting from [docs/brand.md](docs/brand.md). The DataDeck look was a starting point and is not carried forward by default. Rust and GPUI are the default on desktop, pending the improve-or-rebuild decision. The website uses Flowershow, with the vision, story and roadmap discoverable from the homepage.
 
 ## Decisions still open
 
-The automatic attachment backend, sync conflict handling for edits to the same note, depth of citation management and eventual shape of spaced repetition need experience with the desktop reader. A Git checkout plus a folder of attachments is the baseline recovery scenario. Public release and website publication require a separate go-ahead.
+- **Name.** Leafdesk is the working name. Rufus finds it lame and does not much care. No clean alternative was found; candidates and checks are in [docs/brand.md](docs/brand.md). Not renamed unless he chooses.
+- **Annotation format.** Rufus wants notes as Markdown beside the book, open and transactional. Open: one Markdown file per work or per note, how the exact passage location is carried (for example a W3C selector in a fenced block or front matter), and how concurrent edits from two devices merge. The existing JSON-LD files must convert without loss.
+- **Improve or rebuild.** Whether phase 3 keeps the Rust and GPUI prototype or starts again, decided once the phase 2 design exists. Rust and GPUI remain the default.
+- **How AI fill-in runs.** Which model, local or hosted, whose key, and what is sent. Private book text should not leave the machine without a clear choice.
+- **Scouting scope.** Which folders are scanned by default, how duplicates are decided (file hash, identifier, title and author) and what the reader sees when two copies differ.
+- **Zotero import depth.** Whether Zotero’s PDF annotations and notes arrive as editable margin notes or as read-only records, and whether tags and related items carry over.
+- **Where records live.** The vision proposes: notes beside the book, records and extracted text in the library repository that contains the book, and a default library for works with no home. Open: what happens for a book indexed in a folder that is not a library, such as Downloads.
+- **Storage.** R2 first for large files; conflict handling for edits to the same note on two devices is unsettled. A Git checkout plus a folder of attachments is the baseline recovery scenario.
+- **Windows and Linux.** Parked while the goal is one Mac. Revisit after Zotero is replaced.
+- **Citations.** How far beyond citation keys and BibTeX export to go. Word-processor plugins are out of scope.
+- Public release and website publication require a separate go-ahead from Rufus.
 
 ## Open-source reference points
 
