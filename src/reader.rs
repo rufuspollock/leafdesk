@@ -312,6 +312,9 @@ impl Reader {
                 }
             }
             Message::SurfaceError { message } => {
+                if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
+                    eprintln!("Reader initialization failed: {message}");
+                }
                 self.surface_error = Some(message);
                 cx.notify();
             }

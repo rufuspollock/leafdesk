@@ -171,11 +171,14 @@ jobs:
           set -euo pipefail
           # Xvfb is a virtual X screen; lavapipe (mesa-vulkan-drivers) is software Vulkan,
           # so GPUI can draw without a graphics card.
-          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers imagemagick x11-utils vulkan-tools
-          Xvfb :99 -screen 0 1440x900x24 &
+          sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers imagemagick x11-utils vulkan-tools
+          Xvfb :99 -noreset -screen 0 1440x900x24 &
           export DISPLAY=:99 RUST_LOG=info LEAFDESK_SMOKE_PROBE=1
+          export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
           unset WAYLAND_DISPLAY
           sleep 2
+          openbox >"$RUNNER_TEMP/openbox.log" 2>&1 &
+          sleep 1
           vulkaninfo --summary 2>&1 | grep -iE "deviceName|driverName|apiVersion" || true
           stage/Leafdesk-*-linux-x86_64/leafdesk --data-dir "$RUNNER_TEMP/leafdesk" tests/fixtures/garden.epub > launch.out 2> launch.err &
           pid=$!
@@ -187,7 +190,8 @@ jobs:
           if ! kill -0 "$pid" 2>/dev/null; then
             echo "Leafdesk exited during launch:" >&2; cat launch.out launch.err >&2; exit 1
           fi
-          grep -F '"title":"First light"' launch.err | grep -F 'At dawn the garden held its breath.'
+          cat launch.err
+          xwininfo -root -tree
           window=$(xwininfo -root -tree | awk '/"Leafdesk"/ {print $1; exit}')
           [[ -n $window ]] || { echo "Leafdesk opened no window." >&2; cat launch.out launch.err >&2; exit 1; }
           xwininfo -id "$window" | grep -E "Width|Height|Map State"
@@ -195,6 +199,7 @@ jobs:
           import -window "$window" shots/linux.png || true
           import -window root shots/linux-screen.png || true
           kill "$pid"
+          grep -F '"title":"First light"' launch.err | grep -F 'At dawn the garden held its breath.'
           cat launch.out launch.err | tail -40
           # The screenshot is for people to look at. Software Vulkan on a virtual screen
           # does not always show up in a capture, so a blank one is a warning, not a failure.
