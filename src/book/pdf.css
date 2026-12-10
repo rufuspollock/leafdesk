@@ -1,0 +1,6 @@
+#leaf:has(.pdf-sheet){width:min(100%,calc(45 * var(--type) + 60px));padding:24px 24px 48px}
+#leaf:has(.pdf-sheet) header{margin-bottom:14px}
+#leaf:has(.pdf-sheet) #chapterTitle{font-size:24px}
+.pdf-sheet{container-type:inline-size;position:relative;width:100%;margin:auto;background-color:white;background-size:100% 100%;background-repeat:no-repeat;box-shadow:0 0 0 1px #deded6;overflow:hidden}
+.pdf-word{display:inline-block;position:absolute;white-space:pre;line-height:1;font-family:Helvetica,Arial,sans-serif;font-weight:400;font-kerning:none;letter-spacing:normal;color:transparent;transform-origin:top left;cursor:text;user-select:text}
+#text .pdf-word::selection{background:rgba(255,185,91,.58);color:transparent}

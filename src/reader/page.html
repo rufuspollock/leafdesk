@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <style>
+      /* FONT_FACES */
+      /* STYLES */
+    </style>
+  </head>
+  <body>
+    <div id="layout">
+      <nav id="toc" aria-label="Contents" hidden>
+        <div class="rail-head">
+          <h2>Contents</h2>
+          <button
+            class="dismiss"
+            aria-label="Close contents"
+            data-command="toc"
+          >
+            ×
+          </button>
+        </div>
+        <div id="tocList"></div>
+      </nav>
+      <main id="reading" aria-label="Book text" tabindex="0">
+        <div id="leaf">
+          <div id="highlights" aria-hidden="true"></div>
+          <header>
+            <div class="source" id="source"></div>
+            <h1 id="chapterTitle"></h1>
+          </header>
+          <article id="text"></article>
+          <div id="end">
+            <button id="nextChapter" data-command="next">Next chapter →</button>
+          </div>
+        </div>
+      </main>
+      <aside id="margin" aria-label="Margin notes" hidden>
+        <div class="rail-head">
+          <h2>Marginalia</h2>
+          <button
+            class="dismiss"
+            aria-label="Close marginalia"
+            data-command="margin"
+          >
+            ×
+          </button>
+        </div>
+        <form id="editor" hidden>
+          <div class="source">Selected passage</div>
+          <blockquote id="quote"></blockquote>
+          <label for="thought">Your note</label
+          ><textarea
+            id="thought"
+            placeholder="Write in the margin…"
+            rows="5"
+          ></textarea>
+          <div class="form-actions">
+            <button type="submit" class="primary">Save</button
+            ><button type="button" id="cancel">Cancel</button
+            ><button type="button" id="remove" hidden>Delete</button>
+          </div>
+        </form>
+        <div id="notesList"></div>
+      </aside>
+    </div>
+    <div id="selectionTools" role="toolbar" aria-label="Passage actions" hidden>
+      <button data-command="highlight">Highlight</button
+      ><button data-command="annotate">Add note</button>
+    </div>
+    <div id="status" role="status" hidden></div>
+  </body>
+</html>

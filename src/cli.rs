@@ -1,0 +1,131 @@
+use crate::{book, library, store};
+use anyhow::{Result, bail, ensure};
+use std::{ffi::OsString, io::Write, path::PathBuf};
+
+pub enum Launch {
+    Resume,
+    Library,
+    Path(PathBuf),
+    Folder(PathBuf),
+    Book(PathBuf),
+}
+
+const HELP: &str = "Leafdesk — a desktop reader for books and papers
+
+  leafdesk [PATH]           Read a file, or browse a folder as a collection
+  leafdesk book FOLDER      Read a folder of Markdown chapters as one book
+  leafdesk library [FOLDER] Browse your library, optionally adding a collection
+  leafdesk index PATH       Add or refresh a file or folder in the search index
+  leafdesk find WORDS       Search the indexed titles, authors and full text
+  leafdesk cite PATH        Print a short citation for a book
+  leafdesk markdown PATH    Write a reading copy to standard output
+  leafdesk notes PATH       Write quoted passages and notes as Markdown
+  leafdesk anki PATH        Export written notes as two-column Anki TSV
+
+  --data-dir DIR            Choose the index and preferences directory
+  --help                    Show this help
+";
+
+pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
+    if args.first().is_some_and(|s| s == "--data-dir") {
+        ensure!(args.len() >= 2, "--data-dir needs a directory");
+        let dir = PathBuf::from(args.remove(1));
+        args.remove(0);
+        std::fs::create_dir_all(&dir)?;
+        crate::DATA_DIR
+            .set(dir)
+            .map_err(|_| anyhow::anyhow!("Data directory already selected"))?;
+    }
+    let Some(command) = args.first() else {
+        return Ok(Some(Launch::Resume));
+    };
+    let path = || -> Result<PathBuf> {
+        ensure!(args.len() == 2, "Expected one path. See leafdesk --help.");
+        Ok(PathBuf::from(&args[1]))
+    };
+    let mut output = std::io::stdout().lock();
+    match command.to_str() {
+        Some("--help" | "-h") => write!(output, "{HELP}")?,
+        Some("--version" | "-V") => writeln!(output, "Leafdesk {}", env!("CARGO_PKG_VERSION"))?,
+        Some("library") if args.len() == 1 => return Ok(Some(Launch::Library)),
+        Some("library") => return Ok(Some(Launch::Folder(path()?))),
+        Some("book") => return Ok(Some(Launch::Book(path()?))),
+        Some("index") => {
+            let errors = library::index_path(&path()?)?;
+            for error in &errors {
+                eprintln!("{error}");
+            }
+            ensure!(
+                errors.is_empty(),
+                "{} items could not be indexed",
+                errors.len()
+            );
+        }
+        Some("find") => {
+            ensure!(args.len() > 1, "Enter a search term");
+            let query = args[1..]
+                .iter()
+                .map(|s| s.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" ");
+            for hit in library::search(&query)? {
+                writeln!(
+                    output,
+                    "{}\t{}\n  {}",
+                    hit.title,
+                    hit.path.display(),
+                    hit.snippet.trim()
+                )?;
+            }
+        }
+        Some("cite" | "markdown" | "notes" | "anki") => {
+            let book = book::load(&path()?)?;
+            match command.to_str().unwrap() {
+                "cite" => {
+                    if !book.author.is_empty() {
+                        write!(output, "{}. ", book.author.trim_end_matches('.'))?;
+                    }
+                    writeln!(output, "{}.", book.title.trim_end_matches('.'))?;
+                }
+                "markdown" => write!(output, "{}", book::to_markdown(&book))?,
+                mode => {
+                    let state = store::State::load(&book)?;
+                    if mode == "notes" {
+                        writeln!(output, "# {} — reading notes\n", book.title)?;
+                    } else {
+                        writeln!(output, "#separator:Tab\n#html:false")?;
+                    }
+                    for note in state.notes {
+                        let chapter = book
+                            .chapters
+                            .iter()
+                            .find(|c| c.id == note.chapter)
+                            .map_or(note.chapter.as_str(), |c| c.title.as_str());
+                        if mode == "notes" {
+                            writeln!(output, "## {chapter}\n")?;
+                            for line in note.exact.lines() {
+                                writeln!(output, "> {line}")?;
+                            }
+                            writeln!(output, "\n{}\n", note.body)?;
+                        } else if !note.body.trim().is_empty() {
+                            let clean =
+                                |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+                            writeln!(
+                                output,
+                                "{}\t{} — {}, {}",
+                                clean(&note.body),
+                                clean(&note.exact),
+                                clean(&book.title),
+                                clean(chapter)
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+        Some(arg) if arg.starts_with('-') => bail!("Unknown flag {arg}. See leafdesk --help."),
+        _ if args.len() == 1 => return Ok(Some(Launch::Path(PathBuf::from(command)))),
+        _ => bail!("Expected a file, folder or command. See leafdesk --help."),
+    }
+    Ok(None)
+}

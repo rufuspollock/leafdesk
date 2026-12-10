@@ -1,0 +1,66 @@
+use super::*;
+#[test]
+fn epub_spine_metadata_formatting_and_links() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+    let book = load(&path).unwrap();
+    assert_eq!(book.title, "A Small Garden");
+    assert_eq!(book.author, "Rowan Vale");
+    assert_eq!(book.chapters.len(), 2);
+    assert_eq!(book.chapters[0].id, "Book/First light.xhtml");
+    assert!(book.chapters[0].html.contains("<em>garden</em>"));
+    assert!(
+        book.chapters[0]
+            .html
+            .contains("data-chapter=\"Book/2.xhtml\"")
+    );
+    let body = scraper::Html::parse_fragment(&book.chapters[0].html);
+    let joined = body.root_element().text().collect::<String>();
+    assert!(joined.contains("leaves.\nI opened the gate"));
+    assert!(book.chapters[0].text.contains("café"));
+}
+#[test]
+fn markdown_folder_respects_summary_order_and_inline_formatting() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (name, md) in [
+        ("SUMMARY.md", "# Summary\n- [B](b.md)\n- [A](a.md)"),
+        ("a.md", "# A"),
+        ("b.md", "# B\n\nA **quiet** book."),
+    ] {
+        std::fs::write(tmp.path().join(name), md).unwrap();
+    }
+    let book = load(tmp.path()).unwrap();
+    assert_eq!(
+        book.chapters
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        ["b.md", "a.md"]
+    );
+    assert!(book.chapters[0].html.contains("<strong>quiet</strong>"));
+}
+#[test]
+fn rendered_book_markup_cannot_introduce_active_content() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("test.md");
+    std::fs::write(&path,"# Test\n\n<script>alert(1)</script>\n\n<img onerror=\"bad()\" src=\"https://example.com/image.jpg\">").unwrap();
+    let html = &load(&path).unwrap().chapters[0].html;
+    assert!(!html.contains("<script"));
+    assert!(!html.contains("onerror"));
+    assert!(!html.contains("https://"));
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn native_pdf_draws_one_selectable_page_without_loading_all_page_text() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/selection.pdf");
+    let reader = load_for_reader(&path).unwrap();
+    let indexed = load_for_search(&path).unwrap();
+    assert_eq!(reader.id, indexed.id);
+    assert_eq!(reader.chapters.len(), 1);
+    assert!(reader.chapters[0].text.is_empty());
+    assert!(indexed.chapters[0].text.contains("reader"));
+    let html = pdf_page_html(&reader, 0).unwrap();
+    assert!(html.contains("data:image/jpeg;base64,"));
+    assert!(html.contains(">reader</span>"));
+    assert!(html.contains("aspect-ratio:492/672"));
+}

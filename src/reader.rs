@@ -1,0 +1,364 @@
+use crate::book::Book;
+use crate::store::{Note, State};
+use gpui::{prelude::*, *};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
+
+mod native;
+use native::Surface;
+
+pub enum ReaderEvent {
+    Open(PathBuf),
+}
+impl EventEmitter<ReaderEvent> for Reader {}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum Message {
+    Ready,
+    Rails {
+        toc: bool,
+        margin: bool,
+    },
+    Open {
+        path: PathBuf,
+    },
+    Position {
+        chapter: usize,
+        offset: f32,
+    },
+    Chapter {
+        index: usize,
+        note: Option<String>,
+        fragment: Option<String>,
+    },
+    Save {
+        id: String,
+        chapter: String,
+        exact: String,
+        prefix: String,
+        suffix: String,
+        start: usize,
+        end: usize,
+        body: String,
+    },
+    Remove {
+        id: String,
+    },
+    Terminated,
+}
+
+pub struct Reader {
+    book: Book,
+    state: Option<State>,
+    warning: Option<String>,
+    tx: async_channel::Sender<String>,
+    surface: Rc<RefCell<Option<Surface>>>,
+    chapter: usize,
+    search_quote: Option<String>,
+    toc: bool,
+    margin: bool,
+    ready: bool,
+}
+impl Reader {
+    pub fn new(book: Book, cx: &mut Context<Self>) -> Self {
+        let (tx, rx) = async_channel::unbounded::<String>();
+        cx.spawn(async move |this, cx| {
+            while let Ok(raw) = rx.recv().await {
+                if let Ok(message) = serde_json::from_str::<Message>(&raw)
+                    && this
+                        .update(cx, |reader, cx| reader.receive(message, cx))
+                        .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        let (state, warning) = match State::load(&book) {
+            Ok(state) => (Some(state), None),
+            Err(err) => (None, Some(format!("Couldn’t load annotations: {err:#}"))),
+        };
+        let chapter = state
+            .as_ref()
+            .map_or(0, |s| s.position.chapter)
+            .min(book.chapters.len().saturating_sub(1));
+        Self {
+            book,
+            state,
+            warning,
+            tx,
+            surface: Default::default(),
+            chapter,
+            search_quote: None,
+            toc: false,
+            margin: false,
+            ready: false,
+        }
+    }
+    pub fn open_passage(&mut self, chapter: &str, quote: &str) {
+        if let Some(index) = self.book.chapters.iter().position(|c| c.id == chapter) {
+            self.chapter = index;
+            self.search_quote = Some(quote.to_owned());
+            if self.ready {
+                self.eval("page", self.page(0., None, None));
+                self.search_quote = None;
+            }
+        }
+    }
+    fn eval(&self, name: &str, arg: Value) {
+        if let Some(view) = self.surface.borrow().as_ref() {
+            view.eval(name, &arg)
+        }
+    }
+    fn page(&self, offset: f32, note: Option<String>, fragment: Option<String>) -> Value {
+        let chapter = &self.book.chapters[self.chapter];
+        let source = if self.book.title.eq_ignore_ascii_case(&chapter.title) {
+            if self.book.author.is_empty() {
+                self.book.format.clone()
+            } else {
+                self.book.author.clone()
+            }
+        } else {
+            self.book.title.clone()
+        };
+        let page = if self.book.format == "PDF" {
+            crate::book::pdf_page_html(&self.book, self.chapter).map(std::borrow::Cow::Owned)
+        } else {
+            Ok(std::borrow::Cow::Borrowed(chapter.html.as_str()))
+        };
+        let (html, error) = match page {
+            Ok(html) => (html, None),
+            Err(error) => (
+                "".into(),
+                Some(format!("Couldn’t render this page. {error:#}")),
+            ),
+        };
+        json!({"index":self.chapter,"source":source,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote})
+    }
+    fn receive(&mut self, message: Message, cx: &mut Context<Self>) {
+        match message {
+            Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
+            Message::Ready => {
+                self.ready = true;
+                let ids = self.book.chapters.iter().map(|c| &c.id).collect::<Vec<_>>();
+                let titles = self
+                    .book
+                    .chapters
+                    .iter()
+                    .map(|c| &c.title)
+                    .collect::<Vec<_>>();
+                let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
+                let offset = self.state.as_ref().map_or(0., |s| s.position.offset);
+                self.eval("init",json!({"page":self.page(offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning}));
+                self.search_quote = None;
+                cx.notify();
+            }
+            Message::Rails { toc, margin } => {
+                self.toc = toc;
+                self.margin = margin;
+                cx.notify();
+            }
+            Message::Position { chapter, offset } => {
+                if chapter != self.chapter || !offset.is_finite() {
+                    return;
+                }
+                if let Some(state) = self.state.as_mut() {
+                    state.position.chapter = chapter;
+                    state.position.offset = offset.clamp(0., 1.);
+                    if let Err(e) = state.save(&self.book) {
+                        self.eval(
+                            "error",
+                            json!(format!("Couldn’t save your reading position: {e:#}")),
+                        );
+                    }
+                }
+            }
+            Message::Chapter {
+                index,
+                note,
+                fragment,
+            } => {
+                if index >= self.book.chapters.len() {
+                    return;
+                }
+                self.chapter = index;
+                if let Some(state) = self.state.as_mut() {
+                    state.position.chapter = index;
+                    state.position.offset = 0.;
+                    if let Err(e) = state.save(&self.book) {
+                        self.eval(
+                            "error",
+                            json!(format!("Couldn’t save your reading position: {e:#}")),
+                        );
+                    }
+                }
+                self.eval("page", self.page(0., note, fragment));
+                cx.notify();
+            }
+            Message::Save {
+                id,
+                chapter,
+                exact,
+                prefix,
+                suffix,
+                start,
+                end,
+                body,
+            } => {
+                if exact.trim().is_empty()
+                    || start >= end
+                    || !self.book.chapters.iter().any(|c| c.id == chapter)
+                {
+                    self.eval("error", json!("Select a passage first."));
+                    return;
+                }
+                let Some(state) = self.state.as_mut() else {
+                    self.eval("error", json!(self.warning));
+                    return;
+                };
+                // Preserve pending editor text and the last valid in-memory note list on write errors.
+                let old = state.notes.clone();
+                let saved_id = if id.is_empty() {
+                    let note = Note::new(chapter, exact, prefix, suffix, start, end, body);
+                    let id = note.id.clone();
+                    state.notes.push(note);
+                    id
+                } else if let Some(note) = state.notes.iter_mut().find(|note| note.id == id) {
+                    note.body = body;
+                    id
+                } else {
+                    self.eval("error", json!("That note is no longer available."));
+                    return;
+                };
+                let result = state.save(&self.book);
+                if let Err(error) = result {
+                    state.notes = old;
+                    self.eval("error", json!(format!("Couldn’t save the note: {error:#}")));
+                } else {
+                    let data = json!({"id":saved_id,"notes":state.notes});
+                    self.eval("saved", data);
+                    cx.notify();
+                }
+            }
+            Message::Remove { id } => {
+                let Some(state) = self.state.as_mut() else {
+                    return;
+                };
+                let Some(index) = state.notes.iter().position(|note| note.id == id) else {
+                    return;
+                };
+                let old = state.notes.remove(index);
+                if let Err(error) = state.save(&self.book) {
+                    state.notes.insert(index, old);
+                    self.eval(
+                        "error",
+                        json!(format!("Couldn’t remove the note: {error:#}")),
+                    );
+                } else {
+                    let data = json!({"id":null,"notes":state.notes});
+                    self.eval("saved", data);
+                    cx.notify();
+                }
+            }
+            Message::Terminated => {
+                self.ready = false;
+                self.surface.borrow_mut().take();
+                cx.notify();
+            }
+        }
+    }
+    fn button(
+        &self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        active: bool,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .px_2()
+            .py_1()
+            .rounded_sm()
+            .text_size(px(12.))
+            .when(active, |d| d.bg(rgb(0xf0eee4)).text_color(rgb(0x883b20)))
+            .when(!enabled, |d| d.text_color(rgb(0xa6a59c)))
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .hover(|s| s.bg(rgb(0xf0eee4)))
+                    .on_click(cx.listener(move |this, _, _, _| this.eval("command", json!(id))))
+            })
+            .child(label.into())
+    }
+}
+impl Render for Reader {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let slot = self.surface.clone();
+        let tx = self.tx.clone();
+        let total = self.book.chapters.len();
+        let notes = self.state.as_ref().map_or(0, |s| s.notes.len());
+        let meta = format!("{}  /  {}", self.chapter + 1, total);
+        let footer = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(38.))
+            .px_3()
+            .bg(rgb(0xf8f7f1))
+            .border_t_1()
+            .border_color(rgb(0xdfded6))
+            .text_color(rgb(0x53564a))
+            .child(self.button("toc", "Contents", self.toc, self.ready, cx))
+            .child(self.button("previous", "←", false, self.ready && self.chapter > 0, cx))
+            .child(
+                div()
+                    .font_family("IBM Plex Mono")
+                    .text_size(px(11.))
+                    .px_1()
+                    .child(meta),
+            )
+            .child(self.button(
+                "next",
+                "→",
+                false,
+                self.ready && self.chapter + 1 < total,
+                cx,
+            ))
+            .child(div().flex_1())
+            .child(self.button("smaller", "A−", false, self.ready, cx))
+            .child(self.button("bigger", "A+", false, self.ready, cx))
+            .child(div().h(px(14.)).w(px(1.)).mx_2().bg(rgb(0xd4d3c9)))
+            .child(self.button(
+                "margin",
+                format!("Marginalia · {notes}"),
+                self.margin,
+                self.ready,
+                cx,
+            ));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0xfdfcf8))
+            .child(
+                canvas(
+                    move |bounds, window, _| {
+                        let mut slot = slot.borrow_mut();
+                        if slot.is_none() {
+                            *slot = Surface::new(window, tx)
+                        }
+                        if let Some(surface) = slot.as_ref() {
+                            surface.resize(bounds)
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .w_full()
+                .flex_1()
+                .min_h_0(),
+            )
+            .child(footer)
+    }
+}
