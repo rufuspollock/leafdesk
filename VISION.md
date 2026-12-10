@@ -71,4 +71,4 @@ One rule, so that nothing is hidden:
 
 ## Where it stands
 
-A working desktop prototype already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, searches a library by a remembered phrase, and adds works by paste. It is not yet beautiful, cannot import from Zotero, does not scout or deduplicate, and stores notes as JSON where the vision asks for Markdown. The [roadmap](ROADMAP.md) sets out the order. The [story](STORY.md) says why this exists.
+A working desktop prototype already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, searches a library by a remembered phrase, and adds works by paste. It is not yet beautiful, cannot import from Zotero, and does not scout or deduplicate. The [roadmap](ROADMAP.md) sets out the order. The [story](STORY.md) says why this exists.
