@@ -1,15 +1,68 @@
 //! WebView2 and WebKitGTK share the HTML reader, its selection code and its sidecar bridge.
 use super::shell::page_html;
-use anyhow::{Context, Result};
+#[cfg(target_os = "linux")]
+use anyhow::Context;
+use anyhow::Result;
 use gpui::{App, Bounds, Pixels, Window};
 use std::cell::Cell;
 use wry::{
-    DragDropEvent, NewWindowResponse, Rect, WebView, WebViewBuilder,
+    DragDropEvent, NewWindowResponse, Rect, WebViewBuilder,
     dpi::{LogicalPosition, LogicalSize},
 };
 
+#[cfg(target_os = "windows")]
+#[path = "windows.rs"]
+mod windows;
+fn configure<'a>(
+    builder: WebViewBuilder<'a>,
+    tx: async_channel::Sender<String>,
+) -> WebViewBuilder<'a> {
+    // Wry injects trusted scripts before parsing the document. Our reader initializes
+    // after its HTML controls exist, just as on macOS's document-end WKUserScript.
+    let bridge = format!(
+        "document.addEventListener('DOMContentLoaded',()=>{{ {} }},{{once:true}})",
+        include_str!("page.js")
+    );
+    let drop_tx = tx.clone();
+    builder
+        .with_html(page_html())
+        .with_initialization_script(bridge)
+        .with_navigation_handler(|url| url == "about:blank")
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_ipc_handler(move |request| {
+            let body = request.body();
+            let Ok(message) = serde_json::from_str::<serde_json::Value>(body) else {
+                return;
+            };
+            if message["action"] == "external" {
+                if let Some(link) = message["url"]
+                    .as_str()
+                    .and_then(|s| url::Url::parse(s).ok())
+                    && matches!(link.scheme(), "https" | "http")
+                    && link.has_host()
+                {
+                    let _ = open::that_detached(link.as_str());
+                }
+            } else {
+                let _ = tx.try_send(body.clone());
+            }
+        })
+        .with_drag_drop_handler(move |event| {
+            if let DragDropEvent::Drop { paths, .. } = event
+                && let Some(path) = paths.first()
+            {
+                let _ =
+                    drop_tx.try_send(serde_json::json!({"action":"open","path":path}).to_string());
+            }
+            true
+        })
+}
+
 pub(super) struct Surface {
-    web: WebView,
+    #[cfg(target_os = "linux")]
+    web: wry::WebView,
+    #[cfg(target_os = "windows")]
+    web: windows::View,
     bounds: Cell<Option<Bounds<Pixels>>>,
     #[cfg(target_os = "linux")]
     _gtk_events: gpui::Task<()>,
@@ -17,61 +70,14 @@ pub(super) struct Surface {
 
 impl Surface {
     pub fn new(window: &Window, tx: async_channel::Sender<String>, _cx: &App) -> Result<Self> {
-        // Wry injects trusted scripts before parsing the document. Our reader initializes
-        // after its HTML controls exist, just as on macOS's document-end WKUserScript.
-        let bridge = format!(
-            "document.addEventListener('DOMContentLoaded',()=>{{ {} }},{{once:true}})",
-            include_str!("page.js")
-        );
-        let drop_tx = tx.clone();
         #[cfg(target_os = "windows")]
-        let mut context = wry::WebContext::new(Some(crate::data_dir().join("WebView2")));
-        #[cfg(target_os = "windows")]
-        let builder = WebViewBuilder::new_with_web_context(&mut context);
-        #[cfg(target_os = "linux")]
-        let builder = WebViewBuilder::new();
-        let builder = builder
-            .with_html(page_html())
-            .with_initialization_script(bridge)
-            .with_navigation_handler(|url| url == "about:blank")
-            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_ipc_handler(move |request| {
-                let body = request.body();
-                let Ok(message) = serde_json::from_str::<serde_json::Value>(body) else {
-                    return;
-                };
-                if message["action"] == "external" {
-                    if let Some(link) = message["url"]
-                        .as_str()
-                        .and_then(|s| url::Url::parse(s).ok())
-                        && matches!(link.scheme(), "https" | "http")
-                        && link.has_host()
-                    {
-                        let _ = open::that_detached(link.as_str());
-                    }
-                } else {
-                    let _ = tx.try_send(body.clone());
-                }
-            })
-            .with_drag_drop_handler(move |event| {
-                if let DragDropEvent::Drop { paths, .. } = event
-                    && let Some(path) = paths.first()
-                {
-                    let _ = drop_tx
-                        .try_send(serde_json::json!({"action":"open","path":path}).to_string());
-                }
-                true
-            });
-        #[cfg(target_os = "windows")]
-        let web = builder
-            .build_as_child(window)
-            .context("Install or repair Microsoft Edge WebView2 Runtime")?;
+        let web = windows::View::new(window, tx, _cx)?;
         #[cfg(target_os = "linux")]
         let web = {
             gtk::gdk::set_allowed_backends("x11");
             gtk::init().context("Start Leafdesk in an X11 or XWayland desktop session")?;
             let parent = x11_parent(window)?;
-            builder
+            configure(WebViewBuilder::new(), tx)
                 .build_as_child(&parent)
                 .context("Cannot start the WebKitGTK reader")?
         };

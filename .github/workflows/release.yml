@@ -196,20 +196,17 @@ jobs:
           fi
           cat launch.err
           xwininfo -root -tree
-          window=$(xwininfo -root -tree | awk '/"Leafdesk"/ {print $1; exit}')
+          window=$(xwininfo -root -tree | awk '$2 == "\"Leafdesk\":" {print $1; exit}')
           [[ -n $window ]] || { echo "Leafdesk opened no window." >&2; cat launch.out launch.err >&2; exit 1; }
           xwininfo -id "$window" | grep -E "Width|Height|Map State"
           mkdir -p shots
           import -window "$window" shots/linux.png || true
-          import -window root shots/linux-screen.png || true
+          import -window root shots/linux-screen.png
           kill "$pid"
           grep -F '"title":"First light"' launch.err | grep -F 'At dawn the garden held its breath.'
           cat launch.out launch.err | tail -40
-          # The screenshot is for people to look at. Software Vulkan on a virtual screen
-          # does not always show up in a capture, so a blank one is a warning, not a failure.
-          colours=$(identify -format %k shots/linux.png 2>/dev/null || echo 0)
-          echo "Screenshot colours: $colours"
-          (( colours > 50 )) || echo "::warning::The Linux launch screenshot looks blank; the window opened."
+          colours=$(identify -format %k shots/linux-screen.png)
+          (( colours > 50 )) || { echo "The Linux desktop screenshot is blank." >&2; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -268,6 +265,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:LEAFDESK_SMOKE_PROBE = "1"
+          $env:RUST_BACKTRACE = "1"
           $exe = (Get-Item stage/Leafdesk-*-windows-x86_64/Leafdesk.exe).FullName
           $app = Start-Process -FilePath $exe `
             -ArgumentList 'tests/fixtures/garden.epub' -PassThru `
