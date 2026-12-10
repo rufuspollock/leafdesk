@@ -68,7 +68,7 @@ The app should have the finish of a good iPhone app and its own identity; the ph
 
 - **Name.** Leafdesk is the working name. Rufus finds it lame and does not much care. No clean alternative was found; candidates and checks are in [docs/brand.md](docs/brand.md). Not renamed unless he chooses.
 - **Annotation format.** Rufus wants notes as Markdown beside the book, open and transactional. Open: one Markdown file per work or per note, how the exact passage location is carried (for example a W3C selector in a fenced block or front matter), and how concurrent edits from two devices merge. The existing JSON-LD files must convert without loss.
-- **Improve or rebuild.** Whether phase 3 keeps the Rust and GPUI prototype or starts again, decided once the phase 2 design exists. Rust and GPUI remain the default.
+- **Improve or rebuild.** Settled in part on 10 December 2026: the whole app stays in Rust, with GPUI for the interface, as in DataDeck. Phase 3 may still rewrite the interface from scratch within that. Engine features (import, notes, scouting, conversion, sync, metadata) are built as modules separate from the interface and usable from the command line, so they survive an interface rewrite and can be built in parallel with the redesign.
 - **How AI fill-in runs.** Which model, local or hosted, whose key, and what is sent. Private book text should not leave the machine without a clear choice.
 - **Scouting scope.** Which folders are scanned by default, how duplicates are decided (file hash, identifier, title and author) and what the reader sees when two copies differ.
 - **Zotero import depth.** Whether Zotero’s PDF annotations and notes arrive as editable margin notes or as read-only records, and whether tags and related items carry over.
