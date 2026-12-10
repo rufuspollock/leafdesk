@@ -1,6 +1,6 @@
 # Leafdesk product requirements
 
-These are Rufus’s product requirements and open decisions. The [vision](VISION.md) is the short statement of what the product is and is not; this document holds the detail behind it. It was first captured on 10 December 2026 and revised the same day after the vision work, from [Rufus’s own notes](docs/notes/2026-12-10-rufus-what-i-want.md). Where an older requirement below conflicts with the vision, the vision wins. The [roadmap](ROADMAP.md) orders the work, [docs/brand.md](docs/brand.md) covers name and voice, the [prototype guide](PRODUCT.md) describes what the current app does, and Beads tracks tasks. Update this document when the intended product changes.
+These are Rufus’s product requirements and open decisions. The [vision](VISION.md) is the short statement of what the product is and is not; this document holds the detail behind it. It was first captured on 10 December 2026 and revised the same day after the vision work, from [Rufus’s own notes](docs/notes/2026-12-10-rufus-what-i-want.md). Rufus approved the vision, story and roadmap on 10 December 2026. Where an older requirement below conflicts with the vision, the vision wins. The [roadmap](ROADMAP.md) orders the work, [docs/brand.md](docs/brand.md) covers name and voice, the [prototype guide](PRODUCT.md) describes what the current app does, and Beads tracks tasks. Update this document when the intended product changes.
 
 The original [annotated library planning note](https://github.com/rufuspollock/planning/blob/main/ideas/epub-pdf-to-markdown-annotated-library.md) traces this project to the earlier digital library and unified reader ideas. Retain PDF page numbers in exported excerpts, support cross-page selection where possible and keep private sharing of selected texts with commentary as a later idea.
 
@@ -21,6 +21,10 @@ Build for Rufus first: someone with thousands of EPUBs and PDFs across folders w
 - The app complements Obsidian and AI tools. Notes and records are Markdown those tools can open directly; nothing is locked inside the app.
 - Rufus must be able to customise the look and behaviour himself.
 - Publishing a library as a website is wanted later and is a separate matter.
+- This is a personal first step towards unified text: the texts Rufus has, and in time the world's open and public-domain texts, at his fingertips and interconnected.
+- Libraries can be many and small. A significant piece of research gets its own library, which must be quick to build and work with the surrounding tooling.
+- Markdown books are first-class, and Rufus would like a standard for books as Markdown files, moving away from EPUB. Converting EPUB to Markdown is routine because Markdown is far more usable by AI and other tools.
+- Files dropped on the app go somewhere plain and transparent (Rufus's example: a `.leafdesk/` folder), and may need syncing between machines.
 
 ## Reading and annotation
 
@@ -68,6 +72,9 @@ The app should have the finish of a good iPhone app and its own identity; the ph
 - **How AI fill-in runs.** Which model, local or hosted, whose key, and what is sent. Private book text should not leave the machine without a clear choice.
 - **Scouting scope.** Which folders are scanned by default, how duplicates are decided (file hash, identifier, title and author) and what the reader sees when two copies differ.
 - **Zotero import depth.** Whether Zotero’s PDF annotations and notes arrive as editable margin notes or as read-only records, and whether tags and related items carry over.
+- **Metadata in Git or not.** Rufus is unsure. Git gives version control but may be heavy; an SQL index is wanted either way. Decide whether Markdown records in Git are the source of truth with SQLite as a cache (the current proposal) or something lighter.
+- **Where notes live.** Rufus does not mind whether a highlight is saved next to the book or in the app's own folder. Default proposed: beside the book, with the library folder as the fallback.
+- **A Markdown book standard.** What a book as Markdown files looks like (one file or a folder, chapter order, metadata, images) and whether to adopt an existing convention such as mdBook's.
 - **Where records live.** The vision proposes: notes beside the book, records and extracted text in the library repository that contains the book, and a default library for works with no home. Open: what happens for a book indexed in a folder that is not a library, such as Downloads.
 - **Storage.** R2 first for large files; conflict handling for edits to the same note on two devices is unsettled. A Git checkout plus a folder of attachments is the baseline recovery scenario.
 - **Windows and Linux.** Parked while the goal is one Mac. Revisit after Zotero is replaced.

@@ -29,3 +29,35 @@ I don't care about the name, but Leafdesk is kind of lame.
 I have this thing of unified text, my dream of unified text, where I think also linking across text. Even a really cool feature would be that footnotes which link to other books I've got in my library just work. I feel it as a complement to Obsidian or AI or the research I would do now, and it should be [a] really fast way.
 
 But what's also cool is my annotations, my work, things aren't sucked into the system. It complements them being stored on disk in Markdown, and I can open a file with Obsidian or this, or I can open [an] EPUB, annotate it, and those annotations are Markdown that I can open with Obsidian. I don't know what I'm getting at, but I think you get the idea.
+
+---
+
+# Second note, on reading the draft vision (10 December 2026)
+
+Spoken by Rufus after reading the first drafts of the vision, story and roadmap. Same light tidying.
+
+## A step towards unified text
+
+Basically, this is a personal version of a step towards a unified text. Now, it's true that in my experience, sometimes I want to break my library down when I'm working on a particular problem. But whenever I'm doing a significant piece of research, I'm building a library there, and I want it to be quick and usable and integrate with the tooling. But what I'm trying to get is, it's the first step towards a unified text, a world where the world's texts are at my fingertips and interconnected. At least the open source or public domain ones are, or the ones that I have.
+
+## Brand
+
+In terms of brand, it's fast, it's simple, but it's also powerful. And then more importantly, it integrates with what you have there. It's not forcing everything into another tool. It kind of soaks up. You point it at a folder, it finds the EPUBs, the PDFs.
+
+## Markdown books
+
+Even you can choose to look at the equivalent of books that are Markdown files. I'd almost like, by the way, the standard for Markdown file books, moving away from EPUBs, frankly. From an EPUB format, often what I'm doing is I'm converting EPUB back into Markdown because it's so much more amenable to AI and to other tools to use. Anyway, I don't know, but it's just that element.
+
+## Where notes, metadata and dropped files go
+
+By the way, highlighting a passage, it can be saved to Markdown next to the book, or you can save it into the app. Wherever it goes, that's fine. That's a minor thing about the vision I'm just reading.
+
+Adding stuff should be quick.
+
+Not only should text live in Git, but most essentially, I think maybe metadata, though we might want an SQL, obviously, index and things like that. I don't know if we want metadata in Git. It gives us version control, but maybe it's heavy duty.
+
+So, book stays where you put it. Obviously, books you drop into the app need to go somewhere, and possibly people want syncing between machines. That's the question, sometimes they want [it]. So I think that sometimes we do want a place to store EPUBs or PDFs that I do drop onto the app. They want to go somewhere, but somewhere fairly transparent, like `.leafdesk/` blah, pretty simplistic. You've got that: things with no home go to the default library. Any database is a cache. It seems pretty good.
+
+## Verdict
+
+I'm very happy. The story's good. The roadmap seems good. Let's just go for it. Come on, let's roll.

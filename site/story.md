@@ -21,5 +21,5 @@ showToc: false
 </ul>
 <p>Further out there is an older dream, which I call unified text. Books cite each other, and on a shelf those citations are dead ends. If every book in my library also exists as plain text, a footnote that points to another book I own can simply open it. Reading starts to feel like moving through one connected body of writing, with my own notes as part of it.</p>
 <p>I am not trying to win a market. I want this to work really well for me. It is free and open source, so if you read the way I do, it may work for you too.</p>
-<p>Rufus Pollock (drafted from his spoken notes of 10 December 2026; not yet edited by him)</p>
+<p>Rufus Pollock</p>
 </article>

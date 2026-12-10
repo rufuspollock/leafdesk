@@ -2,7 +2,7 @@
 
 Leafdesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The [vision](VISION.md) says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.
 
-The work runs in three phases, in order. Phase 1 drafted the vision and this roadmap. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Zotero import and the note format wait only on their open decisions.
+The work runs in three phases, in order. Phase 1 produced the vision and this roadmap, which Rufus approved on 10 December 2026. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Zotero import and the note format wait only on their open decisions.
 
 ## Now · Replace Zotero on one Mac
 
@@ -17,7 +17,7 @@ The work runs in three phases, in order. Phase 1 drafted the vision and this roa
 | Feature | Why (vision) | Prototype today |
 | --- | --- | --- |
 | A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
-| Open and annotate EPUB, PDF and Markdown in place | Files stay where they are | Working on Mac. |
+| Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class | Files stay where they are | Working on Mac. |
 | Notes saved as Markdown beside the book | Everything is plain text | Saved as JSON beside the book, with Markdown export. Format to change. |
 | Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |
 | Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | New. |

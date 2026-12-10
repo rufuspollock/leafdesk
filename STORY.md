@@ -22,4 +22,4 @@ Further out there is an older dream, which I call unified text. Books cite each 
 
 I am not trying to win a market. I want this to work really well for me. It is free and open source, so if you read the way I do, it may work for you too.
 
-Rufus Pollock (drafted from his spoken notes of 10 December 2026; not yet edited by him)
+Rufus Pollock
