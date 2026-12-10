@@ -1,6 +1,6 @@
 # Leafdesk
 
-Read [REQUIREMENTS.md](REQUIREMENTS.md) when resuming. Record product intent and open decisions there. Use Beads for implementation tasks. Rufus prefers plain conversation for questions and direct paste or drop for adding sources. Avoid questionnaires and capture forms.
+At session start, read [ROADMAP.md](ROADMAP.md), run `bd list --label=focus`, and read the focus issue’s notes. Move the label and update those notes when the focus changes. Read [REQUIREMENTS.md](REQUIREMENTS.md) for product intent. Record product intent and open decisions there. Use Beads for implementation tasks. Rufus prefers plain conversation for questions and direct paste or drop for adding sources. Avoid questionnaires and capture forms.
 
 Track work in Beads. The desktop prototype is epic leaf-mpn. Run cargo test and verify the packaged macOS app before release.
 

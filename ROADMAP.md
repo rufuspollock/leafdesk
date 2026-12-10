@@ -1,6 +1,24 @@
 # Leafdesk roadmap
 
-The desktop prototype opens the same sample EPUB on macOS, Windows and Linux. The sequence below is proposed, with a reader-visible milestone for each phase.
+Leafdesk is a desktop reader for people who keep their books, papers and notes in ordinary folders. The next milestone is comfortable daily reading on the desktop.
+
+```text
+Working     Open a book -> mark a passage -> reopen it or export the note
+            Paste a source -> browse its record -> find it again by its text
+
+Next        Find a repeated phrase -> step to the second match -> annotate it
+Parallel    Verify note editing and recovery on Windows and Linux
+Trial       Compare the same workflow with Readest and Zotero + Obsidian
+
+Later       Reconcile offline notes across devices -> bring the reader to iPhone
+            Extend paper metadata -> import and export bibliographies
+```
+
+## Starting a new session
+
+Run `bd list --label=focus` in the Leafdesk checkout and read the named issue with `bd show <id>`. The current starting point is find-within-book. Use a long EPUB with a repeated phrase. The reader should be able to move between occurrences, annotate the second one, change type size and reopen that exact passage. Library-wide search already works. Windows and Linux annotation checks can proceed independently.
+
+[Requirements](REQUIREMENTS.md) preserve Rufus’s product intent. The [project brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk.md) gives the SCQ and done-check. The [market study](research/2026-12-10-market.md) explains why Readest and Zotero with Obsidian are the comparison points. Beads holds implementation tasks and dependencies.
 
 ## Feature status · 10 December 2026
 
@@ -18,31 +36,29 @@ The desktop prototype opens the same sample EPUB on macOS, Windows and Linux. Th
 
 **Papers and citations — partial.** Folder collections, paper search, DOI capture and simple citations exist. Editable bibliography metadata, BibTeX import, citation keys and bibliography export are planned.
 
-**Distribution — desktop previews.** The sample chapter has been seen on Mac, Linux and Windows. Mac has the strongest interaction coverage. Clean-install coverage, broader Windows/Linux interactions and a publicly distributed notarized Mac release remain open.
+**Distribution — desktop previews.** All three native preview packages passed 18 tests per platform and opened the sample chapter. Linux and Windows also passed desktop screenshot checks. [Verified build and artifacts](https://github.com/rufuspollock/leafdesk/actions/runs/48548260612) Mac has the strongest interaction coverage. Clean-install coverage, broader Windows/Linux interactions and a publicly distributed notarized Mac release remain open.
 
 **Market study — desk research complete, comparative user trial proposed.** Ten products cataloged with prices, history and screenshots. Readest and calibre were exercised with the same sample EPUB. Whether people prefer Leafdesk for ordinary-folder capture and recovery remains open.
 
 **iPhone — later phase.** The intended milestone is offline reading and annotation, followed by recovery of independent phone and desktop notes on both devices.
 
-The product requirements live in [REQUIREMENTS.md](REQUIREMENTS.md). Beads holds implementation work, dependencies and issue status. Run `bd list --all` in this repository.
-
 ## Next · A desktop reader for daily use
 
 Exercise the Windows and Linux packages with real collections, including PDF page rendering. Extend the appearance controls with adjustable line spacing and column width. Add find-within-book with next and previous matches. Make the Mac build available as a signed, notarized download.
 
-**Milestone:** Install on a clean Mac, set a comfortable page, find a repeated phrase in a long EPUB, annotate the second occurrence and return to it the next morning.
+**Done when** — Install on a clean Mac, set a comfortable page, find a repeated phrase in a long EPUB, annotate the second occurrence and return to it the next morning.
 
 ## Next platform · iPhone and sync
 
 Carry the same library, reading position and margin notes onto iPhone. Prototype Cloudflare R2 as the first automatic sync backend. Git already supports a manual desktop workflow. Evaluate GitHub-backed automatic sync after the R2 round trip works.
 
-**Milestone:** Annotate a book offline on the phone and add a different note on the Mac. Reconnect and recover both notes at their passages on both devices.
+**Done when** — Annotate a book offline on the phone and add a different note on the Mac. Reconnect and recover both notes at their passages on both devices.
 
 ## Alongside mobile · A lightweight reference library
 
 Start with papers. Let readers correct a work’s title, authors, year and DOI, bring in an existing BibTeX collection, and copy a citation key or export a bibliography. Keep those records alongside the files so other tools can read them.
 
-**Milestone:** Bring in a small paper collection, correct one reference, find a paper from a remembered phrase and cite it in a Markdown draft.
+**Done when** — Bring in a small paper collection, correct one reference, find a paper from a remembered phrase and cite it in a Markdown draft.
 
 ## Possible later additions
 
