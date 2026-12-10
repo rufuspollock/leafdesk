@@ -6,6 +6,7 @@
   );
   const $ = (id) => controls.get(id);
   const post = (message) =>
+    window.chrome?.webview ? window.chrome.webview.postMessage(JSON.stringify(message)) :
     window.ipc ? window.ipc.postMessage(JSON.stringify(message)) : window.webkit.messageHandlers.leafdesk.postMessage(message);
   const text = $("text"),
     reading = $("reading"),

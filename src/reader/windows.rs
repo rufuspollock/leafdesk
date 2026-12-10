@@ -9,7 +9,10 @@ use wry::{WebContext, WebViewBuilder};
 
 // A local WebView2 origin gives both navigation and native IPC a stable document URL.
 const SHELL: &str = "http://leafdesk.localhost/reader";
-pub(super) fn reader_document(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_> {
+fn reader_document(
+    builder: WebViewBuilder<'_>,
+    channel: async_channel::WeakSender<Command>,
+) -> WebViewBuilder<'_> {
     let debug = std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some();
     builder
         .with_custom_protocol("leafdesk".into(), move |_, request| {
@@ -32,15 +35,19 @@ pub(super) fn reader_document(builder: WebViewBuilder<'_>) -> WebViewBuilder<'_>
             }
             url == SHELL
         })
-        .with_on_page_load_handler(move |state, _| {
-            if debug {
-                eprintln!("WebView2 document {state:?}");
+        .with_on_page_load_handler(move |state, url| {
+            if matches!(state, wry::PageLoadEvent::Finished)
+                && url == SHELL
+                && let Some(channel) = channel.upgrade()
+            {
+                let _ = channel.try_send(Command::Initialize);
             }
         })
         .with_url("leafdesk://localhost/reader")
 }
 
 enum Command {
+    Initialize,
     Resize(Rect),
     Visible(bool),
     Evaluate(String),
@@ -54,13 +61,14 @@ impl View {
             .map_err(|error| anyhow::anyhow!("Cannot obtain the reader window: {error:?}"))?
             .as_raw();
         let (send, receive) = async_channel::unbounded();
+        let weak = send.downgrade();
         cx.foreground_executor().spawn(async move {
             if receive.is_closed() { return; }
             // The GPUI window owns the Surface's sender. Run on its owning UI thread,
             // and skip initialization if the window or reader has already been closed.
             let parent = unsafe { WindowHandle::borrow_raw(handle) };
             let mut context = WebContext::new(Some(crate::data_dir().join("WebView2")));
-            let builder = configure(WebViewBuilder::new_with_web_context(&mut context), tx.clone());
+            let builder = reader_document(configure(WebViewBuilder::new_with_web_context(&mut context), tx.clone()), weak);
             let debug = std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some();
             if debug { eprintln!("Creating WebView2 child"); }
             let web = match builder.build_as_child(&parent) {
@@ -73,6 +81,13 @@ impl View {
             if debug { eprintln!("WebView2 child created"); }
             while let Ok(command) = receive.recv().await {
                 let _ = match command {
+                    Command::Initialize => {
+                        let script = concat!("(()=>{try{if (!window.leafdesk) {", include_str!("page.js"),
+                            "}return !!window.leafdesk;}catch(e){window.chrome.webview.postMessage(JSON.stringify({action:'surfaceerror',message:String(e)}));return String(e)}})()");
+                        web.evaluate_script_with_callback(script, move |result| {
+                            if debug { eprintln!("WebView2 reader initialized: {result}"); }
+                        })
+                    }
                     Command::Resize(rect) => web.set_bounds(rect),
                     Command::Visible(visible) => web.set_visible(visible),
                     Command::Evaluate(script) => web.evaluate_script(&script),

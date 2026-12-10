@@ -19,6 +19,7 @@ fn configure<'a>(
 ) -> WebViewBuilder<'a> {
     // Wry injects trusted scripts before parsing the document. Our reader initializes
     // after its HTML controls exist, just as on macOS's document-end WKUserScript.
+    #[cfg(target_os = "linux")]
     let bridge = format!(
         "document.addEventListener('DOMContentLoaded',()=>{{ {} }},{{once:true}})",
         include_str!("page.js")
@@ -26,12 +27,10 @@ fn configure<'a>(
     let drop_tx = tx.clone();
     #[cfg(target_os = "linux")]
     let builder = builder
+        .with_initialization_script(bridge)
         .with_html(page_html())
         .with_navigation_handler(|url| url == "about:blank");
-    #[cfg(target_os = "windows")]
-    let builder = windows::reader_document(builder);
     builder
-        .with_initialization_script(bridge)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let body = request.body();
