@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafdesk site home mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leafdesk.css">
+<style>
+html,body{background:var(--paper)}
+body{color:var(--print);font-size:17px;line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+.nav{display:flex;align-items:center;gap:28px;height:64px;font-size:15px;color:var(--quiet)}
+.nav .wm{display:flex;align-items:center;gap:9px;font-family:var(--read);font-size:20px;font-weight:500;color:var(--print);margin-right:auto}
+.hero{padding:72px 0 44px;max-width:760px}
+.hero h1{font-family:var(--read);font-weight:400;font-size:58px;line-height:1.06;letter-spacing:-.012em;margin:0 0 22px;text-wrap:balance}
+.hero p{font-size:21px;line-height:1.5;color:#33353a;margin:0 0 26px;max-width:640px}
+.cta{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;font-size:16px}
+.cta .btn{height:42px;padding:0 20px;font-size:16px}
+.cta a{color:var(--print);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:4px}
+.state{font-size:14.5px;color:var(--quiet);margin-top:18px}
+.shot{margin:16px auto 0;overflow:hidden;padding-top:8px;padding-bottom:8px}
+.shot .win{transform-origin:top left;transform:scale(.8);margin-bottom:-112px;height:560px}
+.sec{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:center;padding:72px 0;border-top:1px solid var(--rule)}
+.sec h2{font-family:var(--read);font-weight:400;font-size:32px;line-height:1.15;margin:0 0 14px;text-wrap:balance}
+.sec p{margin:0 0 12px;color:#33353a}
+.sec .aside{font-size:14.5px;color:var(--quiet)}
+.card{background:var(--desk);border-radius:8px;padding:22px 24px;font-size:14.5px}
+.tree{font-family:var(--mono);font-size:13.5px;line-height:1.75;color:var(--print);white-space:pre}
+.tree span{color:var(--faint)}
+.tree b{font-weight:500;color:var(--ink)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair > div{background:var(--paper);border-radius:6px;box-shadow:0 0 0 1px var(--rule);padding:16px 18px}
+.pair h6{margin:0 0 10px;font-size:12.5px;font-weight:600;color:var(--faint)}
+.pair .bookp{font-family:var(--read);font-size:14.5px;line-height:1.55}
+.pair .md{font-family:var(--mono);font-size:12.5px;line-height:1.6;white-space:pre-wrap;color:var(--print)}
+.pair .md i{font-style:normal;color:var(--faint)}
+.rec{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15.5px}
+.rec b{font-family:var(--read);font-weight:500;font-size:18px;text-align:right}
+.rec span{color:var(--quiet)}
+.stand{padding:72px 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
+.stand h2{font-family:var(--read);font-weight:400;font-size:32px;margin:0;line-height:1.15}
+.stand h3{font-size:14px;font-weight:600;color:var(--quiet);margin:6px 0 10px}
+.stand ul{margin:0;padding-left:18px;font-size:16px}
+.stand li{margin-bottom:6px}
+footer{border-top:1px solid var(--rule);padding:28px 0 56px;font-size:14.5px;color:var(--quiet);display:flex;flex-wrap:wrap;gap:10px 28px}
+footer span:first-child{margin-right:auto}
+@media (max-width:820px){.hero h1{font-size:40px}.sec,.stand{grid-template-columns:1fr;gap:28px}.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="nav">
+    <div class="wm"><svg width="20" height="24" viewBox="0 0 22 26" aria-hidden="true"><rect x="1" y="1" width="20" height="24" rx="1.5" fill="none" stroke="#16171a" stroke-width="1.7"/><line x1="14.5" y1="1" x2="14.5" y2="25" stroke="#1f3fa8" stroke-width="1.7"/></svg>Leafdesk</div>
+    <span>Vision</span><span>Story</span><span>Roadmap</span><span>Source</span>
+  </div>
+
+  <div class="hero">
+    <h1>Your library, where it already lives.</h1>
+    <p>Leafdesk is a light library and reader for the books and papers you own. It reads them where they sit on disk, and keeps every note you make as Markdown beside the book.</p>
+    <div class="cta"><span class="btn">Build it for Mac</span><a>Read the vision</a></div>
+    <div class="state">A working prototype, built by one reader to replace Zotero. Free and open source.</div>
+  </div>
+</div>
+
+<div class="wrap shot">
+  <div class="win" style="width:1280px">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="reader">
+      <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
+      <div class="page">
+        <div class="col">
+          <h1>Reading</h1>
+          <div class="chapno">Chapter 3 of 18</div>
+          <p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark><span class="mnote" style="--y:117px">Deliberately: the same word he gives for why he went to the woods.</span></p>
+          <p>It is not enough even to be able to speak the language of that nation by which they are written, for there is a memorable interval between the spoken and the written language, the language heard and the language read. The one is commonly transitory, a sound, a tongue, a dialect merely, almost brutish, and we learn it unconsciously, like the brutes, of our mothers.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="sec">
+    <div>
+      <h2>Point it at a folder. Nothing moves.</h2>
+      <p>Leafdesk finds the EPUBs, PDFs and Markdown books in the folders you name, works out what they are, and leaves every file where it was. No import, no copy, no new place to keep things.</p>
+      <p class="aside">A book you drop on the window with no home goes to one plain folder, <code>~/Leafdesk/inbox</code>.</p>
+    </div>
+    <div class="card"><div class="tree">~/src/life-itself/library/          <span>214 books</span>
+  ostrom-governing-the-commons.epub
+  scott-seeing-like-a-state.epub
+  thoreau-walden/                   <span>a Markdown book</span>
+    01-economy.md
+    03-reading.md
+    <b>walden.notes.md</b>                 <span>your notes</span>
+~/Documents/papers/                 <span>83 papers</span>
+~/Zotero/storage/                   <span>975 items</span></div></div>
+  </div>
+
+  <div class="sec">
+    <div>
+      <h2>Your notes are a text file beside the book.</h2>
+      <p>Highlight a passage and write in the margin. The note is saved as Markdown, next to the book it belongs to. Open it in Obsidian, search it with any tool, keep it in Git.</p>
+      <p class="aside">If Leafdesk disappeared tomorrow, you would lose nothing.</p>
+    </div>
+    <div class="card"><div class="pair">
+      <div><h6>In Leafdesk</h6><div class="bookp"><mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark><div class="hand" style="margin-top:10px">Deliberately: the same word he gives for why he went to the woods.</div></div></div>
+      <div><h6>walden.notes.md</h6><div class="md"><i>## Reading</i>
+
+&gt; Books must be read as deliberately and reservedly as they were written.
+
+Deliberately: the same word he gives for why he went to the woods.</div></div>
+    </div></div>
+  </div>
+
+  <div class="sec">
+    <div>
+      <h2>Bring Zotero with you.</h2>
+      <p>One step brings across your items, files, collections and annotations, and ends with a count you can check against Zotero's own. Zotero itself is left untouched until you decide to close it.</p>
+      <p class="aside">Not built yet. It is the next thing on the roadmap.</p>
+    </div>
+    <div class="card"><div class="rec">
+      <b>987</b><span>of 987 items</span>
+      <b>1,142</b><span>of 1,142 files</span>
+      <b>38</b><span>of 38 collections</span>
+      <b>2,310</b><span>of 2,310 highlights and notes, now Markdown</span>
+    </div></div>
+  </div>
+
+  <div class="stand">
+    <h2>Where it stands</h2>
+    <div><h3>Works today, on a Mac</h3><ul><li>Opens EPUB, PDF and Markdown books in place</li><li>Highlights and margin notes saved beside the book</li><li>Finds a book by a remembered phrase</li><li>Adds a paper from a file or a DOI</li></ul></div>
+    <div><h3>Not yet</h3><ul><li>Zotero import</li><li>Notes saved as Markdown (they are JSON today, with Markdown export)</li><li>Finding every book on the machine and spotting duplicates</li><li>The look on this page: the app is being rebuilt to it</li></ul></div>
+  </div>
+
+  <footer><span>Leafdesk is made by Rufus Pollock, for his own library first.</span><span>Vision</span><span>Story</span><span>Roadmap</span><span>Source on GitHub</span></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafdesk adding and Zotero import mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leafdesk.css">
+</head>
+<body>
+<div class="sheet">
+<h1>Adding and Zotero import</h1>
+<p class="say">Four ways in, and no form in any of them: point at a folder, drop a file, paste a link, or bring Zotero across. In each one the books appear in the list as they are found, and a line at the bottom says in plain words what is happening to your files.</p>
+
+<h2>Point at a folder</h2>
+<p class="say">Choose <b>Add a folder…</b> or drop a folder on the window. The folder appears in the sidebar at once and the list fills while you watch. You can open a book before the count has finished.</p>
+<div class="scroll">
+<div class="win" id="soak">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item">All books <em>431</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <div class="item">Added lately <em>134</em></div>
+    <h6>Folders</h6>
+    <div class="item on"><span>library<small>~/src/life-itself/library</small></span><em>134</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>12</em></div>
+    <div class="foot">Add a folder…</div>
+  </nav>
+  <div class="main">
+    <div class="bar">
+      <div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div>
+      <div class="seg"><span>List</span><b>Covers</b></div>
+    </div>
+    <div class="body">
+      <div class="list">
+        <div class="h">library</div>
+        <div class="sub">134 so far · <span>~/src/life-itself/library</span></div>
+        <div class="wall">
+          <div class="bk"><i class="c4"><b>Walden</b><u>Thoreau</u></i><div class="t">Walden</div><div class="a">Thoreau</div></div>
+          <div class="bk"><i class="c1"><b>Governing the Commons</b><u>Ostrom</u></i><div class="t">Governing the Commons</div><div class="a">Ostrom</div></div>
+          <div class="bk"><i class="c2"><b>Seeing Like a State</b><u>Scott</u></i><div class="t">Seeing Like a State</div><div class="a">Scott</div></div>
+          <div class="bk"><i class="c10"><b>The Wealth of Networks</b><u>Benkler</u></i><div class="t">The Wealth of Networks</div><div class="a">Benkler</div></div>
+          <div class="bk"><i class="c6"><b>The Gift</b><u>Hyde</u></i><div class="t">The Gift</div><div class="a">Hyde</div></div>
+          <div class="bk"><i class="c8"><b>Sacred Economics</b><u>Eisenstein</u></i><div class="t">Sacred Economics</div><div class="a">Eisenstein</div></div>
+          <div class="bk"><i class="c7"><b>Small Is Beautiful</b><u>Schumacher</u></i><div class="t">Small Is Beautiful</div><div class="a">Schumacher</div></div>
+          <div class="bk"><i class="c11"><b>Debt</b><u>Graeber</u></i><div class="t">Debt</div><div class="a">Graeber</div></div>
+          <div class="bk"><i class="c9"><b>Tools for Conviviality</b><u>Illich</u></i><div class="t">Tools for Conviviality</div><div class="a">Illich</div></div>
+          <div class="bk"><i class="c5"><b>A Pattern Language</b><u>Alexander</u></i><div class="t">A Pattern Language</div><div class="a">Alexander</div></div>
+          <div class="bk"><i class="typo">mcgilchrist-master-emissary.epub<small>reading…</small></i><div class="t" style="color:var(--faint)">mcgilchrist-master-emissary</div><div class="a">&nbsp;</div></div>
+          <div class="bk"><i class="typo arrive">polanyi-great-transformation.epub<small>reading…</small></i><div class="t" style="color:var(--faint)">&nbsp;</div><div class="a">&nbsp;</div></div>
+          <div class="bk"><i class="typo arrive" style="opacity:.18">&nbsp;</i></div>
+          <div class="bk"><i class="typo arrive" style="opacity:.1">&nbsp;</i></div>
+        </div>
+      </div>
+    </div>
+    <div class="status"><i class="dot"></i><span>Found 134 books so far in <b>library</b>. Nothing is moved or renamed.</span><span style="margin-left:auto">3 are already in <b>papers</b></span></div>
+  </div>
+</div>
+</div>
+<ul class="say">
+<li>A book arrives first under its file name, then its cover and title replace it when the file has been read. Nothing waits for the whole scan.</li>
+<li>The status line is the only progress shown. It counts up, and when it finishes it stays for five seconds as a receipt: "214 books in library. Nothing was moved."</li>
+<li>A file that is already in another folder is shown once. The status line says how many, and the book's margin lists both paths.</li>
+</ul>
+
+<h2>Drop a file</h2>
+<p class="say">Drop a PDF or EPUB anywhere on the window. A file that has no home is copied to the Inbox folder, which is an ordinary folder you can open in Finder. Its row appears at the top and fills in.</p>
+<div class="scroll">
+<div class="win short" id="drop">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>12</em></div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body"><div class="list"><div class="h">All books</div><div class="sub">1,284 in 4 folders</div>
+      <div class="row"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+      <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+      <div class="row"><i class="cv c2"></i><div><div class="t">Seeing Like a State</div><div class="a">James C. Scott · 1998</div></div><div class="where">library · EPUB</div><div class="n">12 notes</div></div>
+      <div class="row"><i class="cv c5"></i><div><div class="t">A Pattern Language</div><div class="a">Christopher Alexander and others · 1977</div></div><div class="where">Zotero · PDF</div><div class="n"></div></div>
+    </div></div>
+  </div>
+  <div class="dropzone"><div>Drop to add to Inbox · ~/Leafdesk/inbox</div></div>
+</div>
+</div>
+
+<div class="scroll">
+<div class="win short" id="filled">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,286</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>14</em></div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body"><div class="list"><div class="h">All books</div><div class="sub">1,286 in 4 folders · <span>sorted by last added</span></div>
+      <div class="row fresh"><i class="cv paper"></i><div><div class="t">scan_0412_final(2).pdf</div><div class="a"><span class="wait">Reading the first page…</span></div></div><div class="where">Inbox · PDF</div><div class="n"></div></div>
+      <div class="row sel"><i class="cv paper"></i><div><div class="t">The Problem of Social Cost</div><div class="a">R. H. Coase · 1960 · Journal of Law and Economics</div></div><div class="where">Inbox · PDF</div><div class="n"></div></div>
+      <div class="row"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+      <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+    </div>
+    <aside class="lmargin">
+      <div><div class="t">The Problem of Social Cost</div><div class="a">R. H. Coase · 1960</div></div>
+      <dl class="kv">
+        <dt>Journal</dt><dd>Journal of Law and Economics 3, 1–44</dd>
+        <dt>DOI</dt><dd>10.1086/466560</dd>
+        <dt>File</dt><dd>~/Leafdesk/inbox/coase-1960-problem-of-social-cost.pdf</dd>
+        <dt>Source</dt><dd>Found by DOI on the first page. <span class="link">Not right?</span></dd>
+      </dl>
+      <div><span class="btn">Read</span></div>
+    </aside></div>
+  </div>
+</div>
+</div>
+<ul class="say">
+<li>The row starts as the file name and "Reading the first page…". Title, authors, year and journal replace it, usually within two seconds.</li>
+<li>The margin says where each detail came from: a DOI or ISBN lookup, the file's own metadata, or a guess from the text. A guess is marked "Guessed from the first page" so you know to check it.</li>
+<li><b>Not right?</b> makes the details editable in place and offers the next-best match. That is the only editing screen.</li>
+<li>Only a file dropped from outside is copied, and only into the Inbox. It is renamed once, to author-year-title, and that is the one place Leafdesk names a file.</li>
+</ul>
+
+<h2>Paste a link, a DOI or an ISBN</h2>
+<p class="say">⌘V anywhere in the library, or paste into the find bar. Leafdesk recognises what it is and offers one action.</p>
+<div class="scroll">
+<div class="win short" id="paste">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,286</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>14</em></div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body"><div class="list"><div class="h">All books</div><div class="sub">1,286 in 4 folders</div>
+      <div class="row"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+      <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+    </div></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="cmd" style="top:70px">
+    <div class="q">10.1126/science.162.3859.1243<em>a DOI</em></div>
+    <div class="res on"><div class="t">Add “The Tragedy of the Commons”</div><div class="y">Hardin · 1968</div><div class="x">Science 162, 1243–1248. A free PDF is available and will be saved to the Inbox.</div><div class="w">~/Leafdesk/inbox/hardin-1968-tragedy-of-the-commons.pdf</div></div>
+    <div class="res"><div class="t">Add the reference only</div><div class="y"></div><div class="x">Keep the details without a file. You can drop the PDF on it later.</div></div>
+    <div class="hint"><span>↵ Add</span><span>esc Close</span></div>
+  </div>
+</div>
+</div>
+
+<h2>Bring Zotero across</h2>
+<p class="say">Leafdesk notices a Zotero folder the first time it runs and offers this once; it is also under File. It counts what is there before doing anything, asks one question, and ends with a receipt that should match Zotero's own numbers.</p>
+<div class="scroll">
+<div class="win short" id="zotero1" style="height:620px">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side"><h6>Library</h6><div class="item on">All books <em>297</em></div><h6>Folders</h6><div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div><div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div></nav>
+  <div class="main"><div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div></div><div class="body"><div class="list"><div class="h">All books</div><div class="sub">297 in 2 folders</div></div></div></div>
+  <div class="scrim"></div>
+  <div class="sheetbox">
+    <h3>Bring your Zotero library across</h3>
+    <p>Found at ~/Zotero. Zotero is not changed, and you can keep using it.</p>
+    <div class="tally">
+      <b>987</b><span>items</span>
+      <b>1,142</b><span>attached files, 6.3 GB</span>
+      <b>38</b><span>collections</span>
+      <b>2,310</b><span>highlights and notes</span>
+    </div>
+    <div class="choice on"><i></i><div>Leave the files where they are<small>Read them in ~/Zotero/storage. Takes a few seconds. Choose this while you still use Zotero.</small></div></div>
+    <div class="choice"><i></i><div>Copy the files to ~/Leafdesk/zotero<small>Needs 6.3 GB. Choose this when you are ready to delete Zotero.</small></div></div>
+    <div class="acts"><span class="btn ghost">Not now</span><span class="btn inkb">Bring them across</span></div>
+  </div>
+</div>
+</div>
+
+<div class="scroll">
+<div class="win" id="zotero2">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>412</em></div>
+    <div class="item">Added lately <em>987</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+    <div class="item on"><span>Zotero<small>~/Zotero/storage</small></span><em>987</em></div>
+    <h6>From Zotero</h6>
+    <div class="item">Commons <em>64</em></div>
+    <div class="item">Cultural evolution <em>112</em></div>
+    <div class="item">Ontological politics <em>41</em></div>
+    <div class="item" style="color:var(--faint)">35 more…</div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body">
+      <div class="list">
+        <div class="h">Zotero</div>
+        <div class="sub">987 items · <span>~/Zotero/storage</span></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">The Tragedy of the Commons</div><div class="a">Garrett Hardin · 1968 · Science</div></div><div class="where">Zotero · PDF</div><div class="n">4 notes</div></div>
+        <div class="row"><i class="cv c5"></i><div><div class="t">A Pattern Language</div><div class="a">Christopher Alexander and others · 1977</div></div><div class="where">Zotero · PDF</div><div class="n"></div></div>
+        <div class="row"><i class="cv c12"></i><div><div class="t">The Great Transformation</div><div class="a">Karl Polanyi · 1944</div></div><div class="where">Zotero · EPUB</div><div class="n">18 notes</div></div>
+        <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB <span class="tagnew">also in Zotero</span></div><div class="n">31 notes</div></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">The Nature of the Firm</div><div class="a">R. H. Coase · 1937 · Economica</div></div><div class="where">Zotero · PDF</div><div class="n">6 notes</div></div>
+        <div class="row"><i class="cv c9"></i><div><div class="t">Tools for Conviviality</div><div class="a">Ivan Illich · 1973</div></div><div class="where">Zotero · EPUB</div><div class="n">22 notes</div></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">Institutions for Collective Action</div><div class="a">Elinor Ostrom · 2000 · Journal of Economic Perspectives</div></div><div class="where">Zotero · no file</div><div class="n"></div></div>
+      </div>
+      <aside class="lmargin">
+        <div><div class="t">Zotero is across</div><div class="a">Finished in 41 seconds</div></div>
+        <div class="tally" style="margin:0;grid-template-columns:auto minmax(0,1fr);font-size:14px">
+          <b>987</b><span>of 987 items</span>
+          <b>1,142</b><span>of 1,142 files</span>
+          <b>38</b><span>of 38 collections</span>
+          <b>2,310</b><span>of 2,310 highlights and notes, now Markdown</span>
+        </div>
+        <dl class="kv" style="grid-template-columns:1fr">
+          <dd><b style="color:var(--print);font-weight:500">12 were already on disk.</b> They are shown once, in the folder you had them in. <span class="link">See them</span></dd>
+          <dd><b style="color:var(--print);font-weight:500">9 items have no file.</b> Zotero had only the reference. <span class="link">See them</span></dd>
+          <dd><b style="color:var(--print);font-weight:500">Nothing failed.</b></dd>
+        </dl>
+        <div class="a" style="font-size:13px">Your Zotero notes are in ~/Leafdesk/zotero/notes, one Markdown file per item.</div>
+      </aside>
+    </div>
+  </div>
+</div>
+</div>
+<ul class="say">
+<li>While it runs, items appear in the list as they are read, and the status line counts: "612 of 987 items". You can read while it works.</li>
+<li>The receipt replaces the book margin until you select a book. It is also kept as a file, <code>~/Leafdesk/zotero/import-2026-12-10.md</code>.</li>
+<li>Every number is "of" Zotero's own count. Anything that did not come across is listed by name with the reason, never summarised.</li>
+<li>Collections become a sidebar group called From Zotero. They are saved searches over a tag in each record, not folders, so no file moves.</li>
+<li>If the engine cannot yet leave files in place, the first choice is hidden and the sheet says only what the copy needs. The copy-or-leave question is open in REQUIREMENTS.md.</li>
+</ul>
+</div>
+</body>
+</html>

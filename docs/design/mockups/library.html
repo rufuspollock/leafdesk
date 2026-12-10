@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafdesk library mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leafdesk.css">
+</head>
+<body>
+<div class="sheet">
+<h1>Library</h1>
+<p class="say">The window opens here. Folders you have pointed at are down the left, by their own names. The list is every book in them. Selecting a book opens its margin on the right: where the file is, and your latest notes in it. Books and counts are illustrative.</p>
+
+<div class="scroll">
+<div class="win" id="list">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <div class="item">Added lately <em>12</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+    <div class="item"><span>Zotero<small>~/Zotero/storage</small></span><em>975</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>12</em></div>
+    <div class="foot">Add a folder…</div>
+  </nav>
+  <div class="main">
+    <div class="bar">
+      <div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div>
+      <div class="seg"><b>List</b><span>Covers</span></div>
+    </div>
+    <div class="body">
+      <div class="list">
+        <div class="h">All books</div>
+        <div class="sub">1,284 in 4 folders · <span>sorted by last opened</span></div>
+        <div class="row sel"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div><div class="prog"><i style="width:27%"></i></div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+        <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div><div class="prog"><i style="width:64%"></i></div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">The Tragedy of the Commons</div><div class="a">Garrett Hardin · 1968 · Science</div></div><div class="where">Zotero · PDF</div><div class="n">4 notes</div></div>
+        <div class="row"><i class="cv c2"></i><div><div class="t">Seeing Like a State</div><div class="a">James C. Scott · 1998</div></div><div class="where">library · EPUB</div><div class="n">12 notes</div></div>
+        <div class="row"><i class="cv c5"></i><div><div class="t">A Pattern Language</div><div class="a">Christopher Alexander and others · 1977</div></div><div class="where">Zotero · PDF</div><div class="n"></div></div>
+        <div class="row"><i class="cv paper"></i><div><div class="t">The Problem of Social Cost</div><div class="a">R. H. Coase · 1960 · Journal of Law and Economics</div></div><div class="where">papers · PDF</div><div class="n">2 notes</div></div>
+        <div class="row"><i class="cv c10"></i><div><div class="t">The Wealth of Networks</div><div class="a">Yochai Benkler · 2006</div></div><div class="where">library · EPUB</div><div class="n">9 notes</div></div>
+        <div class="row"><i class="cv c6"></i><div><div class="t">The Gift</div><div class="a">Lewis Hyde · 1983</div></div><div class="where">library · EPUB</div><div class="n"></div></div>
+        <div class="row"><i class="cv c12"></i><div><div class="t">The Great Transformation</div><div class="a">Karl Polanyi · 1944</div></div><div class="where">Zotero · EPUB</div><div class="n">18 notes</div></div>
+      </div>
+      <aside class="lmargin">
+        <i class="big c4"><b>Walden</b><u>Henry David Thoreau</u></i>
+        <div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div>
+        <div><span class="btn">Continue reading</span></div>
+        <dl class="kv">
+          <dt>File</dt><dd>~/src/life-itself/library/thoreau-walden/</dd>
+          <dt>Kind</dt><dd>Markdown book, 18 chapters</dd>
+          <dt>Notes</dt><dd>walden.notes.md, beside the book</dd>
+        </dl>
+        <div>
+          <div class="hand">Deliberately: the same word he gives for why he went to the woods.<small>Reading · yesterday</small></div>
+          <div class="hand">Is this true of papers too, or only of books that were slow to write?<small>Reading · yesterday</small></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+</div>
+<ul class="say">
+<li>One row is a cover, title, author and year, where it lives, and how many notes you have made. Your notes are the only blue.</li>
+<li>A paper with no cover gets a small drawn page. A book you have started shows a thin progress line.</li>
+<li>Details are never typed into a form. To correct one, click it in the margin and type.</li>
+<li>The file path is real text: click to show the file in Finder, right-click to copy.</li>
+</ul>
+
+<h2>Covers</h2>
+<p class="say">The same library as a wall, for when you want to see it. The sidebar and the find bar do not change. Papers and Markdown books without cover art get a set title page, so nothing is a grey box.</p>
+<div class="scroll">
+<div class="win" id="covers">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <div class="item">Added lately <em>12</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+    <div class="item"><span>Zotero<small>~/Zotero/storage</small></span><em>975</em></div>
+    <div class="item"><span>Inbox<small>~/Leafdesk/inbox</small></span><em>12</em></div>
+    <div class="foot">Add a folder…</div>
+  </nav>
+  <div class="main">
+    <div class="bar">
+      <div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div>
+      <div class="seg"><span>List</span><b>Covers</b></div>
+    </div>
+    <div class="body">
+      <div class="list">
+        <div class="h">All books</div>
+        <div class="sub">1,284 in 4 folders · <span>sorted by last opened</span></div>
+        <div class="wall">
+          <div class="bk"><i class="c4"><b>Walden</b><u>Thoreau</u></i><div class="t">Walden</div><div class="a">Thoreau</div></div>
+          <div class="bk"><i class="c1"><b>Governing the Commons</b><u>Ostrom</u></i><div class="t">Governing the Commons</div><div class="a">Ostrom</div></div>
+          <div class="bk"><i class="typo">The Tragedy of the Commons<small>Hardin · 1968</small></i><div class="t">The Tragedy of the Commons</div><div class="a">Hardin</div></div>
+          <div class="bk"><i class="c2"><b>Seeing Like a State</b><u>Scott</u></i><div class="t">Seeing Like a State</div><div class="a">Scott</div></div>
+          <div class="bk"><i class="c5"><b>A Pattern Language</b><u>Alexander</u></i><div class="t">A Pattern Language</div><div class="a">Alexander</div></div>
+          <div class="bk"><i class="typo">The Problem of Social Cost<small>Coase · 1960</small></i><div class="t">The Problem of Social Cost</div><div class="a">Coase</div></div>
+          <div class="bk"><i class="c10"><b>The Wealth of Networks</b><u>Benkler</u></i><div class="t">The Wealth of Networks</div><div class="a">Benkler</div></div>
+          <div class="bk"><i class="c6"><b>The Gift</b><u>Hyde</u></i><div class="t">The Gift</div><div class="a">Hyde</div></div>
+          <div class="bk"><i class="c12"><b>The Great Transformation</b><u>Polanyi</u></i><div class="t">The Great Transformation</div><div class="a">Polanyi</div></div>
+          <div class="bk"><i class="c8"><b>Sacred Economics</b><u>Eisenstein</u></i><div class="t">Sacred Economics</div><div class="a">Eisenstein</div></div>
+          <div class="bk"><i class="c7"><b>Small Is Beautiful</b><u>Schumacher</u></i><div class="t">Small Is Beautiful</div><div class="a">Schumacher</div></div>
+          <div class="bk"><i class="c11"><b>Debt</b><u>Graeber</u></i><div class="t">Debt</div><div class="a">Graeber</div></div>
+          <div class="bk"><i class="typo">The Nature of the Firm<small>Coase · 1937</small></i><div class="t">The Nature of the Firm</div><div class="a">Coase</div></div>
+          <div class="bk"><i class="c9"><b>Tools for Conviviality</b><u>Illich</u></i><div class="t">Tools for Conviviality</div><div class="a">Illich</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<h2>Find</h2>
+<p class="say">⌘K from anywhere, including while reading. It searches titles, authors and the words inside every book at once, and answers as you type. Return opens the book at the passage. Pasting a link, a DOI or an ISBN here adds it (see Adding).</p>
+<div class="scroll">
+<div class="win short" id="find">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <nav class="side">
+    <h6>Library</h6>
+    <div class="item on">All books <em>1,284</em></div>
+    <div class="item">Reading <em>6</em></div>
+    <div class="item">With notes <em>143</em></div>
+    <h6>Folders</h6>
+    <div class="item"><span>library<small>~/src/life-itself/library</small></span><em>214</em></div>
+    <div class="item"><span>papers<small>~/Documents/papers</small></span><em>83</em></div>
+  </nav>
+  <div class="main">
+    <div class="bar"><div class="find"><span>Find a book, an author or a phrase</span><kbd>⌘K</kbd></div><div class="seg"><b>List</b><span>Covers</span></div></div>
+    <div class="body"><div class="list"><div class="h">All books</div><div class="sub">1,284 in 4 folders</div>
+      <div class="row"><i class="cv c4"></i><div><div class="t">Walden</div><div class="a">Henry David Thoreau · 1854</div></div><div class="where">library · Markdown</div><div class="n">7 notes</div></div>
+      <div class="row"><i class="cv c1"></i><div><div class="t">Governing the Commons</div><div class="a">Elinor Ostrom · 1990</div></div><div class="where">library · EPUB</div><div class="n">31 notes</div></div>
+      <div class="row"><i class="cv c2"></i><div><div class="t">Seeing Like a State</div><div class="a">James C. Scott · 1998</div></div><div class="where">library · EPUB</div><div class="n">12 notes</div></div>
+      <div class="row"><i class="cv c5"></i><div><div class="t">A Pattern Language</div><div class="a">Christopher Alexander and others · 1977</div></div><div class="where">Zotero · PDF</div><div class="n"></div></div>
+    </div></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="cmd" style="top:70px">
+    <div class="q">read deliberately<em>3 of 1,284 · 14 ms</em></div>
+    <div class="res on"><div class="t">Walden</div><div class="y">Thoreau · 1854</div><div class="x">Books must be <mark>read</mark> as <mark>deliberately</mark> and reservedly as they were written.</div><div class="w">Reading · ~/src/life-itself/library/thoreau-walden/</div></div>
+    <div class="res"><div class="t">How to Read a Book</div><div class="y">Adler · 1940</div><div class="x">…the reader who <mark>reads deliberately</mark> asks questions of the book as he goes…</div><div class="w">Chapter 5 · ~/Zotero/storage/8KJ2QF/adler-how-to-read.epub</div></div>
+    <div class="res"><div class="t">Walden <span class="tagnew">your note</span></div><div class="y">Thoreau · 1854</div><div class="x hand" style="font-size:14px"><mark>Deliberately</mark>: the same word he gives for why he went to the woods.</div><div class="w">walden.notes.md</div></div>
+    <div class="hint"><span>↵ Open at the passage</span><span>⌘↵ Show in Finder</span><span>esc Close</span></div>
+  </div>
+</div>
+</div>
+</div>
+</body>
+</html>
