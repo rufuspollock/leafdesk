@@ -1,0 +1,21 @@
+{
+  "siteName": "Leafdesk",
+  "description": "A desktop reader for books, papers and the notes you keep in their margins.",
+  "logo": "/icon.svg",
+  "favicon": "/icon.svg",
+  "image": "/reader.jpg",
+  "nav": {
+    "title": "Leafdesk",
+    "links": [{"name": "Product guide", "href": "/product"}, {"name": "Roadmap", "href": "/roadmap"}],
+    "cta": {"name": "Build for Mac", "href": "/#install"}
+  },
+  "theme": {"defaultMode": "light", "showModeSwitch": false},
+  "showSidebar": false,
+  "showToc": false,
+  "showBacklinks": false,
+  "showEditLink": false,
+  "showComments": false,
+  "showBuiltWithButton": false,
+  "syntaxMode": "md",
+  "head": "<script src=\"/js/theme.js\" defer></script>"
+}

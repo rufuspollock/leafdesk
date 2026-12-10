@@ -2,6 +2,8 @@
 
 A free, open-source Mac reader for EPUBs, Markdown books and PDF papers. Open a file from Finder, drag it into the window, or start with a path in the terminal. The first launch opens a short sample you can annotate.
 
+[Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Flowershow website source](site/index.md)
+
 ![Leafdesk with a saved passage and its margin note](site/reader.jpg)
 
 ## Run
@@ -15,6 +17,8 @@ cargo run --release -- path/to/book.epub
 Build the Mac application with `./scripts/package-macos.sh`, then open `dist/Leafdesk.app`. To put the CLI on your path, install with `cargo install --locked --path .`.
 
 ## Read and annotate
+
+Use the **DataDeck / Serif** switch in the title bar to change the reading face and window appearance. The choice persists on this device.
 
 Select words on the page, then choose **Highlight** or **Add note**. Save a written note with **⌘Return**. Open **Marginalia** to jump back to a passage or edit its note. Use **Contents**, the chapter arrows, and **A− / A+** in the footer to navigate and adjust the reading size. **⌘O** opens a file. **⌘L** opens the library and focuses its search field.
 
@@ -47,6 +51,8 @@ To move a library, copy or commit the books, their linked assets and the JSON si
 
 Rust and GPUI provide the window, library and commands. An embedded WebKit surface handles text layout and selection, and PDFKit renders PDF pages. Search uses SQLite FTS5. Run `cargo test --locked` and `./scripts/test-reader-surface.sh`. The latter runs a native WebKit interaction test on macOS.
 
-The local landing page is in [site/index.html](site/index.html). See [the prototype brief](docs/plans/2026-12-10-reader.md) and Beads epic `leaf-mpn`.
+The Flowershow homepage is [site/index.md](site/index.md). Preview the site with `python3 scripts/preview-site.py` and open `http://127.0.0.1:8764`. See [the prototype brief](docs/plans/2026-12-10-reader.md) and Beads epic `leaf-mpn`.
+
+The product guide and roadmap are the website’s source documents. Run `scripts/build-site-docs.sh` with Pandoc installed after editing them.
 
 Licensed under Apache 2.0. Bundled fonts have separate SIL Open Font Licenses.
