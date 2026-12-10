@@ -30,8 +30,10 @@ The page is yours. You can add headings and sections, write paragraphs between n
 
 Rules that follow from this:
 
-- **A comment** is the text under a tagged quotation, up to the next tagged quotation, the next heading, a horizontal rule (`---`) or the end of the page. A quotation of your own without a Leafdesk tag is just part of the text.
-- **Deleting a tagged quotation**, or its tag, removes the highlight from the book. The words you leave behind stay on the page as ordinary prose.
+- **A comment** is the text under a tagged quotation, up to the next tagged quotation, the next heading, a horizontal rule (`---`) or the end of the page. A quotation of your own without a Leafdesk tag is just part of the text, and nothing inside a code block counts as structure.
+- **What the page says wins.** If you reword a comment on the page, that is the comment, whatever the app had stored.
+- **The tag** may end any line of the quotation, so an attribution line can follow it, or stand on its own line just below.
+- **Deleting a tagged quotation**, or its tag, removes the highlight from the book. The words you leave behind stay on the page as ordinary prose. Its line in the locator file is kept, so putting the tag back on a quotation restores the highlight. A highlight removed in the app is removed from both files.
 - **Editing the quotation on the page** changes what you read there and nothing else. The highlighted passage itself is recorded in the locator file.
 - Turning pages in the book does not touch the notes page.
 
@@ -45,7 +47,7 @@ Rules that follow from this:
 
 Each note line carries the fields of the W3C Web Annotation `TextQuoteSelector` (`exact`, `prefix`, `suffix`) and `TextPositionSelector` (`start`, `end`), with their W3C names, plus the chapter. Keys Leafdesk does not know are kept, so other tools can add their own (a colour, a page number). One object per line, so that Git can merge it line by line.
 
-A comment that Markdown cannot carry exactly (one that begins with a blank line, say, or contains a line that looks like a heading) is also stored on its note's line as `body`, and that copy is the one the app reads. This is rare and exists so that nothing is ever lost in conversion.
+A comment that Markdown cannot carry exactly (one that ends with a blank line, say, or contains a line that looks like a heading, which is shown escaped as `\# …`) is also stored on its note's line as `body`. The app uses that copy only while the page still shows the same comment; once you edit the comment on the page, the page wins and the stored copy is dropped. It exists so that nothing is lost in conversion.
 
 ## Where the files live
 
@@ -60,7 +62,7 @@ Copy or move the two files together. If the page is lost, the quotations and the
 
 - **Transparent.** Two text files beside the book. No database.
 - **Open.** Markdown, JSON Lines, W3C selector fields. `leafdesk notes-convert --json BOOK` prints a book's notes as a standard W3C Web Annotation page (JSON-LD) at any time.
-- **Transactional.** Each file is written to a temporary copy and swapped in whole, under a lock. A file that would not change is not rewritten. A change to one note changes only that note's lines, so Git history shows what happened. The two files are swapped one after the other, locators first; if the machine dies between the two, the newest highlight is the one at risk.
+- **Transactional.** Each file is written to a temporary copy and swapped in whole, under a lock. A file that would not change is not rewritten, and a page keeps the line endings its editor gave it. A change to one note changes only that note's lines, so Git history shows what happened. The two files are swapped one after the other, locators first; if the machine dies between the two, the newest highlight has its locator saved but is missing from the page until its tag is added.
 
 ## Two devices
 

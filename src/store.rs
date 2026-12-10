@@ -196,6 +196,15 @@ fn read(book: &Book, path: &Path) -> Result<crate::notes::Doc> {
     let found = crate::notes::load(path)
         .with_context(|| format!("Invalid notes file {}", path.display()))?;
     Ok(match found {
+        // A page of the reader's own with no notes in it does not hide an older sidecar.
+        Some(mut doc) if crate::notes::is_bare(&doc, path) => {
+            let old = snapshot(&legacy_sidecar_path(book))?;
+            if doc.notes.is_empty() && !old.notes.is_empty() {
+                doc.notes = old.notes;
+                doc.position = old.position;
+            }
+            doc
+        }
         Some(doc) => doc,
         None => {
             let old = snapshot(&legacy_sidecar_path(book))?;

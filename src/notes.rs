@@ -38,6 +38,10 @@ pub struct Doc {
     seen: HashMap<String, (String, String)>,
     /// Locator keys Leafdesk does not know, by note id.
     extra: HashMap<String, Map<String, Value>>,
+    /// Locator lines whose block id is not on the page, by block id. Kept as they are.
+    orphans: Vec<(String, String)>,
+    /// The page exactly as it was read, to leave its line endings and the file itself alone.
+    original: Option<String>,
 }
 
 impl Doc {
@@ -112,6 +116,14 @@ fn clean(text: &str) -> String {
     text.trim_start_matches('\u{feff}').replace("\r\n", "\n")
 }
 
+/// A page as Leafdesk writes it: cleaned, ending in exactly one newline.
+fn normal(text: &str) -> String {
+    let mut text = clean(text);
+    text.truncate(text.trim_end_matches('\n').len());
+    text.push('\n');
+    text
+}
+
 fn blank(line: &str) -> bool {
     line.trim().is_empty()
 }
@@ -139,6 +151,31 @@ fn trailing_tag(line: &str) -> Option<&str> {
         .then(|| &line[at + 1..])
 }
 
+/// A blockquote line, indented by up to three spaces as Markdown allows.
+fn is_quote(line: &str) -> bool {
+    let rest = line.trim_start_matches(' ');
+    line.len() - rest.len() <= 3 && rest.starts_with('>')
+}
+
+fn is_fence(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
+/// For each line, whether it is a code fence or inside one, where nothing is structure.
+fn fenced(lines: &[&str]) -> Vec<bool> {
+    let mut inside = false;
+    lines
+        .iter()
+        .map(|line| {
+            let fence = is_fence(line);
+            let was = inside;
+            inside ^= fence;
+            was || fence
+        })
+        .collect()
+}
+
 /// A heading or a horizontal rule: where a comment under a quotation stops.
 fn is_break(line: &str) -> bool {
     let line = line.trim();
@@ -150,19 +187,28 @@ fn is_break(line: &str) -> bool {
     marks.len() >= 3 && "-*_".contains(marks[0]) && marks.iter().all(|&c| c == marks[0])
 }
 
-/// For a blockquote starting at `start`: the line after it (and after a block id on its own
-/// line, the other form Obsidian accepts) and the block id it carries.
-fn quote_run<'b>(lines: &[&'b str], start: usize) -> (usize, Option<&'b str>) {
+/// For a blockquote starting at `start`: the line after it and the block id it carries, if
+/// `wanted` accepts one. The id may end any line of the quotation (an attribution may follow
+/// it) or stand on its own line just after, the other form Obsidian accepts.
+fn quote_run<'b>(
+    lines: &[&'b str],
+    start: usize,
+    wanted: &dyn Fn(&str) -> bool,
+) -> (usize, Option<&'b str>) {
     let mut end = start;
-    while end < lines.len() && lines[end].starts_with('>') {
+    while end < lines.len() && is_quote(lines[end]) {
         end += 1;
     }
-    if let Some(tag) = trailing_tag(lines[end - 1]) {
-        return (end, Some(tag));
+    let inside = lines[start..end]
+        .iter()
+        .rev()
+        .find_map(|l| trailing_tag(l).filter(|t| wanted(t)));
+    if inside.is_some() {
+        return (end, inside);
     }
     let next = end + usize::from(lines.get(end).is_some_and(|l| blank(l)));
     match lines.get(next).and_then(|l| l.trim().strip_prefix('^')) {
-        Some(tag) if valid_tag(tag) => (next + 1, Some(tag)),
+        Some(tag) if valid_tag(tag) && wanted(tag) => (next + 1, Some(tag)),
         _ => (end, None),
     }
 }
@@ -176,31 +222,38 @@ enum Segment<'a, 'b> {
     },
 }
 
-/// Splits a page into the notes Leafdesk knows (by block id) and everything else.
+/// Splits a page into the notes Leafdesk knows (by block id) and everything else. A note is
+/// a tagged blockquote and the comment under it, which runs to the next note, heading or
+/// horizontal rule. The first quotation to carry a block id is the note.
 fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<'a, 'b>> {
+    let code = fenced(lines);
     let mut used: HashSet<&str> = HashSet::new();
     let mut out = Vec::new();
     let (mut i, mut text) = (0, 0);
     while i < lines.len() {
-        if !lines[i].starts_with('>') {
+        if code[i] || !is_quote(lines[i]) {
             i += 1;
             continue;
         }
-        let (end, tag) = quote_run(lines, i);
-        let Some(tag) = tag.filter(|t| known.contains(*t) && used.insert(*t)) else {
+        let (end, tag) = quote_run(lines, i, &|t| known.contains(t) && !used.contains(t));
+        let Some(tag) = tag else {
             i = end;
             continue;
         };
+        used.insert(tag);
         if text < i {
             out.push(Segment::Text(&lines[text..i]));
         }
         let mut stop = end;
-        while stop < lines.len() && !is_break(lines[stop]) {
-            let starts_quote =
-                lines[stop].starts_with('>') && (stop == end || !lines[stop - 1].starts_with('>'));
-            if starts_quote {
-                let (next, other) = quote_run(lines, stop);
-                if other.is_some_and(|t| known.contains(t) && !used.contains(t)) {
+        while stop < lines.len() {
+            if code[stop] {
+                stop += 1;
+            } else if is_break(lines[stop]) {
+                break;
+            } else if is_quote(lines[stop]) {
+                let (next, other) =
+                    quote_run(lines, stop, &|t| known.contains(t) && !used.contains(t));
+                if other.is_some() {
                     break;
                 }
                 stop = next;
@@ -221,23 +274,6 @@ fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<
     out
 }
 
-/// A comment line that would be read as the end of the comment or the start of another note.
-fn needs_escape(line: &str) -> bool {
-    is_break(line)
-        || (line.starts_with('>') && trailing_tag(line).is_some())
-        || line.trim().strip_prefix('^').is_some_and(valid_tag)
-}
-
-/// True when a comment can be written on the page and read back exactly.
-fn plain_body(body: &str) -> bool {
-    let lines: Vec<&str> = body.split('\n').collect();
-    body.is_empty()
-        || (!body.contains('\r')
-            && !blank(lines[0])
-            && !blank(lines[lines.len() - 1])
-            && !lines.iter().any(|l| needs_escape(l)))
-}
-
 fn quote_lines(exact: &str, tag: &str) -> Vec<String> {
     let mut lines: Vec<String> = exact
         .split('\n')
@@ -248,23 +284,53 @@ fn quote_lines(exact: &str, tag: &str) -> Vec<String> {
     lines
 }
 
+/// A comment as it is shown on the page: without blank lines at either end, and with any line
+/// that would be read as structure (a heading, a rule, another note's block id, a code fence
+/// left open) escaped so that Markdown shows it literally.
+fn shown(body: &str, known: &HashSet<&str>) -> Vec<String> {
+    let lines: Vec<&str> = body.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let lines = trim_blank(&lines);
+    let balanced = lines.iter().filter(|l| is_fence(l)).count() % 2 == 0;
+    let code = fenced(lines);
+    lines
+        .iter()
+        .zip(code)
+        .map(|(line, code)| {
+            let structure = if balanced && code {
+                false
+            } else {
+                (!balanced && is_fence(line))
+                    || is_break(line)
+                    || (is_quote(line) && trailing_tag(line).is_some_and(|t| known.contains(t)))
+                    || line
+                        .trim()
+                        .strip_prefix('^')
+                        .is_some_and(|t| known.contains(t))
+            };
+            if structure {
+                format!("\\{line}")
+            } else {
+                (*line).to_owned()
+            }
+        })
+        .collect()
+}
+
 /// The lines under a quotation: a blank line, then the comment and another blank line if
 /// there is a comment.
-fn body_lines(body: &str) -> Vec<String> {
-    let lines: Vec<&str> = body.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+fn body_lines(body: &str, known: &HashSet<&str>) -> Vec<String> {
     let mut out = vec![String::new()];
-    for line in trim_blank(&lines) {
-        // Shown literally by Markdown, and no longer a heading, rule or block id to a reader.
-        out.push(if needs_escape(line) {
-            format!("\\{line}")
-        } else {
-            (*line).to_owned()
-        });
-    }
+    out.extend(shown(body, known));
     if out.len() > 1 {
         out.push(String::new());
     }
     out
+}
+
+/// The comment a reader of the page would take from these lines.
+fn read_body<S: AsRef<str>>(lines: &[S]) -> String {
+    let lines: Vec<&str> = lines.iter().map(AsRef::as_ref).collect();
+    trim_blank(&lines).join("\n")
 }
 
 fn text(map: &mut Map<String, Value>, key: &str) -> Result<Option<String>> {
@@ -305,6 +371,7 @@ struct Entry {
     note: Note,
     body: Option<String>,
     extra: Map<String, Value>,
+    line: String,
 }
 
 fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
@@ -331,14 +398,12 @@ fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
                     note,
                     body,
                     extra: std::mem::take(&mut map),
+                    line: line.to_owned(),
                 })
             })()
             .with_context(|| format!("Unreadable locator: {line}"))?;
             // After a merge a note may appear twice. The later line wins.
-            match entries
-                .iter_mut()
-                .find(|e| e.tag == entry.tag || e.note.id == entry.note.id)
-            {
+            match entries.iter_mut().find(|e| e.note.id == entry.note.id) {
                 Some(old) => *old = entry,
                 None => entries.push(entry),
             }
@@ -348,10 +413,10 @@ fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>)> {
 }
 
 impl Doc {
-    fn keep(&mut self, entry: Entry, on_page: Option<String>) {
+    fn keep(&mut self, entry: Entry, body: String, on_page: bool) {
         let mut note = entry.note;
-        note.body = entry.body.or(on_page.clone()).unwrap_or_default();
-        if on_page.is_some() {
+        note.body = body;
+        if on_page {
             self.seen
                 .insert(note.id.clone(), (note.exact.clone(), note.body.clone()));
         }
@@ -363,8 +428,9 @@ impl Doc {
     }
 }
 
-/// Puts a page and its locators together. Notes come in page order; a locator whose block id
-/// is no longer on the page is a note the reader removed.
+/// Puts a page and its locators together. Notes come in page order, and the page is the
+/// authority on what a comment says. A locator whose block id is not on the page is not a
+/// note any more, but its line is kept: putting the block id back restores the highlight.
 fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
     let (position, entries) = parse_locators(locators)?;
     let mut doc = Doc {
@@ -373,32 +439,56 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
     };
     let Some(page) = page else {
         // The page is gone but the locators are not: the quotations can still be recovered.
-        for entry in entries {
-            doc.keep(entry, None);
+        for mut entry in entries {
+            let body = entry.body.take().unwrap_or_default();
+            doc.keep(entry, body, false);
         }
         return Ok(doc);
     };
+    doc.original = Some(page.to_owned());
     let page = clean(page);
     let lines: Vec<&str> = page.split('\n').collect();
-    let mut by_tag: HashMap<String, Entry> =
-        entries.into_iter().map(|e| (e.tag.clone(), e)).collect();
+    let mut by_tag: HashMap<String, Entry> = HashMap::new();
+    for entry in entries {
+        match by_tag.entry(entry.tag.clone()) {
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(entry);
+            }
+            // Two notes were given one block id on different devices. Only one can be found
+            // on the page; the other's locator is kept.
+            std::collections::hash_map::Entry::Occupied(_) => {
+                doc.orphans.push((entry.tag, entry.line))
+            }
+        }
+    }
     let found: Vec<(String, String)> = {
         let known: HashSet<&str> = by_tag.keys().map(String::as_str).collect();
         segments(&lines, &known)
             .into_iter()
             .filter_map(|s| match s {
-                Segment::Note { tag, body, .. } => {
-                    Some((tag.to_owned(), trim_blank(body).join("\n")))
-                }
+                Segment::Note { tag, body, .. } => Some((tag.to_owned(), read_body(body))),
                 Segment::Text(_) => None,
             })
             .collect()
     };
-    for (tag, body) in found {
-        if let Some(entry) = by_tag.remove(&tag) {
-            doc.keep(entry, Some(body));
-        }
+    let tags: Vec<String> = by_tag.keys().cloned().collect();
+    let known: HashSet<&str> = tags.iter().map(String::as_str).collect();
+    for (tag, on_page) in found {
+        let Some(mut entry) = by_tag.remove(&tag) else {
+            continue;
+        };
+        // A stored comment is the exact form of what the page shows (it may begin with a
+        // blank line, say). Once the page says something else, the page is right.
+        let body = match entry.body.take() {
+            Some(stored) if read_body(&shown(&stored, &known)) == on_page => stored,
+            _ => on_page,
+        };
+        doc.keep(entry, body, true);
     }
+    let mut rest: Vec<Entry> = by_tag.into_values().collect();
+    rest.sort_by(|a, b| a.tag.cmp(&b.tag));
+    doc.orphans
+        .extend(rest.into_iter().map(|e| (e.tag, e.line)));
     doc.page = Some(page);
     Ok(doc)
 }
@@ -443,6 +533,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         .unwrap_or_else(|| format!("# Notes on {}\n", meta.title));
     let mut tags = doc.tags.clone();
     let mut taken: HashSet<String> = tags.values().cloned().collect();
+    taken.extend(doc.orphans.iter().map(|(tag, _)| tag.clone()));
     for note in &doc.notes {
         if !tags.contains_key(&note.id) {
             let tag = new_tag(&note.id, &taken, &page);
@@ -458,7 +549,8 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         .map(|n| (tags[&n.id].as_str(), n))
         .collect();
     let mut out: Vec<String> = Vec::new();
-    let mut placed: HashSet<&str> = HashSet::new();
+    // What the page says each note's comment is, to tell whether the locator must carry it.
+    let mut on_page: HashMap<&str, String> = HashMap::new();
     for segment in segments(&lines, &known) {
         match segment {
             Segment::Text(text) => out.extend(text.iter().map(|l| (*l).to_owned())),
@@ -467,7 +559,6 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
                 let Some(note) = by_tag.get(tag) else {
                     continue;
                 };
-                placed.insert(note.id.as_str());
                 let seen = doc.seen.get(&note.id);
                 if seen.is_some_and(|s| s.0 == note.exact) {
                     out.extend(quote.iter().map(|l| (*l).to_owned()));
@@ -475,23 +566,29 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
                     out.extend(quote_lines(&note.exact, tag));
                 }
                 if seen.is_some_and(|s| s.1 == note.body) {
+                    on_page.insert(&note.id, read_body(body));
                     out.extend(body.iter().map(|l| (*l).to_owned()));
                 } else {
-                    out.extend(body_lines(&note.body));
+                    let lines = body_lines(&note.body, &known);
+                    on_page.insert(&note.id, read_body(&lines));
+                    out.extend(lines);
                 }
             }
         }
     }
-    for note in doc.notes.iter().filter(|n| !placed.contains(n.id.as_str())) {
+    for note in &doc.notes {
+        if on_page.contains_key(note.id.as_str()) {
+            continue;
+        }
         if out.last().is_some_and(|l| !l.is_empty()) {
             out.push(String::new());
         }
         out.extend(quote_lines(&note.exact, &tags[&note.id]));
-        out.extend(body_lines(&note.body));
+        let lines = body_lines(&note.body, &known);
+        on_page.insert(&note.id, read_body(&lines));
+        out.extend(lines);
     }
-    let mut page = out.join("\n");
-    page.truncate(page.trim_end_matches('\n').len());
-    page.push('\n');
+    let page = normal(&out.join("\n"));
 
     let mut locators = format!(
         "{{\"leafdesk\":{},\"source\":{},\"edition\":{}}}\n{{\"position\":{}}}\n",
@@ -512,14 +609,18 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
             json(&note.prefix),
             json(&note.suffix)
         ));
-        // A comment the page cannot carry exactly travels here, and this copy is the one read.
-        if !plain_body(&note.body) {
+        // A comment the page cannot carry exactly also travels here.
+        if on_page[note.id.as_str()] != note.body {
             locators.push_str(&format!(",\"body\":{}", json(&note.body)));
         }
         for (key, value) in doc.extra.get(&note.id).into_iter().flatten() {
             locators.push_str(&format!(",{}:{value}", json(key)));
         }
         locators.push_str("}\n");
+    }
+    for (_, line) in &doc.orphans {
+        locators.push_str(line);
+        locators.push('\n');
     }
     (page, locators)
 }
@@ -533,11 +634,20 @@ pub fn load(page: &Path) -> Result<Option<Doc>> {
         Err(e) => Err(anyhow::Error::from(e)),
     };
     let text = read(page)?;
+    // A page still in the single-file format holds its own locators, whatever lies beside it.
+    let single = |text: &str| text.contains("\nleafdesk: notes/") && text.contains(MARK);
     Ok(match (read(&locator_path(page))?, text) {
+        (_, Some(text)) if single(&text) => Some(parse_v1(&text)?),
         (Some(locators), text) => Some(assemble(text.as_deref(), &locators)?),
         (None, Some(text)) => Some(parse_v1(&text)?),
         (None, None) => None,
     })
+}
+
+/// True when a page exists but holds no notes Leafdesk can find and has no locators, so an
+/// older sidecar beside it is still the place the notes are.
+pub fn is_bare(doc: &Doc, page: &Path) -> bool {
+    doc.notes.is_empty() && !locator_path(page).exists()
 }
 
 fn replace(path: &Path, text: &str) -> Result<()> {
@@ -555,16 +665,28 @@ fn replace(path: &Path, text: &str) -> Result<()> {
 /// Saves a work's notes. Each file is swapped in whole, and a file that would not change is
 /// left alone, so turning a page in the book does not touch the notes page.
 pub fn save(doc: &Doc, meta: &Meta, page: &Path) -> Result<()> {
-    let (text, locators) = compose(doc, meta);
+    let (mut text, locators) = compose(doc, meta);
     replace(&locator_path(page), &locators)?;
+    if let Some(original) = &doc.original {
+        if normal(original) == text {
+            return Ok(());
+        }
+        // Keep the page in the form its editor saved it.
+        if original.contains("\r\n") {
+            text = text.replace('\n', "\r\n");
+        }
+        if original.starts_with('\u{feff}') {
+            text.insert(0, '\u{feff}');
+        }
+    }
     replace(page, &text)
 }
 
 /// Reads the single-file format Leafdesk wrote briefly (`leafdesk: notes/1`): a hidden marker
 /// line with the locator above each blockquote. What the reader wrote above the first note
 /// becomes the start of the new page.
-fn parse_v1(source: &str) -> Result<Doc> {
-    let source = clean(source);
+fn parse_v1(raw: &str) -> Result<Doc> {
+    let source = clean(raw);
     let lines: Vec<&str> = source.split('\n').collect();
     let is_marker = |line: &str| {
         let line = line.trim();
@@ -626,7 +748,8 @@ fn parse_v1(source: &str) -> Result<Doc> {
     if !ours && marks.is_empty() {
         // Not a file Leafdesk wrote. It is someone's page, and it stays exactly as it is.
         return Ok(Doc {
-            page: Some(source.clone()),
+            page: Some(normal(&source)),
+            original: Some(raw.to_owned()),
             ..Doc::default()
         });
     }

@@ -157,12 +157,23 @@ fn awkward_text_survives_a_round_trip() {
         ),
         ("x", "^standalone"),
         ("x", "***"),
+        ("x", "```\n# in a fence\n---\n```\nafter"),
+        ("x", "an open fence\n```\n# heading"),
+        ("x", "> pretends to be the next note ^REAL"),
+        ("the next note", ""),
         (
             "last quotation ends in a space ",
             "and so does the last note \t",
         ),
     ];
-    let notes: Vec<Note> = cases.iter().map(|(e, b)| note(e, b)).collect();
+    let mut notes: Vec<Note> = cases.iter().map(|(e, b)| note(e, b)).collect();
+    // One comment quotes the block id the note after it will be given.
+    let at = notes
+        .iter()
+        .position(|n| n.body.ends_with("^REAL"))
+        .unwrap();
+    notes[at + 1].id = "urn:x:real".into();
+    notes[at].body = notes[at].body.replace("REAL", "real");
     let position = Position {
         chapter: 7,
         offset: 0.333_333_34,
@@ -288,12 +299,135 @@ fn the_page_is_the_readers_to_rewrite() {
     assert_eq!(state.notes.len(), 2);
     state.position.offset = 0.5;
     state.save(&book).unwrap();
-    assert!(!fs::read_to_string(&locators).unwrap().contains("Green"));
     assert!(
         fs::read_to_string(&page)
             .unwrap()
             .contains("second thought")
     );
+    // Its locator is kept, so putting the block id back restores the highlight.
+    assert!(fs::read_to_string(&locators).unwrap().contains("Green"));
+    let restored = format!(
+        "{}\n> Green again ^{}\n",
+        fs::read_to_string(&page).unwrap(),
+        tag(0)
+    );
+    fs::write(&page, restored).unwrap();
+    let state = State::load(&book).unwrap();
+    assert_eq!(state.notes.len(), 3);
+    assert_eq!(state.notes[2].exact, "Green");
+}
+
+#[test]
+fn what_is_written_on_the_page_wins_over_what_the_app_stored() {
+    let (_tmp, book, page) = leaf();
+    let locators = locator_path(&page);
+    // The reader's text box hands over a comment with a trailing newline, and one with a
+    // heading in it. Neither can be shown exactly, so the locator carries them too.
+    let mut state = State::load(&book).unwrap();
+    state.notes[0].body = "first thought\n".into();
+    state.notes[1].body = "# Key idea\nthis matters".into();
+    state.save(&book).unwrap();
+    let reloaded = State::load(&book).unwrap();
+    assert_eq!(reloaded.notes, state.notes);
+    let text = fs::read_to_string(&page).unwrap();
+    assert!(text.contains("\n\\# Key idea\nthis matters\n"));
+
+    // Reword one on the page and add a paragraph under it.
+    fs::write(
+        &page,
+        text.replace("first thought", "a better thought\n\nMY PARA"),
+    )
+    .unwrap();
+    let mut state = State::load(&book).unwrap();
+    assert_eq!(state.notes[0].body, "a better thought\n\nMY PARA");
+    assert_eq!(state.notes[1].body, "# Key idea\nthis matters");
+    // Saving anything else leaves that wording alone and stops carrying the old one.
+    state.notes[2].body = "an ending, revised".into();
+    state.save(&book).unwrap();
+    assert!(
+        fs::read_to_string(&page)
+            .unwrap()
+            .contains("a better thought\n\nMY PARA\n")
+    );
+    assert!(
+        !fs::read_to_string(&locators)
+            .unwrap()
+            .contains("first thought")
+    );
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
+}
+
+#[test]
+fn hand_written_structure_under_a_note_is_left_as_written() {
+    let (_tmp, book, page) = leaf();
+    let locators = locator_path(&page);
+    let text = fs::read_to_string(&page).unwrap();
+    let tag = |n: usize| {
+        let line = text.lines().filter(|l| l.starts_with('>')).nth(n).unwrap();
+        line.rsplit('^').next().unwrap().to_owned()
+    };
+    // An attribution after the block id, an indented quotation, a quotation and block id of
+    // one's own, and a code block with a comment line in it.
+    let mine = format!(
+        "# Leaf\r\n\r\n> Green ^{}\r\n> -- the poet, p. 3\r\n\r\nfirst thought\r\n\r\n> a line from elsewhere ^mine\r\n\r\n```sh\r\n# install\r\n> not a quote ^{}\r\n```\r\n\r\n  > gold ^{}\r\n\r\n> gone ^{}\r\n\r\nan ending\r\n\r\n\r\n",
+        tag(0),
+        tag(1),
+        tag(1),
+        tag(2)
+    );
+    fs::write(&page, &mine).unwrap();
+    let mut state = State::load(&book).unwrap();
+    let words: Vec<(&str, &str)> = state
+        .notes
+        .iter()
+        .map(|n| (n.exact.as_str(), n.body.as_str()))
+        .collect();
+    let first = format!(
+        "first thought\n\n> a line from elsewhere ^mine\n\n```sh\n# install\n> not a quote ^{}\n```",
+        tag(1)
+    );
+    assert_eq!(
+        words,
+        [
+            ("Green", first.as_str()),
+            ("gold", ""),
+            ("gone", "an ending")
+        ]
+    );
+
+    // A turned page changes neither the page (line endings included) nor what the locators
+    // say about the comments.
+    state.position.offset = 0.75;
+    state.save(&book).unwrap();
+    assert_eq!(fs::read_to_string(&page).unwrap(), mine);
+    assert!(!fs::read_to_string(&locators).unwrap().contains("\"body\""));
+
+    // Editing another note in the app keeps all of it, still with its line endings.
+    state.notes[2].body = "a new ending".into();
+    state.save(&book).unwrap();
+    assert_eq!(
+        fs::read_to_string(&page).unwrap(),
+        mine.replace("an ending\r\n\r\n\r\n", "a new ending\r\n")
+    );
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
+}
+
+#[test]
+fn an_older_sidecar_is_still_read_beside_a_page_of_ones_own() {
+    let (tmp, path) = orchard();
+    fs::write(
+        tmp.path().join("orchard.md.notes.md"),
+        "Thoughts on the orchard.\n",
+    )
+    .unwrap();
+    let book = crate::book::load(&path).unwrap();
+    let mut state = State::load(&book).unwrap();
+    assert_eq!(state.notes.len(), 4);
+    state.position.offset = 0.9;
+    state.save(&book).unwrap();
+    let page = fs::read_to_string(tmp.path().join("orchard.md.notes.md")).unwrap();
+    assert!(page.starts_with("Thoughts on the orchard.\n\n> Nobody wrote"));
+    assert_eq!(State::load(&book).unwrap().notes, state.notes);
 }
 
 #[test]
