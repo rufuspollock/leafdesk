@@ -2,7 +2,7 @@
 
 The design lives in [docs/design](docs/design/README.md): the feel, the chosen direction (Margin: the book is printed in black, everything you add is in blue ink), colour, type, spacing, motion, and mockups of the library, the reading page, adding and Zotero import, and the site home. It replaces the DataDeck and Serif themes described here before 10 December 2026.
 
-The site source in `site/` was rebuilt to this design on 11 December 2026. The app still wears the old look until phase 3 rebuilds it.
+The site source in `site/` was rebuilt to this design on 11 December 2026 and published, with Rufus's yes, at https://leafdesk-rufuspollock.flowershow.me. Republish with `fl --yes ./site`. The app still wears the old look until phase 3 rebuilds it.
 
 ## Flowershow
 
