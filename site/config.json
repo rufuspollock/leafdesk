@@ -1,11 +1,11 @@
 {
-  "siteName": "Leafdesk",
-  "description": "A light, beautiful library and reader for the books and papers you own, read where they already live.",
+  "siteName": "LeafDesk",
+  "description": "A light, beautiful reader for the books and papers you own, read and annotated where they already live.",
   "logo": "/icon.svg",
   "favicon": "/icon.svg",
   "image": "/reader.jpg",
   "nav": {
-    "title": "Leafdesk",
+    "title": "LeafDesk",
     "links": [
       {
         "name": "Vision",
@@ -25,8 +25,8 @@
       }
     ],
     "cta": {
-      "name": "Build it for Mac",
-      "href": "/#build"
+      "name": "Download for Mac",
+      "href": "/#download"
     }
   },
   "theme": {

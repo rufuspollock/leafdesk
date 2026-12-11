@@ -24,6 +24,8 @@ Ruled out: Octavo (Octavo Reader is an Obsidian EPUB and PDF reader, a direct cl
 
 **How far to trust this.** Checks were run on 10 December 2026 by web search and RDAP lookups, plus a GitHub search for Carrel only. No App Store or trademark search was done, and .io results are unreliable. Before any rename, check the chosen name by hand in the App Store, on GitHub and at a registrar. Because this is not being promoted to a market, a subdomain of a site Rufus already owns is a fine home, and the domain should not decide the name.
 
+On 11 December 2026 Rufus asked for a capital D: **LeafDesk**. The website uses it now; the app, its file names and these documents still say Leafdesk until the brand is reworked. He also said the positioning is about reading and annotating with your library, not about being a library, and that it is built to replace Zotero and Apple Books; the brand work will take that up.
+
 ## Character
 
 In Rufus's words: fast, simple, but also powerful. More important than any of those, it integrates with what you already have and does not force everything into another tool. It soaks up: you point it at a folder and it finds what is there. The redesign should make that feeling visible.

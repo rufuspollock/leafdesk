@@ -6,7 +6,7 @@ showToc: false
 
 <article class="leaf-guide">
 <h1>Your library, where it already lives</h1>
-<p>Leafdesk is a light, beautiful library and reader for the books and papers you own. You read and annotate them where they already sit on disk, and everything the app knows about them is kept as Markdown you can open without it. It is built to replace Zotero for one person first: its author.</p>
+<p>LeafDesk is a light, beautiful library and reader for the books and papers you own. You read and annotate them where they already sit on disk, and everything the app knows about them is kept as Markdown you can open without it. It is built to replace Zotero for one person first: its author.</p>
 <p>It is also a first, personal step towards something larger, which Rufus calls unified text: a world where the texts you have, and in time the world's open and public-domain texts, are at your fingertips and connected to each other.</p>
 <h2>Who it is for</h2>
 <p>Someone with a large collection of EPUBs and PDFs spread across folders, who writes in Obsidian, keeps work in Git, and does research alongside an AI. Someone who has used Zotero for years, respects it, and wants something lighter. Today that is Rufus. If it works for him it may suit people like him, but it is not being shaped for a market.</p>
@@ -28,7 +28,7 @@ showToc: false
 <p><strong>Markdown books.</strong> A book can be a Markdown file or a folder of them, and that is a first-class format here, not a fallback. Markdown is far easier than EPUB for AI and other tools to work with, so the app can convert an EPUB to Markdown and read either.</p>
 <p><strong>Adding.</strong> Quick. Drop a file or paste a link. Title, authors, year and identifiers are filled in automatically, by lookup and by AI. There is no form.</p>
 <p><strong>Zotero import.</strong> Bring a whole Zotero library across in one go: items, files, collections and annotations.</p>
-<p><strong>Storage.</strong> Text can live in Git. Large files go to storage you control, such as Cloudflare R2 or Git LFS. There is no Leafdesk account and nothing to rent.</p>
+<p><strong>Storage.</strong> Text can live in Git. Large files go to storage you control, such as Cloudflare R2 or Git LFS. There is no LeafDesk account and nothing to rent.</p>
 <p><strong>Connected texts.</strong> Once books exist as Markdown they can link to each other. Over time, a footnote that cites another book in your library becomes a link that opens it. This is the first step towards unified text: one connected body of writing instead of a shelf of sealed files.</p>
 <h2>Where things live</h2>
 <p>One rule, so that nothing is hidden:</p>
@@ -42,7 +42,7 @@ showToc: false
 <h2>What it is not</h2>
 <ul>
 <li>Not a container. A book already on disk never has to be copied in to be read or annotated.</li>
-<li>Not a notes app. Obsidian does that; Leafdesk writes files Obsidian can open.</li>
+<li>Not a notes app. Obsidian does that; LeafDesk writes files Obsidian can open.</li>
 <li>Not a citation engine for word processors.</li>
 <li>Not a read-later queue, a feed reader or a bookshop, and it does not open DRM-locked books.</li>
 <li>Not a hosted service, and not a product chasing users. It has to work really well for one person.</li>
