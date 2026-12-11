@@ -25,7 +25,7 @@ The SQLite catalog and device preferences live in the app’s local data directo
 
 ## Git for records, ordinary files for attachments
 
-A Git repository in the vault can track the small Markdown records and notes files under `Sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. A new vault gets a `.gitattributes` line (`*.notes.md merge=union`) so notes added on two devices merge without a conflict; add that line by hand to an older vault. If both devices edited the same note, both wordings are kept in it for you to tidy.
+A Git repository in the vault can track the small Markdown records and notes files under `Sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. A new vault gets `.gitattributes` lines (`*.notes.md merge=union` and `*.notes.jsonl merge=union`) so notes added on two devices merge without a conflict; add those lines by hand to an older vault. If both devices edited the same comment, both wordings are kept for you to tidy.
 
 For the attachments, the simplest single-Mac setup is to keep `Files/` on disk with your normal backup. For a second desktop, choose a dedicated folder in a configured Google Drive or Cloudflare R2 remote. Leafdesk delegates explicit transfers to rclone. The examples below assume you have already configured a remote named `drive` and selected the intended vault.
 
@@ -43,6 +43,35 @@ leafdesk index /path/to/clone/Sources
 ```
 
 For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, such as `r2:my-private-bucket/Reading/Files`. Each command copies one direction, retains destination-only files and asks rclone to reject modifications to existing files. It can be retried after an interruption. This is manual desktop transfer. Background sync and iPhone conflict resolution are future features. Git LFS is an alternative if you want to maintain large-file hosting and change your vault’s ignore rules.
+
+## Your own bucket, with this Mac as a cache
+
+The step beyond manual copying: a bucket you own holds every file of the library, and `Files/` on each machine is only a cache of it. Any S3-compatible store works; Cloudflare R2 is the one this is built for. There is no Leafdesk account.
+
+Set it up once per library. The settings are a small `storage.json` in the library folder, in Git with the records, so a second machine picks them up from a clone.
+
+```sh
+leafdesk storage set --r2-account YOUR_ACCOUNT_ID --bucket leafdesk
+leafdesk storage login
+```
+
+The two keys for the bucket are secrets, so they are not in that file. Leafdesk reads them from `LEAFDESK_STORAGE_ACCESS_KEY_ID` and `LEAFDESK_STORAGE_SECRET_ACCESS_KEY`. `leafdesk storage login`, run once with those set, saves them in the macOS keychain so the app can fetch files when started from the Dock.
+
+```sh
+leafdesk files status          # what is here, what is only in the bucket, what is not stored yet
+leafdesk files push            # store every file that is not in the bucket yet
+leafdesk files evict --all     # free this disk: remove local copies the bucket has
+leafdesk files fetch --all     # bring everything back, e.g. before a flight
+```
+
+`fetch` and `evict` also take records, to bring back or free particular works.
+
+- **Opening a work whose file is not here fetches it first.** The record, its notes and its place in the library are always on this machine; only the big file comes and goes.
+- **Nothing is removed unless the bucket has the same file.** A file is checked against the hash and size written in its record when it was stored, and against the bucket, before the local copy goes. A download is checked the same way.
+- **The records say what is stored.** A stored file's record gains `attachment_sha256` and `attachment_size`. There is no other list to keep in step.
+- **Books you read in place are left alone.** A file that lives in a folder of yours is never uploaded or removed.
+
+Not there yet: storing a file automatically the moment it is added, pinning works to keep offline, and removing the least-used files on its own when the disk is short.
 
 ## Books for testing
 

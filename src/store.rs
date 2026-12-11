@@ -1,4 +1,5 @@
-//! Notes and reading position for a work, kept in a Markdown file beside it (see `notes`).
+//! Notes and reading position for a work, kept in a Markdown page and a small locator file
+//! beside it (see `notes`).
 //! Older JSON-LD annotation pages are still read, and can be produced on request. Their
 //! application-specific position and chapter properties use a separate namespace from W3C
 //! Web Annotation.
@@ -8,7 +9,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, Write};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -138,7 +139,8 @@ pub fn legacy_sidecar_path(book: &Book) -> PathBuf {
 /// already there or, for a write, when the work's own folder cannot be written to.
 fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
     let near = beside(book, crate::notes::FOLDER_FILE, crate::notes::SUFFIX);
-    if near.exists() {
+    let exists = |page: &Path| page.exists() || crate::notes::locator_path(page).exists();
+    if exists(&near) {
         return near;
     }
     let Some(library) = library else { return near };
@@ -151,7 +153,7 @@ fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
         near.parent()
             .is_some_and(|d| tempfile::tempfile_in(d).is_ok())
     };
-    if away.exists() || (for_write && !writable()) {
+    if exists(&away) || (for_write && !writable()) {
         away
     } else {
         near
@@ -189,17 +191,26 @@ pub fn json_ld(book: &Book, notes: &[Note], position: Position) -> Result<String
     Ok(serde_json::to_string_pretty(&page(book, &snapshot))?)
 }
 
-/// Reads the Markdown notes file, or the older JSON-LD sidecar when there is none.
+/// Reads the notes page and its locators, or the older JSON-LD sidecar when there are none.
 fn read(book: &Book, path: &Path) -> Result<crate::notes::Doc> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => crate::notes::parse(&text)
-            .with_context(|| format!("Invalid notes file {}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+    let found = crate::notes::load(path)
+        .with_context(|| format!("Invalid notes file {}", path.display()))?;
+    Ok(match found {
+        // A page of the reader's own with no notes in it does not hide an older sidecar.
+        Some(mut doc) if crate::notes::is_bare(&doc, path) => {
             let old = snapshot(&legacy_sidecar_path(book))?;
-            Ok(crate::notes::Doc::new(old.notes, old.position))
+            if doc.notes.is_empty() && !old.notes.is_empty() {
+                doc.notes = old.notes;
+                doc.position = old.position;
+            }
+            doc
         }
-        Err(e) => Err(e.into()),
-    }
+        Some(doc) => doc,
+        None => {
+            let old = snapshot(&legacy_sidecar_path(book))?;
+            crate::notes::Doc::new(old.notes, old.position)
+        }
+    })
 }
 
 fn snapshot(path: &Path) -> Result<Snapshot> {
@@ -393,12 +404,7 @@ impl State {
         if self.position != baseline.position {
             disk.position = self.position
         }
-        let mut temp =
-            tempfile::NamedTempFile::new_in(path.parent().context("No annotation directory")?)?;
-        temp.write_all(crate::notes::render(&disk, &crate::notes::Meta::of(book)).as_bytes())?;
-        temp.as_file().sync_all()?;
-        temp.persist(&path)
-            .with_context(|| format!("Could not save annotations to {}", path.display()))?;
+        crate::notes::save(&disk, &crate::notes::Meta::of(book), &path)?;
         *baseline = Snapshot {
             notes: self.notes.clone(),
             position: self.position,
@@ -448,7 +454,12 @@ mod tests {
         assert_eq!(restored.position, a.position);
         let markdown = std::fs::read_to_string(sidecar_path(&book)).unwrap();
         assert!(sidecar_path(&book).ends_with("Café.md.notes.md"));
-        assert!(markdown.contains("\n> café\n\nSecond occurrence\n"));
+        assert!(markdown.contains("\n> café ^"));
+        assert!(markdown.contains("\n\nSecond occurrence\n"));
+        assert!(
+            !markdown.contains("urn:uuid"),
+            "the page carries no machinery"
+        );
         assert!(!markdown.contains(tmp.path().to_str().unwrap()));
         let json: serde_json::Value =
             serde_json::from_str(&json_ld(&book, &restored.notes, restored.position).unwrap())
@@ -461,6 +472,11 @@ mod tests {
         std::fs::copy(&path, copy.path().join("Café.md")).unwrap();
         let moved = crate::book::load(&copy.path().join("Café.md")).unwrap();
         std::fs::copy(sidecar_path(&book), sidecar_path(&moved)).unwrap();
+        std::fs::copy(
+            crate::notes::locator_path(&sidecar_path(&book)),
+            crate::notes::locator_path(&sidecar_path(&moved)),
+        )
+        .unwrap();
         assert_eq!(State::load(&moved).unwrap().notes, restored.notes);
     }
 

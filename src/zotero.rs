@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 mod export;
 mod html;
 mod sqlite;
+mod web;
+pub use web::Web;
 #[cfg(test)]
 mod tests;
 
@@ -70,6 +72,9 @@ pub(crate) struct Attachment {
     pub linked: bool,
     pub url: Option<String>,
     pub annotations: Vec<Annotation>,
+    /// Where Zotero's servers keep the file, such as `users/1/items/ABCD2345`, and its MD5.
+    pub remote: Option<String>,
+    pub md5: Option<String>,
 }
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Annotation {
@@ -148,6 +153,10 @@ pub struct Options {
     pub auto_tags: bool,
     /// Zotero's "linked attachment base directory", for `attachments:` paths.
     pub attachment_base: Option<PathBuf>,
+    /// Fetch files Zotero has not downloaded to this machine from its servers.
+    pub fetch: Option<Web>,
+    /// Send each imported file to the library's own storage and free the local copy.
+    pub offload: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -162,6 +171,10 @@ pub struct Report {
     pub new_annotations: usize,
     /// Annotations saved as editable margin notes; the rest are quoted in the record.
     pub margin_notes: usize,
+    /// Files fetched from Zotero's servers by this run.
+    pub fetched: usize,
+    /// Files sent to the library's storage and removed from this machine by this run.
+    pub offloaded: usize,
     pub warnings: Vec<String>,
 }
 impl Report {
@@ -444,9 +457,14 @@ struct Writer<'a> {
     /// only what is new in Zotero and never restores something the reader deleted.
     ledger: BTreeSet<String>,
     had_ledger: bool,
+    fetch: Option<Web>,
+    /// Set when files are to be sent to the library's storage as they arrive.
+    store: Option<crate::storage::Store>,
     report: Report,
 }
 const LEDGER: &str = "zotero-import.json";
+/// Where a file fetched from Zotero waits, inside `Files/`, until it is given its name.
+const INCOMING: &str = ".incoming";
 
 /// Import into the library folder at `root`. Safe to run again: existing records, files,
 /// collection pages and notes are left as they are.
@@ -508,6 +526,13 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
             existing.insert(key.to_owned(), stem.to_owned());
         }
     }
+    let store = match options.offload {
+        true => Some(
+            crate::storage::Store::open(&root)?
+                .context("--offload needs storage set up first. See leafdesk storage set.")?,
+        ),
+        false => None,
+    };
     let ledger_path = root.join(LEDGER);
     let old_ledger = fs::read(&ledger_path).ok();
     let ledger: BTreeSet<String> = match &old_ledger {
@@ -525,6 +550,8 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         elsewhere,
         zotero_dirs,
         had_ledger: old_ledger.is_some(),
+        fetch: options.fetch.clone(),
+        store,
         ledger,
         report: Report {
             source: source.counts(),
@@ -543,6 +570,7 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
                 .warnings
                 .push(format!("“{}” was not imported: {e:#}", item.title));
         }
+        let _ = fs::remove_dir_all(writer.root.join("Files").join(INCOMING));
     }
     writer.collections()?;
     let text = serde_json::to_string_pretty(&serde_json::json!({
@@ -624,18 +652,78 @@ impl Writer<'_> {
         Ok(Placed::Copied)
     }
 
-    fn count(&mut self, placed: Placed) {
+    /// Copy or link a file into `Files/` once. A file an earlier run brought in is left as it
+    /// is, including when it has since been moved to storage.
+    fn keep(&mut self, attachment: &Attachment, name: &str) -> Result<()> {
+        let key = format!("f:{}", attachment.uid);
+        if !self.ledger.contains(&key) {
+            match self.place(attachment, name)? {
+                Placed::Copied => self.report.copied += 1,
+                Placed::Linked => self.report.linked += 1,
+                Placed::Present => {}
+            }
+            self.ledger.insert(key);
+        }
         self.report.imported.files += 1;
-        match placed {
-            Placed::Copied => self.report.copied += 1,
-            Placed::Linked => self.report.linked += 1,
-            Placed::Present => {}
+        Ok(())
+    }
+
+    /// Fetch from Zotero's servers the files of this item that are not on this machine.
+    fn fetch_missing(&mut self, item: &mut Item) {
+        for a in &mut item.attachments {
+            let had = self.ledger.contains(&format!("f:{}", a.uid));
+            if a.kind != AttachmentKind::File || a.present() {
+                continue;
+            }
+            let mut have = had;
+            if let (false, Some(web), Some(remote), Some(name)) = (
+                had,
+                &self.fetch,
+                &a.remote,
+                a.file.as_ref().and_then(|p| p.file_name()),
+            ) {
+                let target = self
+                    .root
+                    .join("Files")
+                    .join(INCOMING)
+                    .join(&sha(a.uid.as_bytes())[..12])
+                    .join(name);
+                match web.file(remote, &target, a.md5.as_deref()) {
+                    Ok(()) => {
+                        a.file = Some(target);
+                        a.linked = false;
+                        self.report.fetched += 1;
+                        have = true;
+                    }
+                    Err(e) => self.report.warnings.push(format!(
+                        "{}: {} could not be fetched from Zotero: {e:#}",
+                        item.title,
+                        name.to_string_lossy()
+                    )),
+                }
+            }
+            if have {
+                // Zotero did not have it on this machine, and the library does all the same.
+                self.report.source.files += 1;
+                self.report.source.missing_files =
+                    self.report.source.missing_files.saturating_sub(1);
+            }
         }
     }
 
-    fn item(&mut self, item: &Item) -> Result<()> {
+    fn item(&mut self, original: &Item) -> Result<()> {
+        let mut fetched = original.clone();
+        self.fetch_missing(&mut fetched);
+        let item = &fetched;
         let stem = self.stems[&item.uid].clone();
-        let files: Vec<&Attachment> = item.attachments.iter().filter(|a| a.present()).collect();
+        // A file counts when it is here to copy, or an earlier run already brought it in.
+        let ledger = self.ledger.clone();
+        let have = |a: &Attachment| {
+            a.kind == AttachmentKind::File
+                && a.file.is_some()
+                && (a.present() || ledger.contains(&format!("f:{}", a.uid)))
+        };
+        let files: Vec<&Attachment> = item.attachments.iter().filter(|a| have(a)).collect();
         // The first book-like file is the one the record opens, whether or not Zotero has
         // downloaded it yet, so the choice is the same on every run. Further ones get a record
         // each, so that each has its own margin notes.
@@ -643,8 +731,8 @@ impl Writer<'_> {
             .attachments
             .iter()
             .filter(|a| a.kind == AttachmentKind::File && a.file.as_deref().is_some_and(readable));
-        let primary = books.next().filter(|a| a.present());
-        let editions: Vec<&Attachment> = books.filter(|a| a.present()).collect();
+        let primary = books.next().filter(|a| have(a));
+        let editions: Vec<&Attachment> = books.filter(|a| have(a)).collect();
         let mut loose: Vec<&Annotation> = item
             .attachments
             .iter()
@@ -667,8 +755,7 @@ impl Writer<'_> {
                 &sha(a.uid.as_bytes())[..6],
                 plain_ext(from)
             );
-            let placed = self.place(a, &name)?;
-            self.count(placed);
+            self.keep(a, &name)?;
             other_files.push((label.into_owned(), name));
         }
 
@@ -676,8 +763,7 @@ impl Writer<'_> {
         let mut attachment = None;
         if let Some(a) = primary {
             let name = format!("{stem}.{}", plain_ext(a.file.as_ref().unwrap()));
-            let placed = self.place(a, &name)?;
-            self.count(placed);
+            self.keep(a, &name)?;
             let notes = self.annotations(a, &name, &mut loose);
             pending.push((name.clone(), notes));
             attachment = Some(name);
@@ -689,8 +775,7 @@ impl Writer<'_> {
             let title = format!("{} ({label})", item.title);
             let edition = self.stem(&a.uid, &title);
             let name = format!("{edition}.{}", plain_ext(from));
-            let placed = self.place(a, &name)?;
-            self.count(placed);
+            self.keep(a, &name)?;
             let mut unplaced = Vec::new();
             let notes = self.annotations(a, &name, &mut unplaced);
             let mut meta = Mapping::new();
@@ -749,6 +834,27 @@ impl Writer<'_> {
                 self.report.imported.annotations += 1;
             }
         }
+        if let Some(store) = &self.store {
+            let records = std::iter::once(&stem).chain(edition_stems.iter().map(|(stem, _)| stem));
+            for record in records {
+                let path = self.root.join("Sources").join(format!("{record}.md"));
+                let Some(mut entry) = crate::storage::Entry::read(&path) else {
+                    continue;
+                };
+                if entry.place() != crate::storage::Place::Here {
+                    continue;
+                }
+                let sent = crate::storage::push_one(store, &mut entry)
+                    .and_then(|_| crate::storage::evict_one(store, &entry));
+                match sent {
+                    Ok(_) => self.report.offloaded += 1,
+                    Err(e) => self
+                        .report
+                        .warnings
+                        .push(format!("{}: not sent to storage: {e:#}", entry.name)),
+                }
+            }
+        }
         Ok(())
     }
 
@@ -760,6 +866,17 @@ impl Writer<'_> {
         loose: &mut Vec<&'a Annotation>,
     ) -> Vec<Note> {
         if attachment.annotations.is_empty() {
+            return Vec::new();
+        }
+        if !self.root.join("Files").join(name).is_file() {
+            // The file has gone to storage. What is already a margin note stays one; anything
+            // new in Zotero is quoted in the record.
+            loose.extend(
+                attachment
+                    .annotations
+                    .iter()
+                    .filter(|a| !self.ledger.contains(&format!("m:urn:zotero:{}", a.uid))),
+            );
             return Vec::new();
         }
         match crate::book::load_for_search(&self.root.join("Files").join(name)) {
@@ -1245,10 +1362,24 @@ fn table(out: &mut dyn Write, report: &Report) -> std::io::Result<()> {
     ] {
         writeln!(out, "{name:<14}{a:>8}{b:>10}  {detail}")?;
     }
+    if report.fetched > 0 {
+        writeln!(
+            out,
+            "{} files were fetched from Zotero's servers.",
+            report.fetched
+        )?;
+    }
+    if report.offloaded > 0 {
+        writeln!(
+            out,
+            "{} files were sent to your storage and removed from this machine.",
+            report.offloaded
+        )?;
+    }
     if s.missing_files > 0 {
         writeln!(
             out,
-            "{} files are listed in Zotero but not on this machine; each record names them.",
+            "{} files are listed in Zotero but not on this machine; each record names them. --fetch-missing gets them from Zotero's servers.",
             s.missing_files
         )?;
     }
@@ -1294,6 +1425,7 @@ pub fn receipt_text(from: &Path, root: &Path, report: &Report) -> String {
 pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<()> {
     let mut options = Options::default();
     let (mut from, mut to, mut dry) = (None, None, false);
+    let (mut fetch, mut api) = (false, None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = |name: &str| {
@@ -1312,6 +1444,11 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<()> {
                 .push(value("--library")?.to_string_lossy().into_owned()),
             Some("--auto-tags") => options.auto_tags = true,
             Some("--dry-run") => dry = true,
+            Some("--fetch-missing") => fetch = true,
+            Some("--offload") => options.offload = true,
+            Some("--zotero-api") => {
+                api = Some(value("--zotero-api")?.to_string_lossy().into_owned())
+            }
             Some(flag) if flag.starts_with("--") => {
                 bail!("Unknown flag {flag}. See leafdesk --help.")
             }
@@ -1325,6 +1462,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<()> {
             .context("Cannot locate the home folder")?
             .join("Zotero"),
     };
+    if fetch && !dry {
+        options.fetch = Some(Web::from_env(api)?);
+    }
     let source = read(&from, &options)?;
     for caveat in &source.caveats {
         writeln!(out, "{caveat}")?;
@@ -1346,6 +1486,16 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<()> {
             out,
             "{} files not on this machine, {} saved web pages (skipped)",
             s.missing_files, s.snapshots
+        )?;
+        let fetchable = source
+            .items
+            .iter()
+            .flat_map(|i| &i.attachments)
+            .filter(|a| a.kind == AttachmentKind::File && !a.present() && a.remote.is_some())
+            .count();
+        writeln!(
+            out,
+            "{fetchable} of the files not on this machine can be fetched from Zotero's servers (--fetch-missing)"
         )?;
         return Ok(());
     }

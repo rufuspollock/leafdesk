@@ -7,7 +7,7 @@ showToc: false
 <article class="leaf-guide">
 <h1>Leafdesk roadmap</h1>
 <p>Leafdesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The <a href="/vision">vision</a> says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.</p>
-<p>The work runs in three phases, in order. Phase 1 produced the vision and this roadmap, which Rufus approved on 10 December 2026. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Zotero import and the note format wait only on their open decisions.</p>
+<p>The work runs in three phases, in order. Phase 1 produced the vision and this roadmap, which Rufus approved on 10 December 2026. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Engine features with no screen (Zotero import, Markdown notes, scouting, conversion, sync, metadata fill-in) are built in parallel with the redesign, in Rust, behind the command line.</p>
 <h2>Now · Replace Zotero on one Mac</h2>
 <p><strong>Done when</strong> all of these hold on Rufus's Mac:</p>
 <ul>
@@ -29,7 +29,7 @@ showToc: false
 <tr>
 <td>A beautiful reading page and library</td>
 <td>Beautiful</td>
-<td>Works but plain. Redesigned in phase 2.</td>
+<td>Designed: see <a href="docs/design/README.md">the design</a>, approved 11 December 2026. The prototype still has the old look; phase 3 rebuilds it.</td>
 </tr>
 <tr>
 <td>Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class</td>
@@ -39,7 +39,7 @@ showToc: false
 <tr>
 <td>Notes saved as Markdown beside the book</td>
 <td>Everything is plain text</td>
-<td>Saved as JSON beside the book, with Markdown export. Format to change.</td>
+<td>Done in the engine: one Markdown page per book, older JSON files still read and convertible. Format in <a href="docs/notes-format.md">docs/notes-format.md</a>, open to Rufus's revision.</td>
 </tr>
 <tr>
 <td>Index the folders you name, in place, and notice when an imported file is already on disk</td>
@@ -49,7 +49,7 @@ showToc: false
 <tr>
 <td>Bulk import from Zotero: items, files, collections, annotations</td>
 <td>A way out of Zotero</td>
-<td>New.</td>
+<td>Built as <code>leafdesk zotero-import</code>; tried on Rufus's library into a scratch folder. The real import waits for Zotero to download his files.</td>
 </tr>
 <tr>
 <td>Add by drop or paste, with details filled in by lookup and AI</td>
@@ -100,7 +100,7 @@ showToc: false
 <td>New.</td>
 </tr>
 <tr>
-<td>Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (moves to Now if Rufus cites from Zotero today)</td>
+<td>Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (stays in Next: Rufus does not cite from Zotero much today; he would like it if it is very easy to integrate, and it is not important)</td>
 <td>A way out of Zotero</td>
 <td>A simple <code>cite</code> command exists.</td>
 </tr>

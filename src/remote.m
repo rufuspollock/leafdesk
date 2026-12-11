@@ -72,7 +72,7 @@ void ld_remote_page(const char *path) {
     if (!web) return;
     NSString *to = [NSString stringWithUTF8String:path];
     [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
-        if (!image) return;
+        if (!image || error) return;
         NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
         [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:to atomically:YES];
     }];

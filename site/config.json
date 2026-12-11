@@ -6,10 +6,33 @@
   "image": "/reader.jpg",
   "nav": {
     "title": "Leafdesk",
-    "links": [{"name": "Vision", "href": "/vision"}, {"name": "Story", "href": "/story"}, {"name": "Roadmap", "href": "/roadmap"}, {"name": "Prototype guide", "href": "/product"}],
-    "cta": {"name": "Get Leafdesk", "href": "/#install"}
+    "links": [
+      {
+        "name": "Vision",
+        "href": "/vision"
+      },
+      {
+        "name": "Story",
+        "href": "/story"
+      },
+      {
+        "name": "Roadmap",
+        "href": "/roadmap"
+      },
+      {
+        "name": "Prototype guide",
+        "href": "/product"
+      }
+    ],
+    "cta": {
+      "name": "Build it for Mac",
+      "href": "/#build"
+    }
   },
-  "theme": {"defaultMode": "light", "showModeSwitch": false},
+  "theme": {
+    "defaultMode": "light",
+    "showModeSwitch": false
+  },
   "showSidebar": false,
   "showToc": false,
   "showBacklinks": false,
@@ -17,5 +40,5 @@
   "showComments": false,
   "showBuiltWithButton": false,
   "syntaxMode": "md",
-  "head": "<script src=\"/js/theme.js\" defer></script>"
+  "head": ""
 }

@@ -1,6 +1,6 @@
 # The design as built
 
-Screenshots of the packaged macOS app on 11 December 2026, beside the mockups they were built from. The books are a scratch folder (`~/library`) holding an EPUB, a PDF and two Markdown folder books; nothing in it was moved or renamed, and the notes shown were saved as Markdown beside each book. The two Zotero shots come from the development build run against the test library in `tests/fixtures/zotero`.
+Screenshots of the packaged macOS app on 11 December 2026, beside the mockups they were built from. The books are a scratch folder (`~/library`) holding an EPUB, a PDF and two Markdown folder books; nothing in it was moved or renamed, and the notes shown were saved as Markdown beside each book. The same build was checked again after the notes format changed on 11 December: a highlight and a margin note in the EPUB, the PDF and a Markdown folder book each round-trip to the notes page beside the book. The two Zotero shots come from the development build run against the test library in `tests/fixtures/zotero`.
 
 | Screen | Mockup | Built |
 | --- | --- | --- |

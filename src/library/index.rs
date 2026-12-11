@@ -343,21 +343,26 @@ pub(super) fn refresh_marks(conn: &Connection) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     for (id, path, chapters, old) in works {
         let file = notes_file(Path::new(&path));
-        let stamp = fs::metadata(&file).ok().map(|meta| {
-            let modified = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_nanos());
-            format!("{}-{modified}", meta.len())
-        });
+        // The page holds the words and the locator file beside it holds the place reached,
+        // so a change to either is a change.
+        let stamp = [file.clone(), crate::notes::locator_path(&file)]
+            .iter()
+            .filter_map(|file| {
+                let meta = fs::metadata(file).ok()?;
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_nanos());
+                Some(format!("{}-{modified}", meta.len()))
+            })
+            .reduce(|a, b| format!("{a}+{b}"));
         if stamp == old {
             continue;
         }
         let doc = stamp
             .as_ref()
-            .and_then(|_| fs::read_to_string(&file).ok())
-            .and_then(|source| crate::notes::parse(&source).ok());
+            .and_then(|_| crate::notes::load(&file).ok().flatten());
         match (stamp, doc) {
             (Some(stamp), Some(doc)) => {
                 let through = (doc.position.chapter as f32 + doc.position.offset.clamp(0., 1.))
@@ -428,9 +433,9 @@ pub(super) fn note_hits(conn: &Connection, query: &str, limit: usize) -> Result<
 
 /// The latest notes written in a work, newest first, as (passage, note).
 pub fn latest_notes(path: &Path, limit: usize) -> Vec<(String, String)> {
-    fs::read_to_string(notes_file(path))
+    crate::notes::load(&notes_file(path))
         .ok()
-        .and_then(|source| crate::notes::parse(&source).ok())
+        .flatten()
         .map(|doc| {
             doc.notes
                 .iter()
@@ -845,11 +850,7 @@ mod tests {
         );
         let file = notes_file(&folder.join("commons.md"));
         assert_eq!(file, folder.join("commons.md.notes.md"));
-        fs::write(
-            &file,
-            crate::notes::render(&doc, &crate::notes::Meta::of(&book)),
-        )
-        .unwrap();
+        crate::notes::save(&doc, &crate::notes::Meta::of(&book), &file).unwrap();
         index(&mut db, &folder).unwrap();
         refresh_marks(&db).unwrap();
         let counts = tally(&db).unwrap();
@@ -889,8 +890,10 @@ mod tests {
         );
         assert!(note_hits(&db, "nothing here", 5).unwrap().is_empty());
         assert_eq!(latest_notes(&folder.join("commons.md"), 3).len(), 1);
-        // Deleting the notes file clears the marks; forgetting the folder leaves the files.
+        // Deleting the notes page and its locator file clears the marks; forgetting the
+        // folder leaves the files.
         fs::remove_file(&file).unwrap();
+        let _ = fs::remove_file(crate::notes::locator_path(&file));
         refresh_marks(&db).unwrap();
         assert_eq!(tally(&db).unwrap().with_notes, 0);
         forget_folder(&mut db, &folder).unwrap();

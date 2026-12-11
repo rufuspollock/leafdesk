@@ -5,6 +5,7 @@ mod notes;
 mod reader;
 #[cfg(target_os = "macos")]
 mod remote;
+mod storage;
 mod store;
 mod theme;
 mod zotero;
@@ -267,9 +268,10 @@ impl Desk {
         self.library.update(cx, |library, cx| {
             library.working(format!("Opening {name}…"), cx)
         });
-        let loading = cx
-            .background_executor()
-            .spawn(async move { book::load_for_reader(&path) });
+        let loading = cx.background_executor().spawn(async move {
+            // A work whose file is in storage and not on this machine is fetched first.
+            book::load_for_reader(&storage::ensure_local(&path)?)
+        });
         cx.spawn(async move |this, cx| {
             let result = loading.await;
             let _ = this.update(cx, |this, cx| {

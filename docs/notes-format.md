@@ -1,79 +1,96 @@
-# Notes as Markdown: format proposal
+# How Leafdesk saves notes
 
-Status: Option A adopted provisionally on 10 December 2026 and implemented (Beads `leaf-5zx.2`). Rufus asked sessions to keep shipping without waiting for sign-off, so this is recorded for him to change later; the format carries a version (`notes/1`) so a later change can be converted.
+Status: chosen by Rufus on 10 December 2026 ("go with your recommendations; we can revisit this"). It replaces the single-file format shipped a few hours earlier the same day. Tasks: Beads `leaf-5zx.2` and `leaf-5zx.7`.
 
-Leafdesk saves highlights and margin notes today as a JSON-LD file beside the book (`book.epub.leafdesk.json`) using W3C Web Annotation selectors. The vision asks for Markdown that Obsidian can open, in a format that is "transparent, open, transactional". This page gives two ways to do that and recommends one.
+A book's highlights and comments are saved as two files beside it:
 
-What each note has to carry: the quoted passage, the note you wrote, and a locator so the app can find the passage again (chapter, character offsets, and a little text before and after the quote). The file also carries the reading position.
+- **A notes page**, `garden.epub.notes.md`. Plain Markdown in the style of a hand-written notebook page: a quotation, your comment under it, and anything else you care to write. It holds the words.
+- **A locator file**, `garden.epub.notes.jsonl`. One line of JSON per highlight saying where in the book it is, plus your reading position. It holds what the app needs and nobody wants to read.
 
-## Option A (recommended): one notes file per book
+A short tag at the end of each quotation (`^6f1c2a9e`) joins the two. It is an Obsidian block id, so in Obsidian you can link straight to one highlight: `[[garden.epub.notes#^6f1c2a9e]]`.
 
-`garden.epub` gets `garden.epub.notes.md` beside it. Each highlight is a blockquote, your note is the paragraph under it, and the locator is one hidden comment line above the quote.
+## The notes page
 
 ```markdown
----
-leafdesk: notes/1
-source: garden.epub
-edition: sha256-4be1…
-position: {chapter: 2, offset: 0.51}
----
-
 # Notes on The Garden
 
-<!-- leafdesk:note {"id":"urn:uuid:6f1c…","chapter":"ch02.xhtml","start":1520,"end":1561,"prefix":"She said that ","suffix":" and left."} -->
-> a garden is a slow argument with the weather
+> a garden is a slow argument with the weather ^6f1c2a9e
 
 Compare with the opening of chapter 5.
 
-<!-- leafdesk:note {"id":"urn:uuid:a09e…","chapter":"ch03.xhtml","start":88,"end":101,"prefix":"under the ","suffix":", where"} -->
-> pale birches
+> pale birches ^a09e44d1
 ```
 
-- **In Obsidian** the file reads as a page of quotes with your comments. The comment lines are standard HTML comments, which Markdown renderers do not display; they are visible as plain text when editing (not yet checked in a real vault). You can edit a note's text in Obsidian and Leafdesk picks the change up (except for the rare note whose text is also held in the comment, as below). Anything you write above the first note (a summary, links) is kept.
-- **Locator.** The comment holds the same fields as the W3C `TextQuoteSelector` and `TextPositionSelector` (`exact` is the blockquote itself; `prefix`, `suffix`, `start`, `end` keep their W3C names) plus the chapter. If a quote or note cannot be written faithfully as Markdown (odd whitespace, say), the exact string is also stored in the comment and wins over the visible text, so nothing is ever lost. Keys in the comment that Leafdesk does not know are kept.
-- **Two devices.** Each note is a self-contained block, so Git merges edits to different notes cleanly. Two devices adding notes at the end of the same file would normally conflict; a new managed library gets `*.notes.md merge=union` in its `.gitattributes`, which tells Git to keep both sides (add that line by hand to any other repository that holds notes). If the same note was edited on both devices, both versions of the text are kept in that note for you to tidy. Nothing is dropped silently. If two reading positions arrive, the later line wins.
-- **Cost.** One hidden line per note in the file. A merge of the same note on two devices needs a human tidy-up.
+The page is yours. You can add headings and sections, write paragraphs between notes, put the notes in a different order, reword a comment, or trim a quotation for reading. Leafdesk reads your comment from the page, and when it saves it changes only the lines of a note that changed in the app:
 
-## Option B: one file per note
+- a new highlight is added at the end of the page;
+- a highlight removed in the app has its quotation and comment cut out;
+- a comment edited in the app is rewritten in place;
+- everything else is left exactly as you wrote it.
 
-`garden.epub` gets a folder `garden.epub.notes/` with one small file per highlight, named by date and first words. The locator is a W3C selector in the front matter and the body is just the quote and your note.
+Rules that follow from this:
 
-```markdown
----
-leafdesk: note/1
-id: urn:uuid:6f1c…
-source: garden.epub
-chapter: ch02.xhtml
-selector:
-  - {type: TextQuoteSelector, prefix: "She said that ", suffix: " and left."}
-  - {type: TextPositionSelector, start: 1520, end: 1561}
----
+- **A comment** is the text under a tagged quotation, up to the next tagged quotation, the next heading, a horizontal rule (`---`) or the end of the page. A quotation of your own without a Leafdesk tag is just part of the text, and a heading or rule inside a code block does not end the comment. A tagged quotation always starts a note, so a code block left open in one comment cannot swallow the notes after it.
+- **What the page says wins.** If you reword a comment on the page, that is the comment, whatever the app had stored.
+- **The tag** may end any line of the quotation, so an attribution line can follow it, or stand on its own line just below.
+- **Deleting a tagged quotation**, or its tag, removes the highlight from the book. The words you leave behind stay on the page as ordinary prose. Its line in the locator file is kept, so putting the tag back on a quotation restores the highlight. A highlight removed in the app is removed from both files.
+- **Editing the quotation on the page** changes what you read there and nothing else. The highlighted passage itself is recorded in the locator file.
+- Turning pages in the book does not touch the notes page.
 
-> a garden is a slow argument with the weather
+## The locator file
 
-Compare with the opening of chapter 5.
+```json
+{"leafdesk":"locators/1","source":"garden.epub","edition":"4be1…"}
+{"position":{"chapter":2,"offset":0.51}}
+{"tag":"6f1c2a9e","id":"urn:uuid:6f1c2a9e-…","chapter":"ch02.xhtml","start":1520,"end":1561,"exact":"a garden is a slow argument with the weather","prefix":"She said that ","suffix":" and left."}
 ```
 
-- **In Obsidian** each note is its own page with the locator shown as properties. You can link to and tag a single highlight. To read a book's notes together you need a query or an index page.
-- **Two devices.** New notes are new files, so Git never conflicts on additions. Only editing the same note on two devices conflicts.
-- **Cost.** A heavily annotated book makes hundreds of tiny files and a folder beside every book. Reading position needs its own file. A plain editor or an AI has to open many files to see one book's notes.
+Each note line carries the fields of the W3C Web Annotation `TextQuoteSelector` (`exact`, `prefix`, `suffix`) and `TextPositionSelector` (`start`, `end`), with their W3C names, plus the chapter. Keys Leafdesk does not know are kept, so other tools can add their own (a colour, a page number). One object per line, so that Git can merge it line by line.
 
-## Recommendation: A
+A comment that Markdown cannot carry exactly (one that ends with a blank line, say, or contains a line that looks like a heading, which is shown escaped as `\# …`) is also stored on its note's line as `body`. The app uses that copy only while the page still shows the same comment; once you edit the comment on the page, the page wins and the stored copy is dropped. It exists so that nothing is lost in conversion.
 
-One file per book is what you would write by hand, opens as a readable page anywhere, and is one file for an AI or a script to read. Its weak point (two devices appending) is handled by the union merge rule. B's better merging and per-highlight linking are real, but they cost the plain readability that is the point. If per-highlight links matter later, A can add Obsidian block ids (`^6f1c`) under each quote without changing the format.
+## Where the files live
 
-## The same either way
+- Beside the book by default: `book.epub.notes.md` and `book.epub.notes.jsonl`.
+- For a folder of Markdown chapters: `leafdesk-notes.md` and `leafdesk-notes.jsonl` inside the folder (Obsidian hides dot-files, so the name is not hidden).
+- For a work in the managed library: beside its record, `Sources/<name>.notes.md`.
+- If the book's folder cannot be written to: in the library folder under `Notes/`, with a short edition code in the name.
 
-- **Where the file lives.** Beside the book by default (`book.epub.notes.md`; for a folder of Markdown chapters, `leafdesk-notes.md` inside the folder, since Obsidian hides dot-files). For a work in the managed library, beside its record as now (`Sources/<name>.notes.md`). If the book's folder cannot be written to, the file goes in the library folder under `Notes/` with a short edition code in its name, and the `source` and `edition` lines say which book it belongs to. Notes files are skipped when indexing and are never treated as chapters.
-- **Transactional.** Every save is all-or-nothing: the file is written to a temporary copy and swapped in under a lock, as now. A change to one note changes only that note's lines, so Git history shows exactly what happened.
-- **Open.** Plain Markdown plus YAML front matter; locator fields follow the W3C Web Annotation model. `leafdesk notes-convert --json PATH` prints a book's notes in the JSON-LD form at any time.
-- **Existing JSON-LD files.** `leafdesk notes-convert PATH` converts a book's sidecar, or every sidecar under a folder, and checks the result reads back identically. It never deletes or overwrites the JSON file, and never overwrites an existing notes file; once the Markdown file exists Leafdesk reads only that, and you can delete the JSON when you are happy. The reader also reads an old JSON sidecar if no Markdown file exists and writes Markdown on the next change.
-- **The store's programming interface does not change**, so the reader and the Zotero import keep working unmodified.
+Copy or move the two files together. If the page is lost, the quotations and their places in the book can still be recovered from the locator file; the comments cannot. Notes pages are skipped when a folder is indexed and are never treated as chapters.
+
+## Transparent, open, transactional
+
+- **Transparent.** Two text files beside the book. No database.
+- **Open.** Markdown, JSON Lines, W3C selector fields. `leafdesk notes-convert --json BOOK` prints a book's notes as a standard W3C Web Annotation page (JSON-LD) at any time.
+- **Transactional.** Each file is written to a temporary copy and swapped in whole, under a lock. A file that would not change is not rewritten, and a page keeps the line endings its editor gave it. A change to one note changes only that note's lines, so Git history shows what happened. The two files are swapped one after the other, locators first; if the machine dies between the two, the newest highlight has its locator saved but is missing from the page until its tag is added.
+
+## Two devices
+
+Both files merge line by line. A new managed library gets a `.gitattributes` with `*.notes.md merge=union` and `*.notes.jsonl merge=union`, which tells Git to keep both sides instead of raising a conflict; add those lines by hand to any other repository that holds notes. Notes added on two devices both survive. If the same comment was edited on both, both wordings are kept under the quotation for you to tidy. If two reading positions arrive, the later line wins.
+
+## Earlier formats
+
+- **JSON-LD sidecars** (`book.epub.leafdesk.json`, the prototype's format) are still read when a book has no notes page. `leafdesk notes-convert PATH` writes the page and locator file for a book, or for every sidecar under a folder, and checks the result reads back identically. It never deletes or changes the JSON file and never replaces an existing notes page.
+- **The single-file Markdown** shipped earlier on 10 December (`leafdesk: notes/1`, with a hidden comment line above each quotation) is still read, and becomes a clean page with a locator file the next time its notes change.
+
+## What was considered
+
+1. **One Markdown file with the locator hidden in a comment line above each quotation.** Shipped first. One file, but every quotation carried a long line of machinery, which made the page worse to edit by hand and to publish.
+2. **JSON as the only source, with a Markdown page printed on demand.** Simple, but the page is then a copy: edit it by hand or with an AI and the app never sees the change. This is how the Zotero and Readest exports to Obsidian work.
+3. **A clean page plus a locator file.** Chosen. The page matches how Rufus already writes reading notes (quote, then comment, under his own headings), and the machinery stays out of the prose. The cost is two files per book.
+
+Also considered and set aside: one file per note with the locator in front matter (merges trivially, but hundreds of tiny files per book and no single readable page).
 
 ## Prior art
 
-- **Hypothesis** stores each annotation as JSON on its server with three selectors for the same passage: a quote with surrounding text (`TextQuoteSelector`), character offsets (`TextPositionSelector`) and a DOM range. The first two are what Leafdesk already uses, and they are why a highlight can be re-found after the text shifts. Hypothesis has no Markdown form of its own; Obsidian plugins render highlights through templates.
-- **Zotero to Obsidian** (the Zotero Integration plugin, by community templates) writes one note per item, each annotation as a blockquote with a `zotero://open-pdf/…?page=…&annotation=…` link back. The locator stays in Zotero's database, so the Markdown is an export and not the source of truth, and re-import needs special "persist" blocks to avoid overwriting your edits.
-- **Readest** keeps notes in a per-book JSON config (EPUB CFI locator, highlighted text, note, colour, created/updated/deleted times). A third-party Obsidian plugin writes one note per book from it. Again Markdown is a copy.
+- **Hypothesis** stores each annotation as JSON with a quote-plus-context selector and a character-offset selector for the same passage. These are the two Leafdesk uses, and they are why a highlight can be found again after the text shifts.
+- **Zotero to Obsidian** (the Zotero Integration plugin, by community templates) writes one note per item, each annotation a blockquote with a `zotero://` link back. The locator stays in Zotero's database, so the Markdown is an export.
+- **Readest** keeps notes in a per-book JSON config (EPUB CFI locator, text, note, colour, timestamps); a third-party Obsidian plugin writes one page per book from it.
 
-What Leafdesk takes: one page per book as blockquotes (the shape all the Obsidian exports converge on), the W3C quote-plus-position locator from Hypothesis, and, unlike all three, the Markdown file is the source of truth with the locator inside it. Not all of this was checked against primary sources: Readest's own export and Zotero's built-in note export were not found.
+Not yet looked at: the Obsidian annotation plugins Rufus mentioned, which keep annotations inside Markdown. Not all of the above was checked against primary sources.
+
+## Open
+
+- How the page looks and behaves in Rufus's own Obsidian vault has not been checked.
+- New highlights go to the end of the page; placing them in book order is possible later.
+- A setting to always keep notes in the library folder instead of beside the book.
