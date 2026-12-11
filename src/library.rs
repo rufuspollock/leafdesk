@@ -656,7 +656,7 @@ impl Library {
             while let Ok(progress) = progress_rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
                     this.progress = Some(progress);
-                    if collection {
+                    if collection && inbox().is_none_or(|root| root.join("Sources") != folder) {
                         this.busy(
                             vec![
                                 (
@@ -691,7 +691,14 @@ impl Library {
                         cx,
                     ),
                     Err(error) => this.say(format!("{error:#}"), cx),
-                    Ok(_) if collection && watched => this.receipt_for(folder.clone(), cx),
+                    // The Inbox is filled by adding, not by soaking up a folder: no receipt.
+                    Ok(_)
+                        if collection
+                            && watched
+                            && inbox().is_none_or(|root| root.join("Sources") != folder) =>
+                    {
+                        this.receipt_for(folder.clone(), cx)
+                    }
                     _ => {
                         if this.status.as_ref().is_some_and(|s| s.busy) && this.pending.is_empty() {
                             this.status = None;
@@ -901,14 +908,15 @@ impl Library {
             .on_click(cx.listener(move |this, _, _, cx| this.choose_shelf(shelf.clone(), cx)))
             .child(
                 div()
-                    .min_w_0()
+                    .w(px(128.))
+                    .flex_none()
                     .flex()
                     .flex_col()
-                    .child(div().truncate().child(name))
+                    .child(div().w(px(128.)).truncate().child(name))
                     .when_some(path, |d, path| {
                         d.child(
                             div()
-                                .max_w(px(140.))
+                                .w(px(128.))
                                 .truncate()
                                 .text_size(skin.label(11.5))
                                 .line_height(px(15.))
@@ -1193,7 +1201,7 @@ impl Library {
             Shelf::All => {
                 let folders = self.tally.folders.len();
                 line.child(match folders {
-                    0 => format!("{}", count(n)),
+                    0 => "No books yet".to_owned(),
                     1 => format!("{} in 1 folder ·", count(n)),
                     f => format!("{} in {f} folders ·", count(n)),
                 })
@@ -1222,7 +1230,9 @@ impl Library {
         };
         format!("{place} · {}", format_name(&hit.format))
     }
-    fn row(&self, i: usize, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// `title_w` is the room for the title. GPUI shortens text with an ellipsis only where
+    /// the element has a width of its own, so the widths here are worked out, not flexed.
+    fn row(&self, i: usize, title_w: f32, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
         let hit = &self.hits[i];
         let selected = self.chosen.as_ref() == Some(&hit.path);
         let after_selected = i > 0 && self.chosen.as_ref() == Some(&self.hits[i - 1].path);
@@ -1259,6 +1269,7 @@ impl Library {
                             .flex_col()
                             .child(
                                 div()
+                                    .w(px(title_w))
                                     .truncate()
                                     .font_family(skin.read.clone())
                                     .font_weight(skin.title_weight)
@@ -1269,6 +1280,7 @@ impl Library {
                             .when(!hit.author.is_empty(), |d| {
                                 d.child(
                                     div()
+                                        .w(px(title_w))
                                         .truncate()
                                         .mt(px(2.))
                                         .text_size(skin.label(13.))
@@ -1365,6 +1377,7 @@ impl Library {
                             )
                             .child(
                                 div()
+                                    .w(px(cell))
                                     .truncate()
                                     .text_size(skin.label(12.))
                                     .line_height(px(17.))
@@ -1499,6 +1512,7 @@ impl Library {
                     div().child(skin.hand(14.5).child(body.clone())).child(
                         div()
                             .mt(px(2.))
+                            .w(px(MARGIN - 48.))
                             .truncate()
                             .text_size(skin.label(12.))
                             .text_color(rgb(skin.c.faint))
@@ -1564,8 +1578,9 @@ impl Library {
                 .border_color(rgb(skin.c.rule))
                 .when(on, |d| d.bg(rgb(skin.c.wash_soft)))
         };
-        let title = |text: String| {
+        let title = |text: String, room: f32| {
             div()
+                .w(px(room))
                 .truncate()
                 .font_family(skin.read.clone())
                 .font_weight(skin.title_weight)
@@ -1575,6 +1590,7 @@ impl Library {
         };
         let small = |text: String| {
             div()
+                .w(px(584.))
                 .truncate()
                 .text_size(skin.label(12.))
                 .text_color(rgb(skin.c.faint))
@@ -1594,7 +1610,7 @@ impl Library {
             };
             bar = bar.child(
                 result(true)
-                    .child(title((*action).to_owned()))
+                    .child(title((*action).to_owned(), 584.))
                     .child(
                         div()
                             .font_family(skin.read.clone())
@@ -1625,7 +1641,11 @@ impl Library {
                                     .items_baseline()
                                     .gap(px(8.))
                                     .min_w_0()
-                                    .child(title(hit.title.clone()))
+                                    .child(title(
+                                        hit.title.clone(),
+                                        584. - if hit.author.is_empty() { 0. } else { 212. }
+                                            - if hit.note.is_some() { 78. } else { 0. },
+                                    ))
                                     .when(hit.note.is_some(), |d| {
                                         d.child(
                                             div()
@@ -1799,7 +1819,6 @@ impl Render for Library {
             let first = self.tally.all == 0;
             list = list.child(
                 div()
-                    .px(px(28.))
                     .pt(px(18.))
                     .border_t_1()
                     .border_color(rgb(skin.c.rule))
@@ -1822,12 +1841,13 @@ impl Render for Library {
             );
         } else if self.view == View::List {
             let skin_rows = skin.clone();
+            let title_w = (list_width - 312.).max(80.);
             list = list.child(
                 uniform_list(
                     "work-list",
                     count_hits,
                     cx.processor(move |s, range: Range<usize>, _, cx| {
-                        range.map(|i| s.row(i, &skin_rows, cx)).collect()
+                        range.map(|i| s.row(i, title_w, &skin_rows, cx)).collect()
                     }),
                 )
                 .track_scroll(self.scroll.clone())

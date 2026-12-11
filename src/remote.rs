@@ -3,6 +3,7 @@
 //! screens can be photographed and checked against the mockups unattended.
 //!
 //!   shot FILE · resize W H · wait MS · key KEYSTROKE · action NAME · text WORDS
+//!   click X Y · double X Y
 //!   open PATH · js CODE
 use gpui::{AsyncApp, Context, Keystroke, WeakEntity, Window};
 use std::ffi::{CString, c_char};
@@ -13,6 +14,7 @@ unsafe extern "C" {
     fn ld_remote_shot(path: *const c_char) -> bool;
     fn ld_remote_resize(width: f64, height: f64);
     fn ld_remote_nudge(by: f64);
+    fn ld_remote_click(x: f64, y: f64, count: i32);
 }
 
 pub fn start(window: &Window, cx: &mut Context<crate::Desk>) {
@@ -50,6 +52,14 @@ pub fn start(window: &Window, cx: &mut Context<crate::Desk>) {
                             let path = CString::new(rest.clone()).unwrap_or_default();
                             if !unsafe { ld_remote_shot(path.as_ptr()) } {
                                 log.push_str(&format!("shot failed: {rest}\n"));
+                            }
+                        }
+                        "click" | "double" => {
+                            let mut n = rest.split(' ').filter_map(|v| v.parse::<f64>().ok());
+                            if let (Some(x), Some(y)) = (n.next(), n.next()) {
+                                unsafe {
+                                    ld_remote_click(x, y, if verb == "double" { 2 } else { 1 })
+                                }
                             }
                         }
                         "resize" => {

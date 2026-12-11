@@ -245,10 +245,14 @@ pub(super) fn draw(sheet: &Sheet, skin: &Skin, cx: &mut Context<Library>) -> Div
                 size(*bytes)
             );
             if counts.missing_files > 0 {
-                copy.push_str(&format!(
-                    " {} files are listed in Zotero but are not on this Mac; their records still come across.",
-                    count(counts.missing_files)
-                ));
+                copy.push_str(&if counts.missing_files == 1 {
+                    " One file is listed in Zotero but is not on this Mac; its record still comes across.".to_owned()
+                } else {
+                    format!(
+                        " {} files are listed in Zotero but are not on this Mac; their records still come across.",
+                        count(counts.missing_files)
+                    )
+                });
             }
             bx = bx.child(tally).child(said(copy));
         }
@@ -343,6 +347,8 @@ pub(super) fn receipt(receipt: &Receipt, skin: &Skin, cx: &mut Context<Library>)
                 )
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
                         .text_color(rgb(skin.c.quiet))
                         .child(format!("of {} {what}", count(of))),
                 ),
@@ -353,21 +359,28 @@ pub(super) fn receipt(receipt: &Receipt, skin: &Skin, cx: &mut Context<Library>)
     let mut said = div().flex().flex_col().gap(px(8.));
     if r.linked > 0 {
         said = said.child(small(format!(
-            "{} were already on disk. They are left where you had them.",
-            count(r.linked)
+            "{} already on disk, left where you had {}.",
+            count(r.linked),
+            if r.linked == 1 { "it" } else { "them" }
         )));
     }
     if s.missing_files > 0 {
-        said = said.child(small(format!(
-            "{} files are not on this Mac. Zotero had only the reference; each record names them.",
-            count(s.missing_files)
-        )));
+        said = said.child(small(if s.missing_files == 1 {
+            "One file is not on this Mac. Zotero had only the reference; its record names it."
+                .to_owned()
+        } else {
+            format!(
+                "{} files are not on this Mac. Zotero had only the reference; each record names them.",
+                count(s.missing_files)
+            )
+        }));
     }
     if s.snapshots > 0 {
-        said = said.child(small(format!(
-            "{} saved web pages were skipped.",
-            count(s.snapshots)
-        )));
+        said = said.child(small(if s.snapshots == 1 {
+            "One saved web page was skipped.".to_owned()
+        } else {
+            format!("{} saved web pages were skipped.", count(s.snapshots))
+        }));
     }
     if r.warnings.is_empty() {
         said = said.child(small("Nothing failed.".into()));

@@ -41,3 +41,17 @@ void ld_remote_resize(double width, double height) {
     frame.size = NSMakeSize(width, height);
     [window setFrame:frame display:YES];
 }
+
+// A click at a point measured from the window's top left, sent to this window only. The
+// pointer on screen does not move.
+void ld_remote_click(double x, double y, int count) {
+    NSWindow *window = mainWindow();
+    if (!window) return;
+    NSPoint at = NSMakePoint(x, window.contentView.frame.size.height - y);
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    [window sendEvent:[NSEvent mouseEventWithType:NSEventTypeMouseMoved location:at modifierFlags:0 timestamp:now windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0]];
+    for (int n = 1; n <= count; n++) {
+        [window sendEvent:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:now windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:n pressure:1]];
+        [window sendEvent:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:now windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:n pressure:0]];
+    }
+}

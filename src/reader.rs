@@ -150,9 +150,6 @@ impl Reader {
         reader.stir(cx);
         reader
     }
-    pub fn path(&self) -> &std::path::Path {
-        &self.book.path
-    }
     pub fn is_paper(&self) -> bool {
         self.book.format == "PDF"
     }
@@ -451,7 +448,7 @@ impl Reader {
     }
 }
 impl Render for Reader {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let skin = Skin::of(cx);
         let paper = rgb(if self.is_paper() {
             skin.c.desk
@@ -521,7 +518,14 @@ impl Render for Reader {
                     .items_center()
                     .justify_center()
                     .window_control_area(WindowControlArea::Drag)
-                    .child(div().truncate().text_color(rgb(skin.c.quiet)).child(middle)),
+                    .child(
+                        div()
+                            .w(px((f32::from(window.viewport_size().width) - 520.).max(80.)))
+                            .truncate()
+                            .text_center()
+                            .text_color(rgb(skin.c.quiet))
+                            .child(middle),
+                    ),
             )
             .child(self.word(
                 "toc",
