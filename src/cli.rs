@@ -1,5 +1,5 @@
 use crate::{book, library, store};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use std::{
     ffi::OsString,
     io::Write,
@@ -33,6 +33,7 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk files status|push|fetch|evict [RECORD… | --all]
                             Store files in the bucket, fetch them back, or free this disk
   leafdesk index PATH       Add or refresh a file or folder in the search index
+  leafdesk forget FOLDER    Drop a folder from the search index, e.g. after moving it
   leafdesk find WORDS       Search the indexed titles, authors and full text
   leafdesk cite PATH        Print a short citation for a book
   leafdesk markdown PATH    Write a reading copy to standard output
@@ -134,6 +135,16 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 "{} items could not be indexed",
                 errors.len()
             );
+        }
+        Some("forget") => {
+            let folder = args.get(1).context("Name the folder to drop from the index")?;
+            let folder = PathBuf::from(folder);
+            // The folder may be gone, so take the path as written, made absolute.
+            let folder = std::path::absolute(&folder)?;
+            match library::forget_path(&folder)? {
+                true => writeln!(output, "Dropped {} from the index.", folder.display())?,
+                false => bail!("{} is not in the index.", folder.display()),
+            }
         }
         Some("find") => {
             ensure!(args.len() > 1, "Enter a search term");

@@ -777,6 +777,22 @@ pub(super) fn index_as(
     Ok(errors)
 }
 
+/// Drop a folder from the index, with every work found only through it. The folder need not
+/// exist any more: this is how a library that has moved is let go.
+pub fn forget_path(path: &Path) -> Result<bool> {
+    let mut conn = connect()?;
+    let root = path.to_string_lossy();
+    let known: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM roots WHERE path=?1)",
+        [&root],
+        |r| r.get(0),
+    )?;
+    if known {
+        forget_folder(&mut conn, path)?;
+    }
+    Ok(known)
+}
+
 pub fn index_path(path: &Path) -> Result<Vec<String>> {
     index(&mut connect()?, path)
 }

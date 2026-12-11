@@ -22,7 +22,7 @@ use gpui::{
     rgb, uniform_list,
 };
 use index::SearchHit;
-pub use index::{Passage, Shelf, Tally, index_path, search};
+pub use index::{Passage, Shelf, Tally, forget_path, index_path, search};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
