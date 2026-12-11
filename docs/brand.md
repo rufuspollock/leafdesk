@@ -41,6 +41,8 @@ Write as one reader talking to another.
 
 ## Feel (brief for phase 2)
 
+This was the brief. The design that answered it, and the design system, are in [docs/design](design/README.md).
+
 - The finish of a good iPhone app: considered type, calm motion, nothing ugly on screen.
 - The page comes first; the interface recedes while reading.
 - Its own identity. The DataDeck look (Iosevka, burnt orange) was borrowed and is not carried forward by default.

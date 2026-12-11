@@ -8,7 +8,11 @@ A free, open-source desktop reader for EPUBs, Markdown books and PDF papers. Ope
 
 The [reader project brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk.md) and [market-study brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk-market.md) record the decision questions and completion criteria.
 
-## Run
+## Download
+
+Mac (Apple silicon) and Linux builds are on the [releases page](https://github.com/rufuspollock/leafdesk/releases/latest). The Mac build is not yet notarised: the first time, right-click the app and choose Open.
+
+## Run from source
 
 Install stable Rust and the desktop prerequisites for your system.
 
