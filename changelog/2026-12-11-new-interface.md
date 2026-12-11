@@ -10,4 +10,4 @@ The desktop app is rebuilt to the new design. The book's text is black and every
 
 ![A page of a book with a highlight and a note written beside it in blue](../docs/design/built/reader.png)
 
-See [the screenshots beside the design mockups](../docs/design/built/README.md).
+It is the first public release, [Leafdesk 0.1.0](https://github.com/rufuspollock/leafdesk/releases/tag/v0.1.0), with downloads for Mac (Apple silicon) and Linux. See [the screenshots beside the design mockups](../docs/design/built/README.md).
