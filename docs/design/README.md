@@ -1,11 +1,23 @@
 # Leafdesk design
 
-The look and feel of Leafdesk, from the phase 2 redesign (10 December 2026). Phase 3 builds the interface to this in Rust with GPUI.
+The look and feel of Leafdesk: designed in phase 2 (10 December 2026), approved by Rufus on 11 December 2026, and built into the app and the website the same day. This page is the design system. Change it here first, then in the app and the site.
 
-- [Brief page](index.html): the feel, the app before, the mood board, three directions and the choice.
-- Mockups: [library](mockups/library.html), [reading page](mockups/reader.html), [adding and Zotero import](mockups/adding.html), [site home](mockups/site-home.html), [themes](mockups/themes.html). Open them in a browser.
-- [Tokens](mockups/leafdesk.css): every colour, size and radius used in the mockups, as CSS variables. This file is the source; the tables below repeat it.
-- [References scanned](references.md), with image sources and licences.
+## Where everything is
+
+| What | Where |
+|---|---|
+| Brand: name, character, voice | [docs/brand.md](../brand.md) |
+| Design system: feel, colour, type, spacing, themes, motion, parts, words | this page |
+| How the design was chosen: feel, the app before, mood board, three directions, the decision | [Brief page](index.html) (open in a browser); a copy is published privately to Rufus at https://claude.ai/artifact/2yNEPrwJSbBd1xmREbkigC |
+| References scanned, with image sources and licences | [references.md](references.md), images in [img](img/) |
+| Mockups | [library](mockups/library.html), [reading page](mockups/reader.html), [adding and Zotero import](mockups/adding.html), [site home](mockups/site-home.html), [themes](mockups/themes.html) |
+| Design tokens (the source for the mockups) | [mockups/leafdesk.css](mockups/leafdesk.css) |
+| App themes (the tokens as the app reads them) | [assets/themes/margin.theme](../../assets/themes/margin.theme), [assets/themes/mono.theme](../../assets/themes/mono.theme); loaded by `src/theme.rs` |
+| App fonts and licences | [assets/fonts](../../assets/fonts/) |
+| The app as built, beside each mockup | [built/README.md](built/README.md) |
+| Website: source and styles | [site/](../../site/), styles in `site/custom.css` and `site/css/home.css`; notes in [DESIGN.md](../../DESIGN.md) |
+| Website: live | https://leafdesk-rufuspollock.flowershow.me (publishes from `main` on every push) |
+| Mark | Site icon [site/icon.svg](../../site/icon.svg): a page outlined in print black with one blue margin rule. Provisional; the app icon is still the old one ([assets/leafdesk.svg](../../assets/leafdesk.svg)) |
 
 ## The feel
 
@@ -201,6 +213,5 @@ The app was built to this design in phase 3 by improving the prototype in place.
 - Mono applied to the adding and import screens.
 - Motion, as specified above, is not yet built.
 - Settings (folders, storage, R2), and what sync looks like.
-- The app icon at full size, and the mark at small sizes.
+- The mark: the site icon is a provisional sketch and the app icon is still the old dark-green one with an orange bookmark. Draw one mark for both, at full size and at 16 px.
 - Citations (keys, BibTeX) if they move up to Now.
-- The site's inner pages. The home page sets their type and colour.
