@@ -216,7 +216,10 @@ pub(super) fn draw(sheet: &Sheet, skin: &Skin, cx: &mut Context<Library>) -> Div
                 (counts.items, "items".to_owned()),
                 (counts.files, format!("attached files, {}", size(*bytes))),
                 (counts.collections, "collections".to_owned()),
-                (counts.annotations + counts.notes, "highlights and notes".to_owned()),
+                (
+                    counts.annotations + counts.notes,
+                    "highlights and notes".to_owned(),
+                ),
             ] {
                 tally = tally.child(
                     div()
@@ -307,7 +310,11 @@ pub(super) fn receipt(receipt: &Receipt, skin: &Skin, cx: &mut Context<Library>)
                 if secs == 1 { "second" } else { "seconds" }
             ))),
     );
-    let mut rows = div().flex().flex_col().gap(px(5.)).text_size(skin.label(14.));
+    let mut rows = div()
+        .flex()
+        .flex_col()
+        .gap(px(5.))
+        .text_size(skin.label(14.));
     for (got, of, what) in [
         (i.items, s.items, "items"),
         (i.files, s.files, "files"),

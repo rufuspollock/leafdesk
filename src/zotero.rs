@@ -1276,7 +1276,10 @@ pub fn receipt_text(from: &Path, root: &Path, report: &Report) -> String {
     if report.complete() {
         let _ = writeln!(out, "\nThe counts match.");
     } else {
-        let _ = writeln!(out, "\nThe library does not match the source; see the counts above.");
+        let _ = writeln!(
+            out,
+            "\nThe library does not match the source; see the counts above."
+        );
     }
     if !report.warnings.is_empty() {
         let _ = writeln!(out, "\n## Notes\n");

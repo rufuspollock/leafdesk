@@ -3,16 +3,66 @@ use std::sync::OnceLock;
 
 /// The bundled typefaces, shared by the window (GPUI) and the reading page.
 pub(crate) const FACES: [(&str, &str, u16, &[u8]); 10] = [
-    ("Literata", "normal", 400, include_bytes!("../../assets/fonts/Literata-Regular.ttf")),
-    ("Literata", "italic", 400, include_bytes!("../../assets/fonts/Literata-Italic.ttf")),
-    ("Literata", "normal", 500, include_bytes!("../../assets/fonts/Literata-Medium.ttf")),
-    ("Literata", "normal", 700, include_bytes!("../../assets/fonts/Literata-Bold.ttf")),
-    ("Source Sans 3", "normal", 400, include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf")),
-    ("Source Sans 3", "italic", 400, include_bytes!("../../assets/fonts/SourceSans3-It.ttf")),
-    ("Source Sans 3", "normal", 500, include_bytes!("../../assets/fonts/SourceSans3-Medium.ttf")),
-    ("Source Sans 3", "normal", 600, include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf")),
-    ("IBM Plex Mono", "normal", 400, include_bytes!("../../assets/fonts/IBMPlexMono-Regular.ttf")),
-    ("IBM Plex Mono", "normal", 500, include_bytes!("../../assets/fonts/IBMPlexMono-Medium.ttf")),
+    (
+        "Literata",
+        "normal",
+        400,
+        include_bytes!("../../assets/fonts/Literata-Regular.ttf"),
+    ),
+    (
+        "Literata",
+        "italic",
+        400,
+        include_bytes!("../../assets/fonts/Literata-Italic.ttf"),
+    ),
+    (
+        "Literata",
+        "normal",
+        500,
+        include_bytes!("../../assets/fonts/Literata-Medium.ttf"),
+    ),
+    (
+        "Literata",
+        "normal",
+        700,
+        include_bytes!("../../assets/fonts/Literata-Bold.ttf"),
+    ),
+    (
+        "Source Sans 3",
+        "normal",
+        400,
+        include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf"),
+    ),
+    (
+        "Source Sans 3",
+        "italic",
+        400,
+        include_bytes!("../../assets/fonts/SourceSans3-It.ttf"),
+    ),
+    (
+        "Source Sans 3",
+        "normal",
+        500,
+        include_bytes!("../../assets/fonts/SourceSans3-Medium.ttf"),
+    ),
+    (
+        "Source Sans 3",
+        "normal",
+        600,
+        include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf"),
+    ),
+    (
+        "IBM Plex Mono",
+        "normal",
+        400,
+        include_bytes!("../../assets/fonts/IBMPlexMono-Regular.ttf"),
+    ),
+    (
+        "IBM Plex Mono",
+        "normal",
+        500,
+        include_bytes!("../../assets/fonts/IBMPlexMono-Medium.ttf"),
+    ),
 ];
 
 pub(super) fn page_html() -> &'static str {

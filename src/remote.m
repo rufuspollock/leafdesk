@@ -1,0 +1,43 @@
+// A test aid, used only when LEAFDESK_REMOTE is set: lets a script photograph and resize the
+// window so the screens can be checked against the mockups without anyone at the keyboard.
+#import <AppKit/AppKit.h>
+#include <dlfcn.h>
+
+static NSWindow *mainWindow(void) {
+    NSWindow *best = nil;
+    for (NSWindow *window in NSApp.windows)
+        if (window.isVisible && (!best || window.frame.size.width > best.frame.size.width)) best = window;
+    return best;
+}
+
+bool ld_remote_shot(const char *path) {
+    NSWindow *window = mainWindow();
+    typedef CGImageRef (*Capture)(CGRect, uint32_t, uint32_t, uint32_t);
+    Capture capture = (Capture)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+    if (!window || !capture) return false;
+    // This window only, without its shadow, at the screen's own resolution.
+    CGImageRef image = capture(CGRectNull, 1 << 3, (uint32_t)window.windowNumber, (1 << 0) | (1 << 3));
+    if (!image) return false;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+    CGImageRelease(image);
+    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    return [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES];
+}
+
+// A window hidden behind others is not redrawn until something forces it; a resize does.
+void ld_remote_nudge(double by) {
+    NSWindow *window = mainWindow();
+    if (!window) return;
+    NSRect frame = window.frame;
+    frame.size.width += by;
+    [window setFrame:frame display:YES];
+}
+
+void ld_remote_resize(double width, double height) {
+    NSWindow *window = mainWindow();
+    if (!window) return;
+    NSRect frame = window.frame;
+    frame.origin.y += frame.size.height - height;
+    frame.size = NSMakeSize(width, height);
+    [window setFrame:frame display:YES];
+}

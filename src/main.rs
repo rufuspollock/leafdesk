@@ -3,6 +3,8 @@ mod cli;
 mod library;
 mod notes;
 mod reader;
+#[cfg(target_os = "macos")]
+mod remote;
 mod store;
 mod theme;
 mod zotero;
@@ -69,6 +71,8 @@ struct Desk {
     reader: Option<Entity<reader::Reader>>,
     reader_events: Option<Subscription>,
     _appearance: Subscription,
+    /// Holds the keyboard while a book is shown, so the menus keep working.
+    focus: FocusHandle,
     generation: u64,
     location: Option<PathBuf>,
     show_library: bool,
@@ -95,12 +99,12 @@ impl Desk {
             let dark = is_dark(window.appearance());
             this.change_look(cx, |look| look.system_dark = dark);
         });
-        window.focus(&library.focus_handle(cx));
         let mut desk = Self {
             library,
             reader: None,
             reader_events: None,
             _appearance: appearance,
+            focus: cx.focus_handle(),
             generation: 0,
             location: std::fs::read(data_dir().join("last.json"))
                 .ok()
@@ -109,6 +113,8 @@ impl Desk {
             show_library: true,
             find_over_book: false,
         };
+        #[cfg(target_os = "macos")]
+        remote::start(window, cx);
         match initial {
             cli::Launch::Path(path) => desk.open(path, cx),
             cli::Launch::Book(path) => desk.open_book(path, cx),
@@ -135,15 +141,36 @@ impl Desk {
         self.library.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
+    /// The test aid's own verbs; see remote.rs.
+    #[cfg(target_os = "macos")]
+    fn remote(
+        &mut self,
+        verb: &str,
+        rest: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> String {
+        match verb {
+            "open" => self.open(PathBuf::from(rest), cx),
+            "text" => self
+                .library
+                .update(cx, |library, cx| library.type_query(rest, window, cx)),
+            "js" => match &self.reader {
+                Some(reader) => reader.update(cx, |reader, _| reader.run(rest)),
+                None => return "no book is open\n".into(),
+            },
+            other => return format!("unknown verb {other}\n"),
+        }
+        String::new()
+    }
     fn say(&mut self, text: String, cx: &mut Context<Self>) {
         self.library.update(cx, |library, cx| library.say(text, cx));
     }
 
     fn home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = window;
         self.find_over_book = false;
         self.library_view(cx);
-        let focus = self.library.focus_handle(cx);
-        window.focus(&focus);
     }
     fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_library && self.reader.is_some() {
@@ -186,7 +213,10 @@ impl Desk {
         }
         self.show_library = true;
         // Notes and progress may have changed while reading.
-        self.library.update(cx, |library, cx| library.read(cx));
+        self.library.update(cx, |library, cx| {
+            library.take_keys(cx);
+            library.read(cx)
+        });
         cx.notify();
     }
     fn collection(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -285,9 +315,9 @@ impl Desk {
                                 reader::ReaderEvent::Look { theme, mode } => {
                                     let (theme, mode) = (theme.clone(), *mode);
                                     this.change_look(cx, |look| {
-                                        if let Some(at) = theme
-                                            .and_then(|id| look.themes.iter().position(|t| t.id == id))
-                                        {
+                                        if let Some(at) = theme.and_then(|id| {
+                                            look.themes.iter().position(|t| t.id == id)
+                                        }) {
                                             look.current = at;
                                         }
                                         if let Some(mode) = mode {
@@ -351,70 +381,76 @@ impl Desk {
 }
 
 impl Render for Desk {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let skin = ui::Skin::of(cx);
-        let root = div()
-            .id("desk")
-            .flex()
-            .flex_col()
-            .size_full()
-            .font_family(skin.ui.clone())
-            .bg(rgb(skin.c.paper))
-            .text_color(rgb(skin.c.print))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                if this.show_library {
-                    this.library
-                        .update(cx, |v, cx| v.capture_drops(paths.paths(), cx));
-                } else if let Some(path) = paths.paths().first() {
-                    this.open(path.clone(), cx);
-                }
-            }))
-            .on_action(cx.listener(|this, _: &library::CapturePaste, window, cx| {
-                if this.show_library {
-                    this.library
-                        .update(cx, |v, cx| v.paste_source(window, cx));
-                } else {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.pick(false, false, cx)))
-            .on_action(cx.listener(|this, _: &AddFolder, _, cx| this.pick(true, false, cx)))
-            .on_action(cx.listener(|this, _: &OpenFolderBook, _, cx| this.pick(true, true, cx)))
-            .on_action(cx.listener(|this, _: &BringZotero, window, cx| {
-                this.home(window, cx);
-                this.library.update(cx, |v, cx| v.bring_zotero(cx));
-            }))
-            .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| this.home(w, cx)))
-            .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
-            .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
-                this.adjust_reading_size(1, cx)
-            }))
-            .on_action(cx.listener(|this, _: &DecreaseReadingSize, _, cx| {
-                this.adjust_reading_size(-1, cx)
-            }))
-            .on_action(cx.listener(|this, _: &ResetReadingSize, _, cx| {
-                this.set_reading_size(ReadingSize(ReadingSize::DEFAULT), cx)
-            }))
-            .on_action(cx.listener(|this, _: &SwitchTheme, _, cx| {
-                this.change_look(cx, |look| look.current = (look.current + 1) % look.themes.len())
-            }))
-            .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {
-                this.change_look(cx, |look| {
-                    look.mode = match look.mode {
-                        Mode::Auto => Mode::Light,
-                        Mode::Light => Mode::Dark,
-                        Mode::Dark => Mode::Auto,
+        if !self.show_library && self.reader.is_some() && !self.focus.is_focused(window) {
+            window.focus(&self.focus);
+        }
+        let root =
+            div()
+                .id("desk")
+                .track_focus(&self.focus)
+                .flex()
+                .flex_col()
+                .size_full()
+                .font_family(skin.ui.clone())
+                .bg(rgb(skin.c.paper))
+                .text_color(rgb(skin.c.print))
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                    if this.show_library {
+                        this.library
+                            .update(cx, |v, cx| v.capture_drops(paths.paths(), cx));
+                    } else if let Some(path) = paths.paths().first() {
+                        this.open(path.clone(), cx);
                     }
-                })
-            }))
-            .on_action(cx.listener(|_, _: &ShowThemes, _, cx| {
-                cx.open_with_system(&data_dir().join("themes"))
-            }))
-            .on_action(cx.listener(|this, _: &Sample, _, cx| {
-                if let Ok(path) = example() {
-                    this.open_book(path, cx)
-                }
-            }));
+                }))
+                .on_action(cx.listener(|this, _: &library::CapturePaste, window, cx| {
+                    if this.show_library {
+                        this.library.update(cx, |v, cx| v.paste_source(window, cx));
+                    } else {
+                        cx.propagate();
+                    }
+                }))
+                .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.pick(false, false, cx)))
+                .on_action(cx.listener(|this, _: &AddFolder, _, cx| this.pick(true, false, cx)))
+                .on_action(cx.listener(|this, _: &OpenFolderBook, _, cx| this.pick(true, true, cx)))
+                .on_action(cx.listener(|this, _: &BringZotero, window, cx| {
+                    this.home(window, cx);
+                    this.library.update(cx, |v, cx| v.bring_zotero(cx));
+                }))
+                .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| this.home(w, cx)))
+                .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
+                .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
+                    this.adjust_reading_size(1, cx)
+                }))
+                .on_action(cx.listener(|this, _: &DecreaseReadingSize, _, cx| {
+                    this.adjust_reading_size(-1, cx)
+                }))
+                .on_action(cx.listener(|this, _: &ResetReadingSize, _, cx| {
+                    this.set_reading_size(ReadingSize(ReadingSize::DEFAULT), cx)
+                }))
+                .on_action(cx.listener(|this, _: &SwitchTheme, _, cx| {
+                    this.change_look(cx, |look| {
+                        look.current = (look.current + 1) % look.themes.len()
+                    })
+                }))
+                .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {
+                    this.change_look(cx, |look| {
+                        look.mode = match look.mode {
+                            Mode::Auto => Mode::Light,
+                            Mode::Light => Mode::Dark,
+                            Mode::Dark => Mode::Auto,
+                        }
+                    })
+                }))
+                .on_action(cx.listener(|_, _: &ShowThemes, _, cx| {
+                    cx.open_with_system(&data_dir().join("themes"))
+                }))
+                .on_action(cx.listener(|this, _: &Sample, _, cx| {
+                    if let Ok(path) = example() {
+                        this.open_book(path, cx)
+                    }
+                }));
         match &self.reader {
             Some(reader) if !self.show_library => {
                 root.child(div().flex_1().min_h_0().child(reader.clone()))

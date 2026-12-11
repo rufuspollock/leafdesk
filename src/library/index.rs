@@ -226,7 +226,8 @@ fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
 
 /// The books on one shelf, most recently opened first.
 pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<SearchHit>> {
-    let recent = "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
+    let recent =
+        "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
     let (filter, order, root) = match shelf {
         Shelf::All | Shelf::Set(..) => (String::new(), recent, None),
         Shelf::Reading => (format!("WHERE {STARTED}"), recent, None),
@@ -245,8 +246,12 @@ pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Ve
     };
     let mut statement = conn.prepare(&format!("{COLS} {filter} {order}"))?;
     let rows = match root {
-        Some(root) => statement.query_map([root], hit)?.collect::<rusqlite::Result<Vec<_>>>()?,
-        None => statement.query_map([], hit)?.collect::<rusqlite::Result<Vec<_>>>()?,
+        Some(root) => statement
+            .query_map([root], hit)?
+            .collect::<rusqlite::Result<Vec<_>>>()?,
+        None => statement
+            .query_map([], hit)?
+            .collect::<rusqlite::Result<Vec<_>>>()?,
     };
     let mut hits: Vec<SearchHit> = rows.into_iter().map(|(_, hit)| hit).collect();
     if let Shelf::Set(_, paths) = shelf {
@@ -272,7 +277,10 @@ pub(super) fn tally(conn: &Connection) -> Result<Tally> {
         ))?,
         folders: folders
             .query_map([], |r| {
-                Ok((PathBuf::from(r.get::<_, String>(0)?), r.get::<_, i64>(1)? as usize))
+                Ok((
+                    PathBuf::from(r.get::<_, String>(0)?),
+                    r.get::<_, i64>(1)? as usize,
+                ))
             })?
             .collect::<rusqlite::Result<_>>()?,
     })
@@ -808,7 +816,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().canonicalize().unwrap().join("papers");
         fs::create_dir(&folder).unwrap();
-        fs::write(folder.join("commons.md"), "# The Commons\n\nA pasture open to all.").unwrap();
+        fs::write(
+            folder.join("commons.md"),
+            "# The Commons\n\nA pasture open to all.",
+        )
+        .unwrap();
         fs::write(folder.join("gift.md"), "# The Gift\n\nA gift keeps moving.").unwrap();
         let mut db = Connection::open_in_memory().unwrap();
         setup(&db).unwrap();
@@ -833,11 +845,18 @@ mod tests {
         );
         let file = notes_file(&folder.join("commons.md"));
         assert_eq!(file, folder.join("commons.md.notes.md"));
-        fs::write(&file, crate::notes::render(&doc, &crate::notes::Meta::of(&book))).unwrap();
+        fs::write(
+            &file,
+            crate::notes::render(&doc, &crate::notes::Meta::of(&book)),
+        )
+        .unwrap();
         index(&mut db, &folder).unwrap();
         refresh_marks(&db).unwrap();
         let counts = tally(&db).unwrap();
-        assert_eq!((counts.all, counts.reading, counts.with_notes, counts.added), (2, 1, 1, 2));
+        assert_eq!(
+            (counts.all, counts.reading, counts.with_notes, counts.added),
+            (2, 1, 1, 2)
+        );
         assert_eq!(counts.folders, vec![(folder.clone(), 2)]);
         let all = shelf(&db, &Shelf::All, 10).unwrap();
         assert_eq!(all.len(), 2);
@@ -848,15 +867,26 @@ mod tests {
         assert_eq!(noted[0].progress, Some(0.5));
         assert_eq!(noted[0].root.as_deref(), Some(folder.as_path()));
         assert_eq!(shelf(&db, &Shelf::Reading, 10).unwrap().len(), 1);
-        assert_eq!(shelf(&db, &Shelf::Folder(folder.clone()), 10).unwrap().len(), 2);
+        assert_eq!(
+            shelf(&db, &Shelf::Folder(folder.clone()), 10)
+                .unwrap()
+                .len(),
+            2
+        );
         // An opened book comes first.
         opened(&db, &folder.join("gift.md")).unwrap();
         assert_eq!(shelf(&db, &Shelf::All, 10).unwrap()[0].title, "The Gift");
         // The reader's own words are searchable and open at the passage.
         let mine = note_hits(&db, "ostrom sentence", 5).unwrap();
         assert_eq!(mine.len(), 1);
-        assert_eq!(mine[0].note.as_deref(), Some("Ostrom answers this sentence."));
-        assert_eq!(mine[0].passage.as_ref().unwrap().quote, "A pasture open to all");
+        assert_eq!(
+            mine[0].note.as_deref(),
+            Some("Ostrom answers this sentence.")
+        );
+        assert_eq!(
+            mine[0].passage.as_ref().unwrap().quote,
+            "A pasture open to all"
+        );
         assert!(note_hits(&db, "nothing here", 5).unwrap().is_empty());
         assert_eq!(latest_notes(&folder.join("commons.md"), 3).len(), 1);
         // Deleting the notes file clears the marks; forgetting the folder leaves the files.

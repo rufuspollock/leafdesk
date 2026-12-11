@@ -74,7 +74,11 @@ impl Skin {
 
     /// The colour of the outline around a floating thing.
     pub fn float_edge(&self) -> Rgba {
-        rgb(if self.shadow { self.c.rule } else { self.c.print })
+        rgb(if self.shadow {
+            self.c.rule
+        } else {
+            self.c.print
+        })
     }
 
     pub fn cover_shadow(&self) -> Vec<BoxShadow> {
@@ -114,7 +118,11 @@ impl Skin {
         } else {
             base.font_family(self.read.clone()).text_size(px(size))
         };
-        if self.note_italic { base.italic() } else { base }
+        if self.note_italic {
+            base.italic()
+        } else {
+            base
+        }
     }
 }
 
@@ -148,7 +156,10 @@ pub fn today() -> String {
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let (d, m) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}")
 }

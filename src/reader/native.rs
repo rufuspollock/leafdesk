@@ -75,6 +75,12 @@ impl Surface {
         unsafe { ld_reader_visible(self.0.as_ptr(), visible) }
     }
 
+    /// Runs a line as written. Only the test aid uses this; see remote.rs.
+    pub fn run(&self, code: &str) {
+        if let Ok(js) = CString::new(code) {
+            unsafe { ld_reader_eval(self.0.as_ptr(), js.as_ptr()) }
+        }
+    }
     pub fn eval(&self, method: &str, arg: &serde_json::Value) {
         // Only fixed internal method names enter the expression. All content is JSON.
         let js =

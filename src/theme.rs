@@ -187,9 +187,7 @@ impl Theme {
                     "r-pop" => theme.r_pop = number.unwrap_or(4.).clamp(0., 16.),
                     "r-cover" => theme.r_cover = number.unwrap_or(1.).clamp(0., 8.),
                     "ui-scale" => theme.ui_scale = number.unwrap_or(1.).clamp(0.8, 1.2),
-                    "title-weight" => {
-                        theme.title_weight = number.unwrap_or(400.).clamp(100., 900.)
-                    }
+                    "title-weight" => theme.title_weight = number.unwrap_or(400.).clamp(100., 900.),
                     "heading-weight" => {
                         theme.heading_weight = number.unwrap_or(500.).clamp(100., 900.)
                     }
@@ -333,7 +331,12 @@ impl Look {
         vars.insert("--ui".into(), ui.into());
         vars.insert(
             "--note-style".into(),
-            if theme.note_italic { "italic" } else { "normal" }.into(),
+            if theme.note_italic {
+                "italic"
+            } else {
+                "normal"
+            }
+            .into(),
         );
         vars.insert(
             "--note-size".into(),
@@ -429,7 +432,10 @@ mod tests {
         assert_eq!(margin.light.paper, 0xfbfbf8);
         assert_eq!(margin.light.ink, 0x1f3fa8);
         assert_eq!(margin.dark.ink, 0x9db2ff);
-        assert_eq!((margin.r_control, margin.r_pop, margin.r_cover), (2., 4., 1.));
+        assert_eq!(
+            (margin.r_control, margin.r_pop, margin.r_cover),
+            (2., 4., 1.)
+        );
         assert!(margin.note_italic && margin.shadow && !margin.note_ui);
         let mono = Theme::parse("mono", MONO);
         assert_eq!(mono.ui.as_ref(), "IBM Plex Mono");
@@ -444,7 +450,10 @@ mod tests {
 
     #[test]
     fn a_short_or_broken_theme_file_keeps_margin_values() {
-        let theme = Theme::parse("mine", "name: Mine\n[light]\nink: #AA0000\nwash: nonsense\n");
+        let theme = Theme::parse(
+            "mine",
+            "name: Mine\n[light]\nink: #AA0000\nwash: nonsense\n",
+        );
         assert_eq!(theme.name.as_ref(), "Mine");
         assert_eq!(theme.light.ink, 0xaa0000);
         assert_eq!(theme.light.wash, 0xdfe6fa);
@@ -491,7 +500,12 @@ mod tests {
         let page = look.page();
         assert_eq!(page["vars"]["--wash"], "#ffef9f");
         assert_eq!(page["vars"]["--r-pop"], "0px");
-        assert!(page["vars"]["--ui"].as_str().unwrap().contains("IBM Plex Mono"));
+        assert!(
+            page["vars"]["--ui"]
+                .as_str()
+                .unwrap()
+                .contains("IBM Plex Mono")
+        );
         assert_eq!(page["themes"][1]["name"], "Mono");
     }
 }

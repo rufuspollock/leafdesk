@@ -262,8 +262,7 @@ impl Render for QueryField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         let skin = crate::ui::Skin::of(cx);
-        let (print, faint, ink, select) =
-            (skin.c.print, skin.c.faint, skin.c.ink, skin.c.select);
+        let (print, faint, ink, select) = (skin.c.print, skin.c.faint, skin.c.ink, skin.c.select);
         let content = canvas(
             |_, _, _| (),
             move |bounds, _, window, cx| {

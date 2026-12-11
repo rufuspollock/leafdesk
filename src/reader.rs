@@ -12,8 +12,8 @@ mod native;
 #[path = "reader/platform.rs"]
 mod native;
 mod shell;
-pub(crate) use shell::FACES;
 use native::Surface;
+pub(crate) use shell::FACES;
 
 pub enum ReaderEvent {
     Open(PathBuf),
@@ -163,6 +163,14 @@ impl Reader {
         cx.notify();
     }
 
+    /// Runs a line in the page. Only the test aid calls this; see remote.rs.
+    #[cfg(target_os = "macos")]
+    pub fn run(&self, code: &str) {
+        if let Some(view) = self.surface.borrow().as_ref() {
+            view.run(code)
+        }
+    }
+
     pub fn set_visible(&self, visible: bool) {
         if let Some(view) = self.surface.borrow().as_ref() {
             view.set_visible(visible);
@@ -259,10 +267,7 @@ impl Reader {
         } else {
             "in your library’s Notes folder"
         };
-        (
-            format!("Saved to {name}, {place}"),
-            crate::ui::tilde(&path),
-        )
+        (format!("Saved to {name}, {place}"), crate::ui::tilde(&path))
     }
     fn save_position(&mut self) {
         if let Some(state) = self.state.as_mut() {
@@ -475,8 +480,7 @@ impl Render for Reader {
             } else {
                 format!("{} · {}", self.book.title, self.book.author)
             }
-        } else if chapter_title.is_empty() || chapter_title.eq_ignore_ascii_case(&self.book.title)
-        {
+        } else if chapter_title.is_empty() || chapter_title.eq_ignore_ascii_case(&self.book.title) {
             self.book.title.clone()
         } else {
             format!("{} · {}", self.book.title, chapter_title)
@@ -517,12 +521,7 @@ impl Render for Reader {
                     .items_center()
                     .justify_center()
                     .window_control_area(WindowControlArea::Drag)
-                    .child(
-                        div()
-                            .truncate()
-                            .text_color(rgb(skin.c.quiet))
-                            .child(middle),
-                    ),
+                    .child(div().truncate().text_color(rgb(skin.c.quiet)).child(middle)),
             )
             .child(self.word(
                 "toc",

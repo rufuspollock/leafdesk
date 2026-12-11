@@ -2,8 +2,7 @@
 use super::index::SearchHit;
 use crate::ui::{Skin, hsl};
 use gpui::{
-    Div, FontWeight, HighlightStyle, ObjectFit, Stateful, StyledText, div, img, prelude::*, px,
-    rgb,
+    Div, FontWeight, HighlightStyle, ObjectFit, Stateful, StyledText, div, img, prelude::*, px, rgb,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -44,9 +43,10 @@ pub fn button(id: &'static str, label: &'static str, kind: Kind, skin: &Skin) ->
         .child(label);
     match kind {
         Kind::Solid => base.bg(rgb(skin.c.print)).text_color(rgb(skin.c.paper)),
-        Kind::Ink => base
-            .bg(rgb(skin.c.ink))
-            .text_color(rgb(if skin.dark { 0x101114 } else { 0xffffff })),
+        Kind::Ink => {
+            base.bg(rgb(skin.c.ink))
+                .text_color(rgb(if skin.dark { 0x101114 } else { 0xffffff }))
+        }
         Kind::Ghost => base.border_1().border_color(rgb(skin.c.rule)),
     }
 }

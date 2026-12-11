@@ -160,7 +160,7 @@ jobs:
           install -m 755 target/release/leafdesk "stage/$name/leafdesk"
           install -m 644 assets/fonts/OFL.txt "stage/$name/IBM-Plex-License.txt"
           install -m 644 README.md "stage/$name/README.md"
-          cp LICENSE assets/fonts/NOTICE.md assets/fonts/OFL-iosevka.txt "stage/$name/"
+          cp LICENSE assets/fonts/NOTICE.md assets/fonts/OFL-literata.txt assets/fonts/OFL-source-sans.txt "stage/$name/"
           "stage/$name/leafdesk" --version
           "stage/$name/leafdesk" markdown tests/fixtures/garden.epub > stage/garden.md
           grep -F 'First light' stage/garden.md
@@ -251,7 +251,7 @@ jobs:
           cp target/release/leafdesk.exe "stage/$name/Leafdesk.exe"
           cp assets/fonts/OFL.txt "stage/$name/IBM-Plex-License.txt"
           cp README.md "stage/$name/README.md"
-          cp LICENSE assets/fonts/NOTICE.md assets/fonts/OFL-iosevka.txt "stage/$name/"
+          cp LICENSE assets/fonts/NOTICE.md assets/fonts/OFL-literata.txt assets/fonts/OFL-source-sans.txt "stage/$name/"
           "stage/$name/Leafdesk.exe" --version
           "stage/$name/Leafdesk.exe" markdown tests/fixtures/garden.epub > stage/garden.md
           grep -F 'First light' stage/garden.md
