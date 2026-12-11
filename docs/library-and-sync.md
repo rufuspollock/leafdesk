@@ -10,14 +10,14 @@ leafdesk capture https://www.gutenberg.org/cache/epub/23/pg23-images-3.epub
 leafdesk capture https://www.gutenberg.org/ebooks/23
 ```
 
-By default, the managed vault is `~/.leafdesk/library`: a Git repository of records, with the books in its `Files/` folder, which Git ignores and which is only a cache when storage is set up. `leafdesk vault FOLDER` chooses another place. When available, the library shows an embedded EPUB cover, or looks for a cover by exact ISBN on Open Library when you capture a source. Covers are cached on this device. Use `leafdesk covers off` to disable online cover lookup and `leafdesk covers on` to enable it again. [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers)
+By default, the managed vault is `~/.leafdesk/library`: a Git repository of records, with the books in its `files/` folder, which Git ignores and which is only a cache when storage is set up. `leafdesk vault FOLDER` chooses another place. Older libraries named the folders `Sources/`, `Files/` and `Collections/`; Leafdesk still reads those. When available, the library shows an embedded EPUB cover, or looks for a cover by exact ISBN on Open Library when you capture a source. Covers are cached on this device. Use `leafdesk covers off` to disable online cover lookup and `leafdesk covers on` to enable it again. [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers)
 
 The first command prints the vault location. The second selects a folder. You can open that folder directly as an Obsidian vault. Each captured source has a readable Markdown record and an attachment link when a document is available.
 
 ```text
 Reading/
-  Sources/    Markdown source records and annotations for managed books
-  Files/      Managed EPUB, PDF and Markdown attachments
+  sources/    Markdown source records and annotations for managed books
+  files/      Managed EPUB, PDF and Markdown attachments
   .gitignore
 ```
 
@@ -25,9 +25,9 @@ The SQLite catalog and device preferences live in the app’s local data directo
 
 ## Git for records, ordinary files for attachments
 
-A Git repository in the vault can track the small Markdown records and notes files under `Sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. Leafdesk adds a few lines to the repository's `.gitattributes` the first time it saves notes there (`*.notes.md merge=union` and the like), so notes added on two devices merge without a conflict. There is nothing to set up. If both devices edited the same comment, both wordings are kept for you to tidy.
+A Git repository in the vault can track the small Markdown records and notes files under `sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. Leafdesk adds a few lines to the repository's `.gitattributes` the first time it saves notes there (`*.notes.md merge=union` and the like), so notes added on two devices merge without a conflict. There is nothing to set up. If both devices edited the same comment, both wordings are kept for you to tidy.
 
-For the attachments, the simplest single-Mac setup is to keep `Files/` on disk with your normal backup. For a second desktop, choose a dedicated folder in a configured Google Drive or Cloudflare R2 remote. Leafdesk delegates explicit transfers to rclone. The examples below assume you have already configured a remote named `drive` and selected the intended vault.
+For the attachments, the simplest single-Mac setup is to keep `files/` on disk with your normal backup. For a second desktop, choose a dedicated folder in a configured Google Drive or Cloudflare R2 remote. Leafdesk delegates explicit transfers to rclone. The examples below assume you have already configured a remote named `drive` and selected the intended vault.
 
 ```sh
 leafdesk attachments push drive:Reading/Files --dry-run
@@ -46,7 +46,7 @@ For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, suc
 
 ## Your own bucket, with this Mac as a cache
 
-The step beyond manual copying: storage you own holds every file of the library, and `Files/` on each machine is only a cache of it. There is no Leafdesk account. Two kinds of storage work:
+The step beyond manual copying: storage you own holds every file of the library, and `files/` on each machine is only a cache of it. There is no Leafdesk account. Two kinds of storage work:
 
 - **Google Drive, or anywhere else [rclone](https://rclone.org) reaches.** If rclone is already signed in to your Drive, this is one command and no keys: `leafdesk storage set --rclone NAME:Leafdesk/Files`, where NAME is one of `rclone listremotes`. The storage must be able to report a file's SHA-256, which Google Drive does. Each file takes a few seconds of overhead, so a first upload of a large library is slow.
 - **A bucket** (Cloudflare R2 or any S3-compatible store), spoken to directly with no extra program. Set up as below.

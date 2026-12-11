@@ -480,15 +480,19 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         !zotero_dirs.iter().any(|z| target.starts_with(z)),
         "The library folder cannot be inside the Zotero folder"
     );
-    for dir in ["Sources", "Files", "Collections"] {
-        fs::create_dir_all(root.join(dir))?;
+    for dir in [
+        crate::library::capture::SOURCES,
+        crate::library::capture::FILES,
+        crate::library::capture::COLLECTIONS,
+    ] {
+        fs::create_dir_all(crate::library::capture::folder(root, dir))?;
     }
     let root = root.canonicalize()?;
     let ignore = root.join(".gitignore");
     if !ignore.exists() {
         fs::write(
             &ignore,
-            "/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n",
+            "/files/\n/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n",
         )?;
     }
     let lock = File::options()
@@ -517,7 +521,10 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         elsewhere.scan(&dir);
     }
     let mut existing = HashMap::new();
-    for entry in fs::read_dir(root.join("Sources"))? {
+    for entry in fs::read_dir(crate::library::capture::folder(
+        &root,
+        crate::library::capture::SOURCES,
+    ))? {
         let name = entry?.file_name().to_string_lossy().into_owned();
         if let Some(stem) = name.strip_suffix(".md")
             && let Some((_, key)) = stem.rsplit_once('-')
@@ -570,7 +577,10 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
                 .warnings
                 .push(format!("“{}” was not imported: {e:#}", item.title));
         }
-        let _ = fs::remove_dir_all(writer.root.join("Files").join(INCOMING));
+        let _ = fs::remove_dir_all(
+            crate::library::capture::folder(&writer.root, crate::library::capture::FILES)
+                .join(INCOMING),
+        );
     }
     writer.collections()?;
     let text = serde_json::to_string_pretty(&serde_json::json!({
@@ -581,7 +591,7 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         write_new(&ledger_path, &text)?;
     }
     // Count what is on disk, not what was attempted.
-    let sources = writer.root.join("Sources");
+    let sources = crate::library::capture::folder(&writer.root, crate::library::capture::SOURCES);
     writer.report.imported.items = source
         .items
         .iter()
@@ -619,7 +629,8 @@ impl Writer<'_> {
     /// Put a file in `Files/` under `name`: a link when it already lives elsewhere, else a copy.
     fn place(&mut self, attachment: &Attachment, name: &str) -> Result<Placed> {
         let from = attachment.file.as_ref().context("No file")?;
-        let target = self.root.join("Files").join(name);
+        let target =
+            crate::library::capture::folder(&self.root, crate::library::capture::FILES).join(name);
         if target.is_file() {
             return Ok(Placed::Present);
         }
@@ -643,9 +654,9 @@ impl Writer<'_> {
         }
         #[cfg(not(unix))]
         let _ = original;
-        let mut tmp = tempfile::Builder::new()
-            .prefix(".import-")
-            .tempfile_in(self.root.join("Files"))?;
+        let mut tmp = tempfile::Builder::new().prefix(".import-").tempfile_in(
+            crate::library::capture::folder(&self.root, crate::library::capture::FILES),
+        )?;
         std::io::copy(&mut File::open(from)?, tmp.as_file_mut())?;
         tmp.as_file().sync_all()?;
         tmp.persist(&target)?;
@@ -682,12 +693,11 @@ impl Writer<'_> {
                 &a.remote,
                 a.file.as_ref().and_then(|p| p.file_name()),
             ) {
-                let target = self
-                    .root
-                    .join("Files")
-                    .join(INCOMING)
-                    .join(&sha(a.uid.as_bytes())[..12])
-                    .join(name);
+                let target =
+                    crate::library::capture::folder(&self.root, crate::library::capture::FILES)
+                        .join(INCOMING)
+                        .join(&sha(a.uid.as_bytes())[..12])
+                        .join(name);
                 match web.file(remote, &target, a.md5.as_deref()) {
                     Ok(()) => {
                         a.file = Some(target);
@@ -784,11 +794,11 @@ impl Writer<'_> {
             put("id", sha(a.uid.as_bytes()).into());
             put("title", title.clone().into());
             put("source", "zotero".into());
-            put("attachment", format!("../Files/{name}").into());
+            put("attachment", format!("../files/{name}").into());
             put("authors", short_authors(item).into());
             put("edition_of", format!("[[{stem}]]").into());
             let body = format!(
-                "\n# {}\n\nAnother file of [[{stem}|{}]].\n\n[Open attachment](<../Files/{name}>)\n",
+                "\n# {}\n\nAnother file of [[{stem}|{}]].\n\n[Open attachment](<../files/{name}>)\n",
                 one_line(&title),
                 one_line(&item.title)
             );
@@ -837,7 +847,9 @@ impl Writer<'_> {
         if let Some(store) = &self.store {
             let records = std::iter::once(&stem).chain(edition_stems.iter().map(|(stem, _)| stem));
             for record in records {
-                let path = self.root.join("Sources").join(format!("{record}.md"));
+                let path =
+                    crate::library::capture::folder(&self.root, crate::library::capture::SOURCES)
+                        .join(format!("{record}.md"));
                 let Some(mut entry) = crate::storage::Entry::read(&path) else {
                     continue;
                 };
@@ -868,7 +880,10 @@ impl Writer<'_> {
         if attachment.annotations.is_empty() {
             return Vec::new();
         }
-        if !self.root.join("Files").join(name).is_file() {
+        if !crate::library::capture::folder(&self.root, crate::library::capture::FILES)
+            .join(name)
+            .is_file()
+        {
             // The file has gone to storage. What is already a margin note stays one; anything
             // new in Zotero is quoted in the record.
             loose.extend(
@@ -879,7 +894,9 @@ impl Writer<'_> {
             );
             return Vec::new();
         }
-        match crate::book::load_for_search(&self.root.join("Files").join(name)) {
+        match crate::book::load_for_search(
+            &crate::library::capture::folder(&self.root, crate::library::capture::FILES).join(name),
+        ) {
             Ok(book) => {
                 let (notes, unplaced) = place_annotations(&book, &attachment.annotations);
                 loose.extend(unplaced);
@@ -897,7 +914,9 @@ impl Writer<'_> {
     }
 
     fn save_notes(&self, name: &str, notes: Vec<Note>) -> Result<usize> {
-        let book = crate::book::load_for_search(&self.root.join("Files").join(name))?;
+        let book = crate::book::load_for_search(
+            &crate::library::capture::folder(&self.root, crate::library::capture::FILES).join(name),
+        )?;
         let mut state = State::load(&book)?;
         let mut new = 0;
         for note in notes {
@@ -925,7 +944,8 @@ impl Writer<'_> {
             _ => stem.to_owned(),
         };
         let keyed: Vec<(String, &String)> = notes.iter().map(|n| (note_key(&uid, n), n)).collect();
-        let path = self.root.join("Sources").join(format!("{stem}.md"));
+        let path = crate::library::capture::folder(&self.root, crate::library::capture::SOURCES)
+            .join(format!("{stem}.md"));
         if !path.exists() {
             let mut yaml = serde_yaml_ng::to_string(&meta)?;
             if yaml.len() > 60_000 {
@@ -1002,7 +1022,7 @@ impl Writer<'_> {
             put("url", url.clone().into());
         }
         if let Some(name) = attachment {
-            put("attachment", format!("../Files/{name}").into());
+            put("attachment", format!("../files/{name}").into());
         }
         let all_names = authors(item);
         let names = short_authors(item);
@@ -1087,7 +1107,7 @@ impl Writer<'_> {
             body.push_str(&format!("\nAll authors: {}\n", all_names.join(", ")));
         }
         if let Some(name) = attachment {
-            body.push_str(&format!("\n[Open attachment](<../Files/{name}>)\n"));
+            body.push_str(&format!("\n[Open attachment](<../files/{name}>)\n"));
         }
         if let Some(url) = &url {
             body.push_str(&format!("\n[Open source](<{url}>)\n"));
@@ -1101,7 +1121,7 @@ impl Writer<'_> {
                 body.push_str(&format!("- [[{stem}|{label}]]\n"));
             }
             for (label, name) in other_files {
-                body.push_str(&format!("- [{label}](<../Files/{name}>)\n"));
+                body.push_str(&format!("- [{label}](<../files/{name}>)\n"));
             }
         }
         let missing: Vec<String> = item
@@ -1161,7 +1181,9 @@ impl Writer<'_> {
                 .collection_path(&c.uid)
                 .unwrap_or_else(|| c.name.clone());
             let stem = format!("{}-{}", slug(&c.name), &sha(c.uid.as_bytes())[..8]);
-            let path = self.root.join("Collections").join(format!("{stem}.md"));
+            let path =
+                crate::library::capture::folder(&self.root, crate::library::capture::COLLECTIONS)
+                    .join(format!("{stem}.md"));
             if path.exists() {
                 self.report.imported.collections += 1;
                 continue;
@@ -1516,7 +1538,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<()> {
     writeln!(
         out,
         "Counts match. Zotero was not changed. Run `leafdesk index {}` to make it searchable.",
-        root.join("Sources").display()
+        crate::library::capture::folder(&root, crate::library::capture::SOURCES).display()
     )?;
     Ok(())
 }

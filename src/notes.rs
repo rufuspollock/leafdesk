@@ -76,7 +76,7 @@ impl Meta {
         let source = if book.path.is_dir() {
             ".".into()
         } else if crate::library::capture::managed_record(&book.path).is_some() {
-            format!("../Files/{name}")
+            format!("../files/{name}")
         } else {
             name
         };

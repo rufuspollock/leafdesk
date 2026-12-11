@@ -213,7 +213,9 @@ fn inbox() -> Option<PathBuf> {
 }
 /// A folder by its own name. The managed folder's records are shown as the Inbox.
 fn folder_name(path: &Path) -> String {
-    if inbox().is_some_and(|root| root.join("Sources") == path) {
+    if inbox().is_some_and(|root| {
+        crate::library::capture::folder(&root, crate::library::capture::SOURCES) == path
+    }) {
         "Inbox".into()
     } else {
         leaf_name(path)
@@ -221,7 +223,11 @@ fn folder_name(path: &Path) -> String {
 }
 fn folder_path(path: &Path) -> String {
     match inbox() {
-        Some(root) if root.join("Sources") == path => tilde(&root),
+        Some(root)
+            if crate::library::capture::folder(&root, crate::library::capture::SOURCES) == path =>
+        {
+            tilde(&root)
+        }
         _ => tilde(path),
     }
 }
@@ -235,7 +241,10 @@ fn format_name(format: &str) -> &str {
 }
 fn read_collections(root: &Path) -> Vec<Collection> {
     let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(root.join("Collections")) else {
+    let Ok(entries) = std::fs::read_dir(crate::library::capture::folder(
+        &root,
+        crate::library::capture::COLLECTIONS,
+    )) else {
         return found;
     };
     let link = regex::Regex::new(r"\[\[([^\]|]+)\|").unwrap();
@@ -256,7 +265,10 @@ fn read_collections(root: &Path) -> Vec<Collection> {
             .split_once("\n## Works\n")
             .map(|(_, list)| {
                 link.captures_iter(list)
-                    .map(|c| root.join("Sources").join(format!("{}.md", &c[1])))
+                    .map(|c| {
+                        crate::library::capture::folder(&root, crate::library::capture::SOURCES)
+                            .join(format!("{}.md", &c[1]))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -309,7 +321,7 @@ impl Library {
             receipt: None,
         };
         if let Ok(vault) = capture::vault_root() {
-            let sources = vault.join("Sources");
+            let sources = crate::library::capture::folder(&vault, crate::library::capture::SOURCES);
             if sources.is_dir() {
                 library.queue(sources, true);
             }
@@ -616,7 +628,13 @@ impl Library {
                             ),
                         }
                         this.chosen = Some(saved.record.clone());
-                        let next = (vault.join("Sources"), true);
+                        let next = (
+                            crate::library::capture::folder(
+                                &vault,
+                                crate::library::capture::SOURCES,
+                            ),
+                            true,
+                        );
                         if !this.pending.contains(&next) {
                             this.pending.push_back(next);
                         }
@@ -656,7 +674,12 @@ impl Library {
             while let Ok(progress) = progress_rx.recv().await {
                 let _ = this.update(cx, |this, cx| {
                     this.progress = Some(progress);
-                    if collection && inbox().is_none_or(|root| root.join("Sources") != folder) {
+                    if collection
+                        && inbox().is_none_or(|root| {
+                            crate::library::capture::folder(&root, crate::library::capture::SOURCES)
+                                != folder
+                        })
+                    {
                         this.busy(
                             vec![
                                 (
@@ -695,7 +718,12 @@ impl Library {
                     Ok(_)
                         if collection
                             && watched
-                            && inbox().is_none_or(|root| root.join("Sources") != folder) =>
+                            && inbox().is_none_or(|root| {
+                                crate::library::capture::folder(
+                                    &root,
+                                    crate::library::capture::SOURCES,
+                                ) != folder
+                            }) =>
                     {
                         this.receipt_for(folder.clone(), cx)
                     }
@@ -1183,7 +1211,11 @@ impl Library {
                         })),
                 )
                 .when(
-                    !soaking && inbox().is_none_or(|r| r.join("Sources") != *path),
+                    !soaking
+                        && inbox().is_none_or(|r| {
+                            crate::library::capture::folder(&r, crate::library::capture::SOURCES)
+                                != *path
+                        }),
                     |d| {
                         d.child("·").child(
                             div()
@@ -2021,7 +2053,8 @@ mod tests {
     #[test]
     fn zotero_collections_are_read_from_their_pages() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("Collections");
+        let dir =
+            crate::library::capture::folder(&tmp.path(), crate::library::capture::COLLECTIONS);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("commons-1a2b3c4d.md"),
@@ -2034,8 +2067,8 @@ mod tests {
         assert_eq!(
             found[0].works,
             vec![
-                tmp.path().join("Sources/hardin-1968-abcd.md"),
-                tmp.path().join("Sources/ostrom-1990-ef01.md")
+                tmp.path().join("sources/hardin-1968-abcd.md"),
+                tmp.path().join("sources/ostrom-1990-ef01.md")
             ]
         );
     }

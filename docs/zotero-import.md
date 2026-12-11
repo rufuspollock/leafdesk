@@ -28,12 +28,12 @@ dotenvx run --quiet --strict -f ~/src/rufuspollock/secrets/.env -- leafdesk zote
 
 ## What ends up where
 
-- **One Markdown record per work** in `Sources/`, with title, authors, year, publication, DOI, ISBN, link, tags and collections in the front matter, every other Zotero field under `zotero:`, and the abstract and Zotero notes in the body.
-- **Files** in `Files/`. A file that already exists in a folder named with `--also-in`, or that Zotero only linked to, is linked in place instead of copied. Files held in Zotero's own storage are always copied, so nothing depends on Zotero afterwards.
+- **One Markdown record per work** in `sources/`, with title, authors, year, publication, DOI, ISBN, link, tags and collections in the front matter, every other Zotero field under `zotero:`, and the abstract and Zotero notes in the body.
+- **Files** in `files/`. A file that already exists in a folder named with `--also-in`, or that Zotero only linked to, is linked in place instead of copied. Files held in Zotero's own storage are always copied, so nothing depends on Zotero afterwards.
 - **A work with two book files** (say an EPUB and a PDF) gets a second record for the second file, so each has its own margin notes.
 - **Highlights and comments** become margin notes you can edit, wherever the highlighted passage can be found in the file. Those that cannot be placed are quoted under "Highlights from Zotero" in the record.
-- **Collections** become pages in `Collections/` that link to their works, and each record lists the collections it is in.
-- **Margin notes for a linked file** are saved beside the original file, like any book read in place; for a copied file they sit beside its record in `Sources/`.
+- **Collections** become pages in `collections/` that link to their works, and each record lists the collections it is in.
+- **Margin notes for a linked file** are saved beside the original file, like any book read in place; for a copied file they sit beside its record in `sources/`.
 - **Skipped**: images pasted into Zotero notes, saved web-page snapshots (the link is kept), the trash, tags Zotero added automatically (`--auto-tags` keeps them), and empty notes.
 
 The command ends with a table of Zotero's counts beside Leafdesk's and fails if items, files, collections or annotations differ.

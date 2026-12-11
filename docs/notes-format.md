@@ -53,7 +53,7 @@ A comment that Markdown cannot carry exactly (one that ends with a blank line, s
 
 - Beside the book by default: `book.epub.notes.md` and `book.epub.notes.jsonl`.
 - For a folder of Markdown chapters: `leafdesk-notes.md` and `leafdesk-notes.jsonl` inside the folder (Obsidian hides dot-files, so the name is not hidden).
-- For a work in the managed library: beside its record, `Sources/<name>.notes.md`.
+- For a work in the managed library: beside its record, `sources/<name>.notes.md`.
 - If the book's folder cannot be written to: in the library folder under `Notes/`, with a short edition code in the name.
 
 Copy or move the two files together. If the page is lost, the quotations and their places in the book can still be recovered from the locator file; the comments cannot. Notes pages are skipped when a folder is indexed and are never treated as chapters.

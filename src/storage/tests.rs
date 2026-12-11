@@ -122,7 +122,7 @@ pub(crate) fn store(endpoint: &str) -> Store {
             rclone: None,
             endpoint: endpoint.into(),
             bucket: "books".into(),
-            prefix: "Files/".into(),
+            prefix: "files/".into(),
             region: "auto".into(),
         },
         "key-id".into(),
@@ -133,15 +133,23 @@ pub(crate) fn store(endpoint: &str) -> Store {
 /// A library with one record whose file is on this machine.
 fn library(tmp: &Path, text: &str) -> (PathBuf, PathBuf) {
     let root = tmp.join("Library");
-    fs::create_dir_all(root.join("Sources")).unwrap();
-    fs::create_dir_all(root.join("Files")).unwrap();
-    let record = root.join("Sources/the-orchard-0123456789abcdef0123.md");
+    fs::create_dir_all(crate::library::capture::folder(
+        &root,
+        crate::library::capture::SOURCES,
+    ))
+    .unwrap();
+    fs::create_dir_all(crate::library::capture::folder(
+        &root,
+        crate::library::capture::FILES,
+    ))
+    .unwrap();
+    let record = root.join("sources/the-orchard-0123456789abcdef0123.md");
     fs::write(
         &record,
-        "---\ntype: leafdesk-source\nid: 0123\ntitle: 'The Orchard: a year'\nsource: zotero\nattachment: ../Files/the-orchard-0123456789abcdef0123.md\ntags:\n- trees\n---\n\n# The Orchard\n\nMy own note.\n",
+        "---\ntype: leafdesk-source\nid: 0123\ntitle: 'The Orchard: a year'\nsource: zotero\nattachment: ../files/the-orchard-0123456789abcdef0123.md\ntags:\n- trees\n---\n\n# The Orchard\n\nMy own note.\n",
     )
     .unwrap();
-    fs::write(root.join("Files/the-orchard-0123456789abcdef0123.md"), text).unwrap();
+    fs::write(root.join("files/the-orchard-0123456789abcdef0123.md"), text).unwrap();
     (root, record)
 }
 
@@ -171,8 +179,8 @@ fn signature_matches_the_published_example() {
     assert_eq!(timestamp(1_369_353_600), "20130524T000000Z");
     assert_eq!(timestamp(951_827_696), "20000229T123456Z");
     assert_eq!(
-        uri_encode("/books/Files/café & co.pdf", true),
-        "/books/Files/caf%C3%A9%20%26%20co.pdf"
+        uri_encode("/books/files/café & co.pdf", true),
+        "/books/files/caf%C3%A9%20%26%20co.pdf"
     );
 }
 
@@ -183,7 +191,7 @@ fn a_file_is_stored_evicted_and_fetched_back_whole() {
     let (root, record) = library(tmp.path(), text);
     let (bucket, endpoint) = bucket();
     let store = store(&endpoint);
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
 
     // Nothing may be removed before it is stored.
     let entry = Entry::read(&record).unwrap();
@@ -196,7 +204,7 @@ fn a_file_is_stored_evicted_and_fetched_back_whole() {
         (1, 0, 0)
     );
     assert_eq!(
-        bucket.objects.lock().unwrap()["/books/Files/the-orchard-0123456789abcdef0123.md"],
+        bucket.objects.lock().unwrap()["/books/files/the-orchard-0123456789abcdef0123.md"],
         text.as_bytes()
     );
     // The record now says what is stored, and everything else in it is as it was.
@@ -238,7 +246,7 @@ fn nothing_is_evicted_unless_storage_has_the_same_file() {
     let (root, record) = library(tmp.path(), "first words\n");
     let (bucket, endpoint) = bucket();
     let store = store(&endpoint);
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
     push(&store, entries(&root).unwrap(), |_| {});
 
     // Edited since it was stored.
@@ -256,7 +264,16 @@ fn nothing_is_evicted_unless_storage_has_the_same_file() {
     *bucket.objects.lock().unwrap().values_mut().next().unwrap() = b"damaged".to_vec();
     let outcome = fetch(&store, entries(&root).unwrap(), |_| {});
     assert_eq!((outcome.done, outcome.problems.len()), (0, 1));
-    assert!(!file.exists() && fs::read_dir(root.join("Files")).unwrap().count() == 0);
+    assert!(
+        !file.exists()
+            && fs::read_dir(crate::library::capture::folder(
+                &root,
+                crate::library::capture::FILES
+            ))
+            .unwrap()
+            .count()
+                == 0
+    );
 }
 
 #[cfg(unix)]
@@ -264,7 +281,7 @@ fn nothing_is_evicted_unless_storage_has_the_same_file() {
 fn books_read_in_place_are_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, record) = library(tmp.path(), "x");
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
     let original = tmp.path().join("my-own-copy.md");
     fs::rename(&file, &original).unwrap();
     std::os::unix::fs::symlink(&original, &file).unwrap();
@@ -286,7 +303,7 @@ fn opening_a_record_fetches_its_file_only_when_it_is_away() {
     let tmp = tempfile::tempdir().unwrap();
     let (root, record) = library(tmp.path(), "# The Orchard\n\nApples.\n");
     // File here: the record opens its file. No storage is needed for that.
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
     assert_eq!(ensure_local(&record).unwrap(), file);
     assert_eq!(ensure_local(&file).unwrap(), file);
     let other = tmp.path().join("loose.md");
@@ -311,7 +328,7 @@ fn opening_a_record_fetches_its_file_only_when_it_is_away() {
             rclone: None,
             endpoint: "https://abc123.r2.cloudflarestorage.com".into(),
             bucket: "books".into(),
-            prefix: "Files/".into(),
+            prefix: "files/".into(),
             region: "auto".into()
         }
     );
@@ -336,11 +353,11 @@ fn a_stale_list_still_opens_a_work_after_its_file_comes_or_goes() {
     let (_bucket, endpoint) = bucket();
     fs::write(
         root.join("storage.json"),
-        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"Files/"}}"#),
+        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"files/"}}"#),
     )
     .unwrap();
     let store = store(&endpoint);
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
     push(&store, entries(&root).unwrap(), |_| {});
     evict(&store, entries(&root).unwrap(), |_| {});
     // Reached through the record or through the file's old path, the file is fetched. Keys come
@@ -364,7 +381,7 @@ fn a_different_file_under_the_same_name_is_never_replaced_or_trusted() {
     let (root, record) = library(tmp.path(), "mine: twelve\n");
     let (bucket, endpoint) = bucket();
     let store = store(&endpoint);
-    let key = "/books/Files/the-orchard-0123456789abcdef0123.md".to_owned();
+    let key = "/books/files/the-orchard-0123456789abcdef0123.md".to_owned();
     // Another library has stored a file of the same name and the same length.
     bucket
         .objects
@@ -394,7 +411,7 @@ fn a_different_file_under_the_same_name_is_never_replaced_or_trusted() {
     bucket.hashes.lock().unwrap().insert(key, "f".repeat(64));
     assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_err());
     assert!(
-        root.join("Files/the-orchard-0123456789abcdef0123.md")
+        root.join("files/the-orchard-0123456789abcdef0123.md")
             .is_file()
     );
 }
@@ -472,7 +489,7 @@ fn files_go_through_rclone_to_any_place_it_knows() {
     let tmp = tempfile::tempdir().unwrap();
     let text = "# The Orchard\n\nApples, mostly.\n";
     let (root, record) = library(tmp.path(), text);
-    let far = tmp.path().join("drive/Leafdesk/Files");
+    let far = tmp.path().join("drive/Leafdesk/files");
     let lib = root.to_str().unwrap();
     let mut out = Vec::new();
     run(
@@ -487,7 +504,7 @@ fn files_go_through_rclone_to_any_place_it_knows() {
         "{saved}"
     );
     let store = Store::open(&root).unwrap().unwrap();
-    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let file = root.join("files/the-orchard-0123456789abcdef0123.md");
     let name = "the-orchard-0123456789abcdef0123.md";
 
     assert_eq!(store.head(name).unwrap(), None);
@@ -512,11 +529,51 @@ fn files_go_through_rclone_to_any_place_it_knows() {
     // A damaged file at the far end is not brought in.
     fs::remove_file(&file).unwrap();
     assert!(fetch_one(&store, &Entry::read(&record).unwrap()).is_err());
-    assert!(!file.exists() && fs::read_dir(root.join("Files")).unwrap().count() == 0);
+    assert!(
+        !file.exists()
+            && fs::read_dir(crate::library::capture::folder(
+                &root,
+                crate::library::capture::FILES
+            ))
+            .unwrap()
+            .count()
+                == 0
+    );
 
     // A place made up on the spot is refused, whoever wrote it into storage.json.
     for bad in [":sftp,host=example.org:books", "-o:x", "relative/folder"] {
         assert!(check_remote(bad).is_err(), "{bad}");
     }
-    assert!(check_remote("gdrive:Leafdesk/Files").is_ok());
+    assert!(check_remote("gdrive:Leafdesk/files").is_ok());
+}
+
+/// A library made before folder names were lower-case still opens, stores and fetches.
+#[test]
+fn a_library_with_the_older_capitalised_folders_still_works() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Old");
+    fs::create_dir_all(root.join("Sources")).unwrap();
+    fs::create_dir_all(root.join("Files")).unwrap();
+    let record = root.join("Sources/old-0123456789abcdef0123.md");
+    fs::write(
+        &record,
+        "---\ntype: leafdesk-source\nid: '1'\ntitle: Old\nsource: zotero\nattachment: ../Files/old-0123456789abcdef0123.md\n---\n\n# Old\n",
+    )
+    .unwrap();
+    let file = root.join("Files/old-0123456789abcdef0123.md");
+    fs::write(&file, "old words\n").unwrap();
+    assert_eq!(
+        crate::library::capture::reading_path(&record),
+        Some(file.clone())
+    );
+    assert_eq!(
+        crate::library::capture::managed_record(&file),
+        Some(record.clone())
+    );
+    let (_bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert_eq!(evict(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert_eq!(fetch(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "old words\n");
 }

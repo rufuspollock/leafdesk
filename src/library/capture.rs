@@ -36,6 +36,32 @@ pub struct Capture {
     pub warning: Option<String>,
 }
 
+/// The folders of a library. Older libraries used capitalised names (`Sources/`, `Files/`,
+/// `Collections/`); both are read, and new ones are made lower-case.
+pub const SOURCES: &str = "sources";
+pub const FILES: &str = "files";
+pub const COLLECTIONS: &str = "collections";
+
+/// A library folder as it is spelled on disk, which in an older library is capitalised. Names
+/// are compared without regard to case, since macOS treats `Files` and `files` as one folder.
+pub fn folder(root: &Path, name: &str) -> PathBuf {
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let found = entry.file_name();
+            if found.to_str().is_some_and(|f| f.eq_ignore_ascii_case(name)) && entry.path().is_dir()
+            {
+                return root.join(found);
+            }
+        }
+    }
+    root.join(name)
+}
+/// Whether a folder's name is that of a library folder, in either spelling.
+pub fn is_folder(dir: Option<&std::ffi::OsStr>, name: &str) -> bool {
+    dir.and_then(|d| d.to_str())
+        .is_some_and(|d| d.eq_ignore_ascii_case(name))
+}
+
 pub fn vault_root() -> Result<PathBuf> {
     let dir = crate::data_dir();
     match fs::read(dir.join("vault.json")) {
@@ -74,10 +100,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 fn initialize(root: &Path) -> Result<()> {
-    fs::create_dir_all(root.join("Sources"))?;
-    fs::create_dir_all(root.join("Files"))?;
+    fs::create_dir_all(folder(&root, SOURCES))?;
+    fs::create_dir_all(folder(&root, FILES))?;
     let mut ignore = NamedTempFile::new_in(root)?;
-    ignore.write_all(b"/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n")?;
+    ignore.write_all(b"/files/\n/Files/\n.leafdesk-capture.lock\n.*.leafdesk.json.lock\n")?;
     // Notes added on two devices both survive a Git merge.
     let mut attributes = NamedTempFile::new_in(root)?;
     attributes.write_all(
@@ -168,7 +194,7 @@ fn read_record(path: &Path) -> Result<(Record, BufReader<File>)> {
     Ok((record, file))
 }
 pub(super) fn record_isbn(path: &Path) -> Option<String> {
-    if path.parent()?.file_name()? != "Sources" || path.extension()? != "md" {
+    if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {
         return None;
     }
     let (record, _) = read_record(path).ok()?;
@@ -191,19 +217,25 @@ pub(super) fn record_isbn(path: &Path) -> Option<String> {
     super::identifiers::isbn(u.path().strip_prefix("/isbn/")?.trim_end_matches('/'))
 }
 
+/// The file's name from a record's `attachment: ../files/NAME` (or the older `../Files/NAME`).
+pub fn attachment_name(attachment: &str) -> Option<&str> {
+    let (dir, name) = attachment.strip_prefix("../")?.split_once('/')?;
+    (dir.eq_ignore_ascii_case(FILES)
+        && !name.is_empty()
+        && !name.contains(['/', '\\'])
+        && name != "."
+        && name != "..")
+        .then_some(name)
+}
+
 fn attachment_path(path: &Path, record: &Record) -> Option<PathBuf> {
-    let name = Path::new(record.attachment.as_deref()?)
-        .strip_prefix("../Files")
-        .ok()?;
-    if name.components().count() != 1 || name.file_name().is_none() {
-        return None;
-    }
-    Some(path.parent()?.parent()?.join("Files").join(name))
+    let name = attachment_name(record.attachment.as_deref()?)?;
+    Some(folder(path.parent()?.parent()?, FILES).join(name))
 }
 
 /// Open managed records at their attachment, and keep offline references readable as Markdown.
 pub fn reading_path(path: &Path) -> Option<PathBuf> {
-    if path.parent()?.file_name()? != "Sources" || path.extension()? != "md" {
+    if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {
         return None;
     }
     let (record, _) = read_record(path).ok()?;
@@ -214,18 +246,15 @@ pub fn reading_path(path: &Path) -> Option<PathBuf> {
 pub(super) fn is_record(path: &Path) -> bool {
     path.parent()
         .and_then(Path::file_name)
-        .is_some_and(|n| n == "Sources")
+        .is_some_and(|n| is_folder(Some(n), SOURCES))
         && read_record(path).is_ok()
 }
 
 pub fn managed_record(path: &Path) -> Option<PathBuf> {
-    if path.parent()?.file_name()? != "Files" {
+    if !is_folder(Some(path.parent()?.file_name()?), FILES) {
         return None;
     }
-    let record = path
-        .parent()?
-        .parent()?
-        .join("Sources")
+    let record = folder(path.parent()?.parent()?, SOURCES)
         .join(path.file_stem()?)
         .with_extension("md");
     (reading_path(&record).as_deref() == Some(path)).then_some(record)
@@ -338,7 +367,7 @@ fn fetch(root: &Path, url: &Url) -> Result<(String, Option<Document>)> {
         ));
     }
     if let Some(ext) = by_mime.or(requested) {
-        let doc = document(&root.join("Files"), ext, response.body_mut().as_reader())?;
+        let doc = document(&folder(&root, FILES), ext, response.body_mut().as_reader())?;
         let title = if doc.title.starts_with(".capture ") || doc.title.starts_with(".capture-") {
             url_title(url)
         } else {
@@ -351,7 +380,7 @@ fn fetch(root: &Path, url: &Url) -> Result<(String, Option<Document>)> {
 
 fn find_record(root: &Path, key: &str, name: &str) -> Result<PathBuf> {
     let suffix = format!("-{}.md", &key[..20]);
-    let dir = root.join("Sources");
+    let dir = folder(&root, SOURCES);
     let candidate = dir.join(format!("{}{suffix}", slug(name)));
     if candidate.exists() {
         return Ok(candidate);
@@ -407,7 +436,7 @@ fn commit(
             path.file_stem().unwrap().to_string_lossy(),
             doc.ext
         );
-        let target = root.join("Files").join(&name);
+        let target = folder(&root, FILES).join(&name);
         ensure!(
             record.attachment.is_none()
                 || attachment_path(&path, &record).as_ref() == Some(&target),
@@ -417,8 +446,8 @@ fn commit(
             doc.file.persist_noclobber(&target)?;
         }
         if record.attachment.is_none() {
-            record.attachment = Some(format!("../Files/{name}"));
-            body.push_str(&format!("\n[Open attachment](<../Files/{name}>)\n"));
+            record.attachment = Some(format!("../files/{name}"));
+            body.push_str(&format!("\n[Open attachment](<../files/{name}>)\n"));
             changed = true;
         }
     }
@@ -490,7 +519,7 @@ pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
         "Attachment exceeds the 64 MiB limit"
     );
     initialize(root)?;
-    let doc = document(&root.join("Files"), ext, File::open(path)?)?;
+    let doc = document(&folder(&root, FILES), ext, File::open(path)?)?;
     let title = if doc.title.starts_with(".capture ") || doc.title.starts_with(".capture-") {
         path.file_stem()
             .unwrap_or_default()
@@ -586,7 +615,7 @@ mod tests {
                 .unwrap()
                 .with_extension("notes.md")
         );
-        assert_eq!(fs::read_dir(root.join("Files")).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(folder(&root, FILES)).unwrap().count(), 1);
     }
     #[test]
     fn captured_link_retains_user_metadata_when_attachment_becomes_available() {
@@ -628,7 +657,7 @@ mod tests {
         assert!(
             fs::read_to_string(root.join(".gitignore"))
                 .unwrap()
-                .contains("/Files/")
+                .contains("/files/")
         );
     }
     #[test]

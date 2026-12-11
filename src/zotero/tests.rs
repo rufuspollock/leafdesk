@@ -72,16 +72,19 @@ fn options(f: &Fixture) -> Options {
     }
 }
 fn record(vault: &Path, slug: &str) -> (PathBuf, String) {
-    let path = fs::read_dir(vault.join("Sources"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| {
-            let name = p.file_name().unwrap().to_string_lossy().into_owned();
-            name.starts_with(&format!("{slug}-"))
-                && name.ends_with(".md")
-                && name.len() == slug.len() + 24
-        })
-        .unwrap_or_else(|| panic!("no record for {slug}"));
+    let path = fs::read_dir(crate::library::capture::folder(
+        &vault,
+        crate::library::capture::SOURCES,
+    ))
+    .unwrap()
+    .map(|e| e.unwrap().path())
+    .find(|p| {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        name.starts_with(&format!("{slug}-"))
+            && name.ends_with(".md")
+            && name.len() == slug.len() + 24
+    })
+    .unwrap_or_else(|| panic!("no record for {slug}"));
     let text = fs::read_to_string(&path).unwrap();
     (path, text)
 }
@@ -115,23 +118,31 @@ fn counts_match_the_source_and_zotero_is_untouched() {
     assert_eq!(report.new_collections, 4);
     assert_eq!(snapshot(&f.zotero), before);
     assert_eq!(
-        fs::read_dir(f.vault.join("Sources"))
-            .unwrap()
-            .filter(|e| {
-                // Records only: the note store keeps its own files beside them.
-                let name = e
-                    .as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned();
-                name.ends_with(".md") && !name.ends_with(".notes.md")
-            })
-            .count(),
+        fs::read_dir(crate::library::capture::folder(
+            &f.vault,
+            crate::library::capture::SOURCES
+        ))
+        .unwrap()
+        .filter(|e| {
+            // Records only: the note store keeps its own files beside them.
+            let name = e
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .into_owned();
+            name.ends_with(".md") && !name.ends_with(".notes.md")
+        })
+        .count(),
         7
     );
     assert_eq!(
-        fs::read_dir(f.vault.join("Collections")).unwrap().count(),
+        fs::read_dir(crate::library::capture::folder(
+            &f.vault,
+            crate::library::capture::COLLECTIONS
+        ))
+        .unwrap()
+        .count(),
         4
     );
 }
@@ -177,7 +188,7 @@ fn records_carry_metadata_notes_tags_collections_and_links() {
         "type: leafdesk-source",
         "title: The Walled Garden",
         "source: zotero",
-        &format!("attachment: ../Files/{stem}.epub"),
+        &format!("attachment: ../files/{stem}.epub"),
         "authors:\n- Rowan Vale",
         "year: 2021",
         "date: 2021-03",
@@ -200,7 +211,8 @@ fn records_carry_metadata_notes_tags_collections_and_links() {
             && !book.contains("index.html")
     );
     // The record is one the rest of the app reads: it opens the EPUB.
-    let epub = f.vault.join("Files").join(format!("{stem}.epub"));
+    let epub = crate::library::capture::folder(&f.vault, crate::library::capture::FILES)
+        .join(format!("{stem}.epub"));
     assert_eq!(
         crate::library::capture::reading_path(&path),
         Some(epub.clone())
@@ -232,24 +244,32 @@ fn records_carry_metadata_notes_tags_collections_and_links() {
         "{}--reading-list-txt-",
         group.file_stem().unwrap().to_string_lossy()
     );
-    assert!(text.contains(&format!("- [reading list.txt](<../Files/{other}")));
-    assert!(!f.vault.join("Sources").read_dir().unwrap().any(|e| {
-        e.unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with("thrown-away")
-    }));
+    assert!(text.contains(&format!("- [reading list.txt](<../files/{other}")));
+    assert!(
+        !crate::library::capture::folder(&f.vault, crate::library::capture::SOURCES)
+            .read_dir()
+            .unwrap()
+            .any(|e| {
+                e.unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("thrown-away")
+            })
+    );
 
-    let walls = fs::read_dir(f.vault.join("Collections"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| {
-            p.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("walls-")
-        })
-        .unwrap();
+    let walls = fs::read_dir(crate::library::capture::folder(
+        &f.vault,
+        crate::library::capture::COLLECTIONS,
+    ))
+    .unwrap()
+    .map(|e| e.unwrap().path())
+    .find(|p| {
+        p.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("walls-")
+    })
+    .unwrap();
     let walls = fs::read_to_string(walls).unwrap();
     assert!(
         walls.contains("path: Gardens / Walls")
@@ -269,8 +289,9 @@ fn files_already_on_disk_are_linked_not_copied() {
         ("field-notes", "field-notes.md"),
     ] {
         let (path, text) = record(&f.vault, slug);
-        let file = f.vault.join("Files").join(path.file_name().unwrap());
-        assert!(text.contains("attachment: ../Files/"));
+        let file = crate::library::capture::folder(&f.vault, crate::library::capture::FILES)
+            .join(path.file_name().unwrap());
+        assert!(text.contains("attachment: ../files/"));
         assert_eq!(
             fs::read_link(&file).unwrap(),
             f.elsewhere.join(original),
@@ -278,7 +299,12 @@ fn files_already_on_disk_are_linked_not_copied() {
         );
     }
     // A plain copy for everything else, and never a link back into Zotero.
-    for entry in fs::read_dir(f.vault.join("Files")).unwrap() {
+    for entry in fs::read_dir(crate::library::capture::folder(
+        &f.vault,
+        crate::library::capture::FILES,
+    ))
+    .unwrap()
+    {
         let path = entry.unwrap().path();
         assert!(!path.canonicalize().unwrap().starts_with(&f.zotero));
     }
@@ -296,7 +322,11 @@ fn highlights_become_margin_notes_and_the_rest_are_quoted() {
     import(&source, &f.vault, &options(&f)).unwrap();
     let (path, _) = record(&f.vault, "the-walled-garden");
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-    let book = crate::book::load(&f.vault.join("Files").join(format!("{stem}.epub"))).unwrap();
+    let book = crate::book::load(
+        &crate::library::capture::folder(&f.vault, crate::library::capture::FILES)
+            .join(format!("{stem}.epub")),
+    )
+    .unwrap();
     // The notes sit beside the record in the library, where Git keeps them.
     let sidecar = crate::store::sidecar_path(&book);
     assert_eq!(sidecar.parent(), path.parent());
@@ -596,7 +626,11 @@ fn a_later_run_adds_what_is_new_and_restores_nothing_the_reader_removed() {
     let (path, text) = record(&f.vault, "the-walled-garden");
     fs::write(&path, format!("{text}\nMy own thought.\n")).unwrap();
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-    let book = crate::book::load(&f.vault.join("Files").join(format!("{stem}.epub"))).unwrap();
+    let book = crate::book::load(
+        &crate::library::capture::folder(&f.vault, crate::library::capture::FILES)
+            .join(format!("{stem}.epub")),
+    )
+    .unwrap();
     let mut state = State::load(&book).unwrap();
     state.notes.clear();
     state.save(&book).unwrap();
@@ -687,12 +721,15 @@ fn long_titles_in_any_script_make_file_names_that_fit() {
         "{report:?}"
     );
     let text = fs::read_to_string(
-        fs::read_dir(vault.join("Sources"))
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path(),
+        fs::read_dir(crate::library::capture::folder(
+            &vault,
+            crate::library::capture::SOURCES,
+        ))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path(),
     )
     .unwrap();
     assert!(text.contains("- Author Number 29\n") && !text.contains("- Author Number 30\n"));
@@ -812,7 +849,7 @@ fn files_zotero_never_downloaded_are_fetched_from_its_servers() {
             "/store/users-4242-items-ATTMISS1 key=false"
         ]
     );
-    assert!(!f.vault.join("Files/.incoming").exists());
+    assert!(!f.vault.join("files/.incoming").exists());
     assert_eq!(snapshot(&f.zotero), before);
     // A second run asks Zotero for nothing.
     let again = import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
@@ -877,7 +914,7 @@ fn imported_files_can_go_straight_to_storage_and_stay_there() {
     fs::create_dir_all(&f.vault).unwrap();
     fs::write(
         f.vault.join("storage.json"),
-        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"Files/"}}"#),
+        format!(r#"{{"endpoint":"{endpoint}","bucket":"books","prefix":"files/"}}"#),
     )
     .unwrap();
     // Keys come from the environment, as they would under dotenvx.
@@ -898,10 +935,12 @@ fn imported_files_can_go_straight_to_storage_and_stay_there() {
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
     assert!(
         text.contains("attachment_sha256: ")
-            && !f.vault.join("Files").join(format!("{stem}.epub")).exists()
+            && !crate::library::capture::folder(&f.vault, crate::library::capture::FILES)
+                .join(format!("{stem}.epub"))
+                .exists()
     );
     assert_eq!(
-        bucket.objects.lock().unwrap()[&format!("/books/Files/{stem}.epub")],
+        bucket.objects.lock().unwrap()[&format!("/books/files/{stem}.epub")],
         EPUB
     );
     assert!(f.elsewhere.join("field-notes.md").is_file());

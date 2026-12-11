@@ -1,6 +1,6 @@
 //! Large files in storage the reader owns. A bucket (Cloudflare R2, or anything that speaks the
 //! S3 protocol), or any place rclone can reach such as a Google Drive folder, holds every file of
-//! the library; `Files/` on this machine is a cache of it. A
+//! the library; `files/` on this machine is a cache of it. A
 //! record whose file is not here is fetched when it is opened, and a file that is safely stored
 //! can be evicted to free the disk.
 //!
@@ -26,7 +26,7 @@ const SECRET: &str = "LEAFDESK_STORAGE_SECRET_ACCESS_KEY";
 /// Where the library's files are kept. Lives in the library folder, in Git with the records.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Config {
-    /// A place rclone knows, such as `gdrive:Leafdesk/Files`. When set, files go through the
+    /// A place rclone knows, such as `gdrive:Leafdesk/files`. When set, files go through the
     /// reader's own rclone and the bucket settings below are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rclone: Option<String>,
@@ -35,7 +35,7 @@ pub struct Config {
     pub endpoint: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub bucket: String,
-    /// Folder inside the bucket, such as `Files/`. May be empty.
+    /// Folder inside the bucket, such as `files/`. May be empty.
     #[serde(default)]
     pub prefix: String,
     #[serde(default = "auto")]
@@ -212,7 +212,7 @@ fn rclone_program() -> Result<PathBuf> {
         .find(|p| p.is_file())
         .context("This library keeps its files through rclone, which is not installed. See https://rclone.org/install/")
 }
-/// A named rclone remote with a folder (`gdrive:Leafdesk/Files`) or a plain folder. Remotes made
+/// A named rclone remote with a folder (`gdrive:Leafdesk/files`) or a plain folder. Remotes made
 /// up on the spot (`:sftp,host=…:`) are refused: storage.json travels with the library, and must
 /// not be able to send files anywhere the reader has not set up.
 fn check_remote(remote: &str) -> Result<()> {
@@ -531,14 +531,14 @@ pub(crate) fn download(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub record: PathBuf,
-    /// The file's name in `Files/` and in the bucket.
+    /// The file's name in `files/` and in the bucket.
     pub name: String,
     /// Set once the file is stored: its SHA-256 and size in bytes.
     pub stored: Option<(String, u64)>,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Place {
-    /// A copy in `Files/` on this machine.
+    /// A copy in `files/` on this machine.
     Here,
     /// Not on this machine.
     Away,
@@ -549,8 +549,10 @@ impl Entry {
     /// Read a record in `Sources/`. `None` for anything that is not a record with a file.
     pub fn read(record: &Path) -> Option<Self> {
         let name = record.file_name()?.to_str()?;
-        if record.parent()?.file_name()? != "Sources"
-            || !name.ends_with(".md")
+        if !crate::library::capture::is_folder(
+            Some(record.parent()?.file_name()?),
+            crate::library::capture::SOURCES,
+        ) || !name.ends_with(".md")
             || name.ends_with(".notes.md")
         {
             return None;
@@ -558,12 +560,9 @@ impl Entry {
         let text = fs::read_to_string(record).ok()?;
         let (yaml, _) = text.strip_prefix("---\n")?.split_once("\n---\n")?;
         let meta: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml).ok()?;
-        let file = Path::new(meta["attachment"].as_str()?)
-            .strip_prefix("../Files")
-            .ok()?;
-        if file.components().count() != 1 {
-            return None;
-        }
+        let file = Path::new(crate::library::capture::attachment_name(
+            meta["attachment"].as_str()?,
+        )?);
         let stored = match (
             meta["attachment_sha256"].as_str(),
             meta["attachment_size"].as_u64(),
@@ -578,12 +577,14 @@ impl Entry {
         })
     }
     pub fn file(&self) -> PathBuf {
-        self.record
-            .parent()
-            .and_then(Path::parent)
-            .unwrap_or(Path::new("."))
-            .join("Files")
-            .join(&self.name)
+        crate::library::capture::folder(
+            self.record
+                .parent()
+                .and_then(Path::parent)
+                .unwrap_or(Path::new(".")),
+            crate::library::capture::FILES,
+        )
+        .join(&self.name)
     }
     pub fn place(&self) -> Place {
         match self.file().symlink_metadata() {
@@ -618,7 +619,10 @@ impl Entry {
 
 /// Every record with a file, in name order.
 pub fn entries(root: &Path) -> Result<Vec<Entry>> {
-    let mut paths: Vec<PathBuf> = match fs::read_dir(root.join("Sources")) {
+    let mut paths: Vec<PathBuf> = match fs::read_dir(crate::library::capture::folder(
+        &root,
+        crate::library::capture::SOURCES,
+    )) {
         Ok(dir) => dir.filter_map(|e| Some(e.ok()?.path())).collect(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e.into()),
@@ -766,18 +770,26 @@ pub fn evict(store: &Store, entries: Vec<Entry>, progress: impl FnMut(&str)) -> 
     each(here, |entry| evict_one(store, entry).map(Some), progress)
 }
 
-/// Called when a work is opened. Given a record, or a file in `Files/`, whose file is in
+/// Called when a work is opened. Given a record, or a file in `files/`, whose file is in
 /// storage and not on this machine, fetch it. Returns what to open: the file when there is
 /// one, and otherwise the path as given.
 pub fn ensure_local(path: &Path) -> Result<PathBuf> {
     // A list drawn before a file was evicted still names the file, not its record.
-    let record = (path.parent().and_then(Path::file_name) == Some("Files".as_ref())
-        && !path.exists())
+    let record = (crate::library::capture::is_folder(
+        path.parent().and_then(Path::file_name),
+        crate::library::capture::FILES,
+    ) && !path.exists())
     .then(|| {
         let stem = path.file_stem()?;
         let mut name = stem.to_owned();
         name.push(".md");
-        Some(path.parent()?.parent()?.join("Sources").join(name))
+        Some(
+            crate::library::capture::folder(
+                &path.parent()?.parent()?,
+                crate::library::capture::SOURCES,
+            )
+            .join(name),
+        )
     })
     .flatten();
     let Some(entry) = Entry::read(record.as_deref().unwrap_or(path)) else {
@@ -909,7 +921,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
                     };
                     let mut prefix = flag("--prefix")
                         .or_else(|| old.as_ref().map(|o| o.prefix.clone()))
-                        .unwrap_or_else(|| "Files/".into());
+                        .unwrap_or_else(|| "files/".into());
                     if !prefix.is_empty() && !prefix.ends_with('/') {
                         prefix.push('/');
                     }

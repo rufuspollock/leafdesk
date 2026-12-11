@@ -14,7 +14,7 @@ pub(super) fn copy(vault: &Path, direction: &str, remote: &str, dry_run: bool) -
         "Choose a named rclone remote and a dedicated folder."
     );
     ensure!(matches!(direction, "push" | "pull"), "Choose push or pull.");
-    let files = vault.join("Files");
+    let files = crate::library::capture::folder(&vault, crate::library::capture::FILES);
     if direction == "pull" {
         std::fs::create_dir_all(&files)?;
     } else {

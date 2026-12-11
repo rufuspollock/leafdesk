@@ -98,7 +98,10 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             }
             output.flush()?;
             let _ = library::covers::cache_capture(&result);
-            for error in library::index_path(&root.join("Sources"))? {
+            for error in library::index_path(&crate::library::capture::folder(
+                &root,
+                crate::library::capture::SOURCES,
+            ))? {
                 eprintln!("{error}");
             }
         }
@@ -137,7 +140,9 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             );
         }
         Some("forget") => {
-            let folder = args.get(1).context("Name the folder to drop from the index")?;
+            let folder = args
+                .get(1)
+                .context("Name the folder to drop from the index")?;
             let folder = PathBuf::from(folder);
             // The folder may be gone, so take the path as written, made absolute.
             let folder = std::path::absolute(&folder)?;

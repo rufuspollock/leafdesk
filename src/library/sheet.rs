@@ -114,7 +114,8 @@ impl Library {
         let Some(source) = source.take() else { return };
         let (from, items) = (from.clone(), counts.items);
         // Files already in a folder the reader added are linked there, not copied twice.
-        let inbox = super::inbox().map(|root| root.join("Sources"));
+        let inbox = super::inbox()
+            .map(|root| crate::library::capture::folder(&root, crate::library::capture::SOURCES));
         let options = Options {
             also_in: self
                 .tally
@@ -153,7 +154,10 @@ impl Library {
                     this.chosen = None;
                     this.shelf = Shelf::All;
                     this.status = None;
-                    this.queue(root.join("Sources"), true);
+                    this.queue(
+                        crate::library::capture::folder(&root, crate::library::capture::SOURCES),
+                        true,
+                    );
                     this.advance(cx);
                     this.read(cx);
                     cx.notify();

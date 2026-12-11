@@ -264,7 +264,7 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
     };
     let basename = encode(&book.path.file_name().unwrap_or_default().to_string_lossy());
     let source = if crate::library::capture::managed_record(&book.path).is_some() {
-        format!("../Files/{basename}")
+        format!("../files/{basename}")
     } else {
         basename
     };
