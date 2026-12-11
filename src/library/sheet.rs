@@ -43,7 +43,10 @@ impl Library {
     pub(super) fn offer_zotero_once(&mut self, cx: &mut Context<Self>) {
         let Some(home) = dirs::home_dir() else { return };
         let zotero = home.join("Zotero");
-        if flag().exists() || !zotero.join("zotero.sqlite").is_file() {
+        // Not when this library was already filled from Zotero, say from the command line.
+        let imported = crate::library::capture::vault_root()
+            .is_ok_and(|root| root.join("zotero-import.json").is_file());
+        if flag().exists() || imported || !zotero.join("zotero.sqlite").is_file() {
             return;
         }
         let _ = std::fs::create_dir_all(crate::data_dir());
