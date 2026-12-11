@@ -119,7 +119,7 @@ A theme is the token list and nothing else: colours, the two typefaces, the thre
 
 The rule holds in every theme: one colour belongs to the reader and the app never uses it for anything else. In Mono that colour is the yellow.
 
-Each theme needs a dark set too. Margin's is in the colour table; Mono's is not drawn yet.
+Each theme needs a dark set too. Margin's is in the colour table. Mono's was not drawn; the built one is near-black paper with white text and the same yellow, dimmed for the wash.
 
 ## Motion
 
@@ -166,10 +166,40 @@ Follow the voice in [brand.md](../brand.md). Say what happens to a file. "Nothin
 - The cover wall should draw only the covers on screen and decode cover images off the main thread; the list must stay at full frame rate with several thousand books.
 - Dark mode is the same layout with the dark column of the colour table. Follow the system setting by default.
 
+## As built (11 December 2026)
+
+The app was built to this design in phase 3 by improving the prototype in place. Screenshots beside the mockups are in [built](built/README.md). These are the choices made where the design was silent, and the places the build differs from it.
+
+**Parts that were named but not drawn**
+
+- **Contents** is a panel that drops from its word in the top line: the chapters in label type, the current one underlined, hairline and one soft shadow. No blue.
+- **Aa** is the same kind of panel: type size (A−, the number, A+), page (Auto, Light, Dark), and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
+- **Notes** lists every note in the book in the margin column, in the note style, each with its passage; choosing one goes to it. While the list is open the margin notes step aside.
+- **Mono in dark** as described under Themes.
+- **Switching themes** is in the Aa panel and in the View menu (Switch Theme ⇧⌘T, Switch Light or Dark ⇧⌘D). Both themes switch while a book is open.
+- **Theme files** are plain `name: value` text files in the app's settings folder under `themes`. Margin and Mono are written there on first run; copy one, change the values and it appears in Aa. A theme can set colours for light and dark, the two faces, the radii, the note style and face, and whether floating things get a shadow or an outline.
+- **A book with no cover** gets its title set in the reading face on paper, never a grey box.
+
+**Where the build differs from the mockups**
+
+- The find bar covers the whole window, and while it is open over a book the page is hidden behind it. The reading page is a native web view that the rest of the interface cannot draw over.
+- Rows show folder and kind but not the year, and duplicates are not counted in the status line; the index does not hold either yet.
+- The Zotero sheet does not offer "leave the files in Zotero's folder": the import engine always copies files that live in Zotero's own storage and links the ones already elsewhere on disk. The sheet says so.
+- A PDF page is drawn wider than the 620 pt text column (about 744 pt at the default size) so a printed page stays readable; it narrows to keep its margin notes before they fold under the page.
+- In a window narrower than about 912 pt notes fold in under their paragraph, as drawn. Under 1000 pt the library drops the book margin and a single click opens a book; under 720 pt it drops the sidebar.
+- Motion is not built: panels and the selection bar appear at once.
+
+**Building notes**
+
+- GPUI only shortens text with an ellipsis when the element has a definite width, so titles, paths and sidebar names are given one computed from the window.
+- The three faces are bundled as static cuts with their licences: Literata, Source Sans 3 and IBM Plex Mono.
+- Setting `LEAFDESK_REMOTE` to a folder turns on a small test remote (`src/remote.rs`) that takes typed commands and saves screenshots of the app's own window, so the interface can be checked unattended. It does nothing unless that variable is set.
+
 ## What is not designed yet
 
-- Contents, the Aa panel (which is also where a theme is chosen) and the Notes list are named in the reading mockup but not drawn.
-- Mono in dark, and Mono applied to the adding and import screens.
+- Contents, the Aa panel and the Notes list were built without a drawing (see above); they would gain from one.
+- Mono applied to the adding and import screens.
+- Motion, as specified above, is not yet built.
 - Settings (folders, storage, R2), and what sync looks like.
 - The app icon at full size, and the mark at small sizes.
 - Citations (keys, BibTeX) if they move up to Now.

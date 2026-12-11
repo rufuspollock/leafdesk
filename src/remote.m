@@ -1,6 +1,7 @@
 // A test aid, used only when LEAFDESK_REMOTE is set: lets a script photograph and resize the
 // window so the screens can be checked against the mockups without anyone at the keyboard.
 #import <AppKit/AppKit.h>
+#import <WebKit/WebKit.h>
 #include <dlfcn.h>
 
 static NSWindow *mainWindow(void) {
@@ -54,4 +55,25 @@ void ld_remote_click(double x, double y, int count) {
         [window sendEvent:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:now windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:n pressure:1]];
         [window sendEvent:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:now windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:n pressure:0]];
     }
+}
+
+static WKWebView *page(NSView *view) {
+    if ([view isKindOfClass:WKWebView.class] && !view.hidden) return (WKWebView *)view;
+    for (NSView *child in view.subviews) {
+        WKWebView *found = page(child);
+        if (found) return found;
+    }
+    return nil;
+}
+// The reading page as WebKit itself draws it, which works even when the window is covered
+// and the window capture would show a stale or empty page.
+void ld_remote_page(const char *path) {
+    WKWebView *web = page(mainWindow().contentView);
+    if (!web) return;
+    NSString *to = [NSString stringWithUTF8String:path];
+    [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
+        if (!image) return;
+        NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+        [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:to atomically:YES];
+    }];
 }

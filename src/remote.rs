@@ -14,6 +14,7 @@ unsafe extern "C" {
     fn ld_remote_shot(path: *const c_char) -> bool;
     fn ld_remote_resize(width: f64, height: f64);
     fn ld_remote_nudge(by: f64);
+    fn ld_remote_page(path: *const std::ffi::c_char);
     fn ld_remote_click(x: f64, y: f64, count: i32);
 }
 
@@ -53,6 +54,10 @@ pub fn start(window: &Window, cx: &mut Context<crate::Desk>) {
                             if !unsafe { ld_remote_shot(path.as_ptr()) } {
                                 log.push_str(&format!("shot failed: {rest}\n"));
                             }
+                        }
+                        "page" => {
+                            let path = CString::new(rest.clone()).unwrap_or_default();
+                            unsafe { ld_remote_page(path.as_ptr()) }
                         }
                         "click" | "double" => {
                             let mut n = rest.split(' ').filter_map(|v| v.parse::<f64>().ok());

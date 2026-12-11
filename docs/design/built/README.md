@@ -1,0 +1,22 @@
+# The design as built
+
+Screenshots of the packaged macOS app on 11 December 2026, beside the mockups they were built from. The books are a scratch folder (`~/library`) holding an EPUB, a PDF and two Markdown folder books; nothing in it was moved or renamed, and the notes shown were saved as Markdown beside each book. The two Zotero shots come from the development build run against the test library in `tests/fixtures/zotero`.
+
+| Screen | Mockup | Built |
+| --- | --- | --- |
+| Library, list and book margin | [library.html](../mockups/library.html) | [library.png](library.png) |
+| Library, cover wall | [library.html](../mockups/library.html) | [library-covers.png](library-covers.png) |
+| Find bar (⌘K) | [library.html](../mockups/library.html) | [find.png](find.png) |
+| Reading page with a margin note | [reader.html](../mockups/reader.html) | [reader.png](reader.png) |
+| Reading page, dark | [reader.html](../mockups/reader.html) | [reader-dark.png](reader-dark.png) |
+| A PDF with a note beside the page | [reader.html](../mockups/reader.html) | [reader-pdf.png](reader-pdf.png) |
+| Notes list, Aa panel, Contents (not drawn in the mockups) | [reader.html](../mockups/reader.html) | [reader-notes.png](reader-notes.png), [reader-aa.png](reader-aa.png), [reader-contents.png](reader-contents.png) |
+| Mono theme, reading | [themes.html](../mockups/themes.html) | [reader-mono.png](reader-mono.png), [reader-mono-dark.png](reader-mono-dark.png) |
+| Mono theme, library | [themes.html](../mockups/themes.html) | [library-mono.png](library-mono.png) |
+| Bringing Zotero across: the sheet and the receipt | [adding.html](../mockups/adding.html) | [adding-zotero-sheet.png](adding-zotero-sheet.png), [adding-zotero-receipt.png](adding-zotero-receipt.png) |
+
+![The library](library.png)
+
+![The reading page](reader.png)
+
+![Mono](reader-mono.png)

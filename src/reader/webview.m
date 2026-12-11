@@ -99,7 +99,12 @@ void ld_reader_visible(void *view, bool visible) {
     web.hidden = !visible;
 }
 void ld_reader_eval(void *view, const char *script) {
-    [((__bridge LDReaderHost *)view).web evaluateJavaScript:[NSString stringWithUTF8String:script] completionHandler:nil];
+    BOOL said = getenv("LEAFDESK_REMOTE") != NULL;
+    [((__bridge LDReaderHost *)view).web evaluateJavaScript:[NSString stringWithUTF8String:script] completionHandler:^(id result, NSError *error) {
+        // Only the test remote reads this back; a reader's page never fails aloud.
+        if (said && error) NSLog(@"page: %@", error.userInfo[@"WKJavaScriptExceptionMessage"] ?: error.localizedDescription);
+        else if (said && [result isKindOfClass:NSString.class]) NSLog(@"page: %@", result);
+    }];
 }
 void ld_reader_destroy(void *view) {
     LDReaderHost *host = (__bridge_transfer LDReaderHost *)view;
