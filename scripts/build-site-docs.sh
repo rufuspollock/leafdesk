@@ -3,12 +3,11 @@
 # Sections from "## Open decisions" onward are for contributors and are left off the site.
 set -eu
 cd "$(dirname "$0")/.."
-for doc in vision story roadmap product; do
+for doc in vision story product; do
   case "$doc" in
     vision) source=VISION.md; title="Vision";;
     story) source=STORY.md; title="Story";;
     product) source=PRODUCT.md; title="Prototype guide";;
-    roadmap) source=ROADMAP.md; title=Roadmap;;
   esac
   {
     printf '%s\n' '---' "title: $title" 'layout: plain' 'showToc: false' '---' '' '<article class="leaf-guide">'
@@ -19,3 +18,5 @@ for doc in vision story roadmap product; do
     printf '%s\n' '</article>'
   } > "site/$doc.md"
 done
+# The roadmap page is a kanban board, built from ROADMAP.md by its own script.
+python3 scripts/build-roadmap-page.py
