@@ -1,5 +1,6 @@
 //! Large files in storage the reader owns. A bucket (Cloudflare R2, or anything that speaks the
-//! S3 protocol) holds every file of the library; `Files/` on this machine is a cache of it. A
+//! S3 protocol), or any place rclone can reach such as a Google Drive folder, holds every file of
+//! the library; `Files/` on this machine is a cache of it. A
 //! record whose file is not here is fetched when it is opened, and a file that is safely stored
 //! can be evicted to free the disk.
 //!
@@ -25,8 +26,14 @@ const SECRET: &str = "LEAFDESK_STORAGE_SECRET_ACCESS_KEY";
 /// Where the library's files are kept. Lives in the library folder, in Git with the records.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Config {
+    /// A place rclone knows, such as `gdrive:Leafdesk/Files`. When set, files go through the
+    /// reader's own rclone and the bucket settings below are not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rclone: Option<String>,
     /// For R2: `https://<account id>.r2.cloudflarestorage.com`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub endpoint: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub bucket: String,
     /// Folder inside the bucket, such as `Files/`. May be empty.
     #[serde(default)]
@@ -52,6 +59,13 @@ impl Config {
             &root.join(CONFIG),
             (serde_json::to_string_pretty(self)? + "\n").as_bytes(),
         )
+    }
+    /// Where files are kept, for showing and for telling one place from another.
+    fn place(&self) -> String {
+        match &self.rclone {
+            Some(remote) => remote.clone(),
+            None => format!("{}/{}/{}", self.endpoint, self.bucket, self.prefix),
+        }
     }
     fn keychain_account(&self) -> String {
         format!("{}/{}", self.endpoint, self.bucket)
@@ -184,7 +198,140 @@ fn credentials(config: &Config) -> Result<(String, String)> {
     )
 }
 
+/// The reader's rclone program and the place it is to keep files.
+struct Rclone {
+    program: PathBuf,
+    remote: String,
+}
+/// rclone, from the usual places: an app started from the Dock has a short PATH.
+fn rclone_program() -> Result<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from))
+        .map(|dir| dir.join("rclone"))
+        .find(|p| p.is_file())
+        .context("This library keeps its files through rclone, which is not installed. See https://rclone.org/install/")
+}
+/// A named rclone remote with a folder (`gdrive:Leafdesk/Files`) or a plain folder. Remotes made
+/// up on the spot (`:sftp,host=…:`) are refused: storage.json travels with the library, and must
+/// not be able to send files anywhere the reader has not set up.
+fn check_remote(remote: &str) -> Result<()> {
+    let named = remote.split_once(':').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '+' | '@'))
+            && !name.starts_with('-')
+    });
+    ensure!(
+        (named || Path::new(remote).is_absolute()) && !remote.contains(['\n', '\r']),
+        "The rclone place must look like NAME:folder, with NAME one of `rclone listremotes`."
+    );
+    Ok(())
+}
+impl Rclone {
+    fn at(&self, name: &str) -> String {
+        format!("{}/{name}", self.remote.trim_end_matches('/'))
+    }
+    fn command(&self) -> std::process::Command {
+        let mut command = std::process::Command::new(&self.program);
+        command.stdin(std::process::Stdio::null());
+        command
+    }
+    fn head(&self, name: &str) -> Result<Option<(u64, Option<String>)>> {
+        let found = self
+            .command()
+            .args(["lsjson", "--stat", "--hash", "--hash-type", "sha256"])
+            .arg(self.at(name))
+            .output()
+            .context("Could not run rclone")?;
+        let said = String::from_utf8_lossy(&found.stderr);
+        if !found.status.success() {
+            // rclone: 3 is "directory not found", 4 is "file not found".
+            if matches!(found.status.code(), Some(3 | 4)) || said.contains("not found") {
+                return Ok(None);
+            }
+            bail!("rclone could not look for {name}: {}", last_line(&said));
+        }
+        let entry: serde_json::Value =
+            serde_json::from_slice(&found.stdout).context("rclone gave an unreadable answer")?;
+        if entry.is_null() || entry["IsDir"].as_bool() == Some(true) {
+            return Ok(None);
+        }
+        Ok(Some((
+            entry["Size"].as_u64().context("rclone gave no size")?,
+            entry["Hashes"]["sha256"].as_str().map(str::to_owned),
+        )))
+    }
+    fn put(&self, name: &str, file: &Path, sha: &str) -> Result<()> {
+        let sent = self
+            .command()
+            .args(["copyto", "--checksum"])
+            .arg(file)
+            .arg(self.at(name))
+            .output()
+            .context("Could not run rclone")?;
+        ensure!(
+            sent.status.success(),
+            "rclone could not store {name}: {}",
+            last_line(&String::from_utf8_lossy(&sent.stderr))
+        );
+        // Trust nothing: ask the far end what it now holds.
+        let size = fs::metadata(file)?.len();
+        match self.head(name)? {
+            Some((there, Some(hash))) if there == size && hash == sha => Ok(()),
+            Some((_, None)) => bail!(
+                "{name} was sent, but this kind of storage cannot say what it holds (no SHA-256), so it cannot be relied on"
+            ),
+            _ => bail!("{name} was sent but storage does not hold the same file"),
+        }
+    }
+    fn get(&self, name: &str, target: &Path, expected_sha: Option<&str>) -> Result<()> {
+        let mut child = self
+            .command()
+            .arg("cat")
+            .arg(self.at(name))
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .context("Could not run rclone")?;
+        // Download to a holding file first: only a whole file, from a run that ended well,
+        // takes its place.
+        let dir = target.parent().context("No parent folder")?;
+        fs::create_dir_all(dir)?;
+        let holding = tempfile::Builder::new().prefix(".fetch-").tempdir_in(dir)?;
+        let part = holding.path().join("file");
+        let copied = download(
+            child.stdout.take().context("No output from rclone")?,
+            &part,
+            expected_sha,
+        );
+        let mut said = String::new();
+        if let Some(mut stderr) = child.stderr.take() {
+            let _ = stderr.read_to_string(&mut said);
+        }
+        let ended = child.wait()?;
+        ensure!(
+            ended.success(),
+            "rclone could not fetch {name}: {}",
+            last_line(&said)
+        );
+        copied.with_context(|| format!("{name} could not be fetched"))?;
+        fs::rename(&part, target)?;
+        Ok(())
+    }
+}
+fn last_line(text: &str) -> String {
+    text.lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("no reason given")
+        .trim()
+        .to_owned()
+}
+
 pub struct Store {
+    rclone: Option<Rclone>,
     config: Config,
     key_id: String,
     secret: String,
@@ -196,10 +343,23 @@ impl Store {
         let Some(config) = Config::load(root)? else {
             return Ok(None);
         };
+        if config.rclone.is_some() {
+            return Ok(Some(Self::with(config, String::new(), String::new())?));
+        }
         let (key_id, secret) = credentials(&config)?;
-        Ok(Some(Self::with(config, key_id, secret)))
+        Ok(Some(Self::with(config, key_id, secret)?))
     }
-    fn with(config: Config, key_id: String, secret: String) -> Self {
+    fn with(config: Config, key_id: String, secret: String) -> Result<Self> {
+        let rclone = match &config.rclone {
+            Some(remote) => {
+                check_remote(remote)?;
+                Some(Rclone {
+                    program: rclone_program()?,
+                    remote: remote.clone(),
+                })
+            }
+            None => None,
+        };
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
@@ -209,12 +369,13 @@ impl Store {
             .http_status_as_error(false)
             .build()
             .new_agent();
-        Self {
+        Ok(Self {
+            rclone,
             config,
             key_id,
             secret,
             agent,
-        }
+        })
     }
     /// The address of a file and the headers that authorise one request for it.
     fn signed(
@@ -260,6 +421,9 @@ impl Store {
     /// The stored size of a file and the SHA-256 it was stored with, or `None` when the bucket
     /// does not have it.
     pub fn head(&self, name: &str) -> Result<Option<(u64, Option<String>)>> {
+        if let Some(rclone) = &self.rclone {
+            return rclone.head(name);
+        }
         let (url, headers) = self.signed("HEAD", name, EMPTY, &[])?;
         let mut request = self.agent.head(&url);
         for (name, value) in headers {
@@ -281,6 +445,9 @@ impl Store {
     /// Upload a file. Its hash is signed, so the server can refuse damaged bytes, and is kept
     /// with the object, so a later check does not rest on size alone.
     pub fn put(&self, name: &str, file: &Path, sha: &str) -> Result<()> {
+        if let Some(rclone) = &self.rclone {
+            return rclone.put(name, file, sha);
+        }
         let (url, headers) = self.signed("PUT", name, sha, &[(META, sha)])?;
         let mut request = self.agent.put(&url);
         for (name, value) in headers {
@@ -304,6 +471,9 @@ impl Store {
     /// Download a file to `target`, checking it against the hash its record gives before it
     /// takes its place.
     pub fn get(&self, name: &str, target: &Path, expected_sha: Option<&str>) -> Result<()> {
+        if let Some(rclone) = &self.rclone {
+            return rclone.get(name, target, expected_sha);
+        }
         let (url, headers) = self.signed("GET", name, EMPTY, &[])?;
         let mut request = self.agent.get(&url);
         for (name, value) in headers {
@@ -658,7 +828,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
                 ))
             }
             "--all" | "--dry-run" | "--moved" => flags.push((arg, None)),
-            "--endpoint" | "--bucket" | "--prefix" | "--region" | "--r2-account" => {
+            "--endpoint" | "--bucket" | "--prefix" | "--region" | "--r2-account" | "--rclone" => {
                 let value = iter
                     .next()
                     .with_context(|| format!("{arg} needs a value"))?;
@@ -683,6 +853,17 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
     if command == "storage" {
         match action {
             None => match Config::load(&root)? {
+                Some(config) if config.rclone.is_some() => {
+                    writeln!(
+                        out,
+                        "Files are stored through rclone at {}.",
+                        config.place()
+                    )?;
+                    match rclone_program() {
+                        Ok(program) => writeln!(out, "rclone found at {}.", program.display())?,
+                        Err(e) => writeln!(out, "{e}")?,
+                    }
+                }
                 Some(config) => {
                     writeln!(
                         out,
@@ -703,39 +884,55 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
             Some("set") => {
                 // Anything not given keeps its present value.
                 let old = Config::load(&root)?;
-                let endpoint = match (flag("--endpoint"), flag("--r2-account"), &old) {
-                    (Some(endpoint), _, _) => endpoint,
-                    (None, Some(account), _) => {
-                        format!("https://{account}.r2.cloudflarestorage.com")
+                let config = if let Some(remote) = flag("--rclone") {
+                    let remote = remote.trim_end_matches('/').to_owned();
+                    check_remote(&remote)?;
+                    rclone_program()?;
+                    Config {
+                        rclone: Some(remote),
+                        endpoint: String::new(),
+                        bucket: String::new(),
+                        prefix: String::new(),
+                        region: auto(),
                     }
-                    (None, None, Some(old)) => old.endpoint.clone(),
-                    _ => bail!("Give --r2-account ID (Cloudflare R2) or --endpoint URL."),
+                } else {
+                    let old = old.clone().filter(|o| o.rclone.is_none());
+                    let endpoint = match (flag("--endpoint"), flag("--r2-account"), &old) {
+                        (Some(endpoint), _, _) => endpoint,
+                        (None, Some(account), _) => {
+                            format!("https://{account}.r2.cloudflarestorage.com")
+                        }
+                        (None, None, Some(old)) => old.endpoint.clone(),
+                        _ => bail!(
+                            "Give --rclone NAME:folder (Google Drive and others), --r2-account ID (Cloudflare R2) or --endpoint URL."
+                        ),
+                    };
+                    let mut prefix = flag("--prefix")
+                        .or_else(|| old.as_ref().map(|o| o.prefix.clone()))
+                        .unwrap_or_else(|| "Files/".into());
+                    if !prefix.is_empty() && !prefix.ends_with('/') {
+                        prefix.push('/');
+                    }
+                    let config = Config {
+                        rclone: None,
+                        endpoint: endpoint.trim_end_matches('/').to_owned(),
+                        bucket: flag("--bucket")
+                            .or_else(|| old.as_ref().map(|o| o.bucket.clone()))
+                            .context("Give --bucket NAME.")?,
+                        prefix: prefix.trim_start_matches('/').to_owned(),
+                        region: flag("--region")
+                            .or_else(|| old.as_ref().map(|o| o.region.clone()))
+                            .unwrap_or_else(auto),
+                    };
+                    url::Url::parse(&config.endpoint)
+                        .context("The endpoint is not a web address")?;
+                    config
                 };
-                let mut prefix = flag("--prefix")
-                    .or_else(|| old.as_ref().map(|o| o.prefix.clone()))
-                    .unwrap_or_else(|| "Files/".into());
-                if !prefix.is_empty() && !prefix.ends_with('/') {
-                    prefix.push('/');
-                }
-                let config = Config {
-                    endpoint: endpoint.trim_end_matches('/').to_owned(),
-                    bucket: flag("--bucket")
-                        .or_else(|| old.as_ref().map(|o| o.bucket.clone()))
-                        .context("Give --bucket NAME.")?,
-                    prefix: prefix.trim_start_matches('/').to_owned(),
-                    region: flag("--region")
-                        .or_else(|| old.as_ref().map(|o| o.region.clone()))
-                        .unwrap_or_else(auto),
-                };
-                url::Url::parse(&config.endpoint).context("The endpoint is not a web address")?;
                 let stored = entries(&root)?
                     .iter()
                     .filter(|e| e.stored.is_some())
                     .count();
-                let moved = old.as_ref().is_some_and(|o| {
-                    (&o.endpoint, &o.bucket, &o.prefix)
-                        != (&config.endpoint, &config.bucket, &config.prefix)
-                });
+                let moved = old.as_ref().is_some_and(|o| o.place() != config.place());
                 ensure!(
                     !moved || stored == 0 || flag("--moved").is_some(),
                     "{stored} files are stored at the present place and would not be found at a new one. Move them there first, then repeat this with --moved."
@@ -746,6 +943,10 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
             }
             Some("login") => {
                 let config = Config::load(&root)?.context("Run leafdesk storage set first.")?;
+                ensure!(
+                    config.rclone.is_none(),
+                    "Nothing to do: rclone holds its own sign-in."
+                );
                 let (id, secret) = match (std::env::var(KEY_ID), std::env::var(SECRET)) {
                     (Ok(id), Ok(secret)) if !id.is_empty() && !secret.is_empty() => (id, secret),
                     _ => bail!(
