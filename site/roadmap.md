@@ -29,7 +29,7 @@ showToc: false
 <tr>
 <td>A beautiful reading page and library</td>
 <td>Beautiful</td>
-<td>Designed: see <a href="docs/design/README.md">the design</a>, approved 11 December 2026. The prototype still has the old look; phase 3 rebuilds it.</td>
+<td>Built to the phase 2 design on 11 December 2026: margin notes, library with folders and covers, find bar, adding and the Zotero sheet. Screenshots beside the mockups in <a href="docs/design/built/">docs/design/built</a>.</td>
 </tr>
 <tr>
 <td>Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class</td>
@@ -39,7 +39,7 @@ showToc: false
 <tr>
 <td>Notes saved as Markdown beside the book</td>
 <td>Everything is plain text</td>
-<td>Done in the engine: one Markdown page per book, older JSON files still read and convertible. Format in <a href="docs/notes-format.md">docs/notes-format.md</a>, open to Rufus's revision.</td>
+<td>Done in the engine: a clean Markdown page per book with a small locator file beside it; older JSON files still read and convertible. Format in <a href="docs/notes-format.md">docs/notes-format.md</a>; Rufus may revisit it.</td>
 </tr>
 <tr>
 <td>Index the folders you name, in place, and notice when an imported file is already on disk</td>
@@ -49,7 +49,7 @@ showToc: false
 <tr>
 <td>Bulk import from Zotero: items, files, collections, annotations</td>
 <td>A way out of Zotero</td>
-<td>Built as <code>leafdesk zotero-import</code>; tried on Rufus's library into a scratch folder. The real import waits for Zotero to download his files.</td>
+<td>Built as <code>leafdesk zotero-import</code>; tried on Rufus's library into a scratch folder. It can fetch the files Zotero keeps online and send them straight to the bucket. The real import waits for a Zotero API key and an R2 bucket.</td>
 </tr>
 <tr>
 <td>Add by drop or paste, with details filled in by lookup and AI</td>
@@ -64,7 +64,7 @@ showToc: false
 <tr>
 <td>A library folder pattern: text records in Git, big files in your own R2 bucket</td>
 <td>Storage you choose</td>
-<td>Records and files are already separate. Transfers are manual and were tested between two local folders only, never against a real R2 account.</td>
+<td>Records and files are separate. <code>leafdesk storage</code> and <code>leafdesk files</code> store files in a bucket, fetch one when a work is opened and free the local copy. Works with Google Drive (or anything rclone reaches) and with an R2 bucket. Drive was tried for real with a test file; R2 against a stand-in only.</td>
 </tr>
 </tbody>
 </table>
@@ -107,7 +107,7 @@ showToc: false
 <tr>
 <td>Themes and layouts you can edit yourself</td>
 <td>Yours to change</td>
-<td>Two fixed themes.</td>
+<td>Themes are text files you can copy and edit (Margin and Mono ship). Layouts are fixed.</td>
 </tr>
 </tbody>
 </table>
