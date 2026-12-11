@@ -208,6 +208,14 @@ pub fn reading_path(path: &Path) -> Option<PathBuf> {
     attachment_path(path, &record).filter(|p| p.is_file())
 }
 
+/// True for a record Leafdesk wrote under a library's Sources for something that was added.
+pub(super) fn is_record(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "Sources")
+        && read_record(path).is_ok()
+}
+
 pub fn managed_record(path: &Path) -> Option<PathBuf> {
     if path.parent()?.file_name()? != "Files" {
         return None;

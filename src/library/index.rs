@@ -546,23 +546,27 @@ fn entries(path: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn discover(path: &Path, found: &mut BTreeSet<PathBuf>) -> Result<()> {
+/// Finds the works under a path. A folder gives up its EPUBs and PDFs and nothing else: a
+/// folder of someone's work is full of Markdown that is not a book, so Markdown is only taken
+/// when it is named itself (`named`), or is a record Leafdesk wrote for something added.
+fn discover(path: &Path, named: bool, found: &mut BTreeSet<PathBuf>) -> Result<()> {
     if path.is_dir() {
-        if path.join("SUMMARY.md").is_file() || path.join("src/SUMMARY.md").is_file() {
+        if named && (path.join("SUMMARY.md").is_file() || path.join("src/SUMMARY.md").is_file()) {
             found.insert(path.to_owned());
         } else {
             for entry in entries(path)? {
-                discover(&entry, found)?;
+                discover(&entry, false, found)?;
             }
         }
-    } else if path.is_file()
-        && !crate::notes::is_notes_file(path)
-        && matches!(
-            extension(path).as_str(),
-            "md" | "markdown" | "mdown" | "epub" | "pdf"
-        )
-    {
-        found.insert(super::capture::managed_record(path).unwrap_or_else(|| path.to_owned()));
+    } else if path.is_file() && !crate::notes::is_notes_file(path) {
+        let wanted = match extension(path).as_str() {
+            "epub" | "pdf" => true,
+            "md" | "markdown" | "mdown" => named || super::capture::is_record(path),
+            _ => false,
+        };
+        if wanted {
+            found.insert(super::capture::managed_record(path).unwrap_or_else(|| path.to_owned()));
+        }
     }
     Ok(())
 }
@@ -716,7 +720,7 @@ pub(super) fn index_as(
         // Explicitly opened loose Markdown chapters are one working book.
         found.insert(path.clone());
     } else {
-        discover(&path, &mut found)?;
+        discover(&path, true, &mut found)?;
     }
     if path.is_file() && found.is_empty() {
         return Err(anyhow!("Choose an EPUB, Markdown or PDF file."));
@@ -780,6 +784,63 @@ pub fn index_path(path: &Path) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A one-chapter EPUB, since a folder only gives up EPUBs and PDFs.
+    fn epub(path: &Path, title: &str, body: &str) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        let plain = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, text) in [
+            ("mimetype", "application/epub+zip".to_owned()),
+            (
+                "META-INF/container.xml",
+                r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#.to_owned(),
+            ),
+            (
+                "content.opf",
+                format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:test:{title}</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#),
+            ),
+            (
+                "ch.xhtml",
+                format!(r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1><p>{body}</p></body></html>"#),
+            ),
+        ] {
+            zip.start_file(name, plain).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    #[test]
+    fn a_folder_gives_up_its_epubs_and_pdfs_and_markdown_only_when_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().canonicalize().unwrap();
+        epub(
+            &folder.join("gift.epub"),
+            "The Gift",
+            "A gift keeps moving.",
+        );
+        fs::write(folder.join("README.md"), "# Readme\n\nNot a book.").unwrap();
+        fs::create_dir_all(folder.join("book/src")).unwrap();
+        fs::write(folder.join("book/SUMMARY.md"), "- [One](one.md)").unwrap();
+        fs::write(folder.join("book/one.md"), "# One\n\nA chapter.").unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &folder).unwrap();
+        let titles = |db: &Connection| -> Vec<String> {
+            shelf(db, &Shelf::All, 10)
+                .unwrap()
+                .into_iter()
+                .map(|w| w.title)
+                .collect()
+        };
+        assert_eq!(titles(&db), ["The Gift"]);
+        // Naming the page, or the folder that is a book, adds it; reading the folder again
+        // does not take it away.
+        index(&mut db, &folder.join("README.md")).unwrap();
+        index(&mut db, &folder.join("book")).unwrap();
+        index(&mut db, &folder).unwrap();
+        assert_eq!(titles(&db).len(), 3);
+    }
     #[test]
     fn managed_vault_registers_one_searchable_document_even_when_both_folders_indexed() {
         let tmp = tempfile::tempdir().unwrap();
@@ -821,17 +882,21 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().canonicalize().unwrap().join("papers");
         fs::create_dir(&folder).unwrap();
-        fs::write(
-            folder.join("commons.md"),
-            "# The Commons\n\nA pasture open to all.",
-        )
-        .unwrap();
-        fs::write(folder.join("gift.md"), "# The Gift\n\nA gift keeps moving.").unwrap();
+        epub(
+            &folder.join("commons.epub"),
+            "The Commons",
+            "A pasture open to all.",
+        );
+        epub(
+            &folder.join("gift.epub"),
+            "The Gift",
+            "A gift keeps moving.",
+        );
         let mut db = Connection::open_in_memory().unwrap();
         setup(&db).unwrap();
         index(&mut db, &folder).unwrap();
         // The notes file is found from the path alone and is never listed as a book.
-        let book = book::load(&folder.join("commons.md")).unwrap();
+        let book = book::load(&folder.join("commons.epub")).unwrap();
         let note = crate::store::Note::new(
             book.chapters[0].id.clone(),
             "A pasture open to all".into(),
@@ -848,8 +913,8 @@ mod tests {
                 offset: 0.5,
             },
         );
-        let file = notes_file(&folder.join("commons.md"));
-        assert_eq!(file, folder.join("commons.md.notes.md"));
+        let file = notes_file(&folder.join("commons.epub"));
+        assert_eq!(file, folder.join("commons.epub.notes.md"));
         crate::notes::save(&doc, &crate::notes::Meta::of(&book), &file).unwrap();
         index(&mut db, &folder).unwrap();
         refresh_marks(&db).unwrap();
@@ -875,7 +940,7 @@ mod tests {
             2
         );
         // An opened book comes first.
-        opened(&db, &folder.join("gift.md")).unwrap();
+        opened(&db, &folder.join("gift.epub")).unwrap();
         assert_eq!(shelf(&db, &Shelf::All, 10).unwrap()[0].title, "The Gift");
         // The reader's own words are searchable and open at the passage.
         let mine = note_hits(&db, "ostrom sentence", 5).unwrap();
@@ -889,7 +954,7 @@ mod tests {
             "A pasture open to all"
         );
         assert!(note_hits(&db, "nothing here", 5).unwrap().is_empty());
-        assert_eq!(latest_notes(&folder.join("commons.md"), 3).len(), 1);
+        assert_eq!(latest_notes(&folder.join("commons.epub"), 3).len(), 1);
         // Deleting the notes page and its locator file clears the marks; forgetting the
         // folder leaves the files.
         fs::remove_file(&file).unwrap();
@@ -898,15 +963,15 @@ mod tests {
         assert_eq!(tally(&db).unwrap().with_notes, 0);
         forget_folder(&mut db, &folder).unwrap();
         assert_eq!(tally(&db).unwrap(), Tally::default());
-        assert!(folder.join("gift.md").is_file());
+        assert!(folder.join("gift.epub").is_file());
     }
     #[test]
     fn search_private_folder_cleanup_and_overlapping_collections() {
         let tmp = tempfile::tempdir().unwrap();
         let sub = tmp.path().join("papers");
         fs::create_dir(&sub).unwrap();
-        let paper = sub.join("my-paper.md");
-        fs::write(&paper, "# A paper\n\nCafé phenomenology lives here.").unwrap();
+        let paper = sub.join("my-paper.epub");
+        epub(&paper, "A paper", "Café phenomenology lives here.");
         let mut db = Connection::open_in_memory().unwrap();
         setup(&db).unwrap();
         index(&mut db, tmp.path()).unwrap();
@@ -915,7 +980,7 @@ mod tests {
         let localized = query(&db, "cafe");
         assert_eq!(localized.len(), 1);
         let passage = localized[0].passage.as_ref().unwrap();
-        assert_eq!(passage.chapter, "my-paper.md");
+        assert_eq!(passage.chapter, "ch.xhtml");
         assert!(passage.quote.contains("Café"));
         assert!(
             book::load(&paper).unwrap().chapters[0]
@@ -924,7 +989,7 @@ mod tests {
         );
         assert_eq!(query(&db, "cafe pheno").len(), 1);
         assert!(query(&db, "-").is_empty());
-        fs::write(&paper, "# Revision\n\nGround squirrels.").unwrap();
+        epub(&paper, "Revision", "Ground squirrels.");
         index(&mut db, &sub).unwrap();
         assert!(query(&db, "pheno").is_empty());
         assert_eq!(query(&db, "ground").len(), 1);
