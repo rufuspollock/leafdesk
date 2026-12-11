@@ -719,3 +719,54 @@ fn a_comment_that_names_a_block_id_survives_other_notes_coming_and_going() {
     assert_eq!(reloaded.notes, state.notes);
     assert!(fs::read_to_string(&locators).unwrap().contains("reviewed"));
 }
+
+#[test]
+fn a_git_repository_is_told_how_to_merge_notes_without_being_asked() {
+    let save_note_in = |repo: &Path| {
+        fs::create_dir_all(repo.join("shelf")).unwrap();
+        let path = repo.join("shelf/moss.md");
+        fs::write(&path, "# Moss\n\nSoft and slow.").unwrap();
+        let book = crate::book::load(&path).unwrap();
+        let mut state = State::load(&book).unwrap();
+        state.notes.push(Note::new(
+            "moss.md".into(),
+            "Soft".into(),
+            "".into(),
+            "".into(),
+            6,
+            10,
+            "".into(),
+        ));
+        state.save(&book).unwrap();
+        state.position.offset = 0.5;
+        state.save(&book).unwrap();
+    };
+    let attributes = |repo: &Path| fs::read_to_string(repo.join(".gitattributes")).ok();
+
+    // Outside a repository nothing is written.
+    let plain = tempfile::tempdir().unwrap();
+    save_note_in(plain.path());
+    assert_eq!(attributes(plain.path()), None);
+
+    // In one, the lines are added once, below whatever is there.
+    let repo = tempfile::tempdir().unwrap();
+    fs::create_dir(repo.path().join(".git")).unwrap();
+    fs::write(repo.path().join(".gitattributes"), "*.pdf binary").unwrap();
+    save_note_in(repo.path());
+    let text = attributes(repo.path()).unwrap();
+    assert!(text.starts_with("*.pdf binary\n# Leafdesk"));
+    for pattern in MERGE_RULE {
+        assert_eq!(
+            text.matches(&format!("\n{pattern} merge=union\n")).count(),
+            1
+        );
+    }
+
+    // A rule someone already made for notes files is theirs.
+    let own = tempfile::tempdir().unwrap();
+    fs::create_dir(own.path().join(".git")).unwrap();
+    let theirs = "*.notes.md -merge\n*.notes.jsonl merge=union\nleafdesk-notes.* merge=union\n";
+    fs::write(own.path().join(".gitattributes"), theirs).unwrap();
+    save_note_in(own.path());
+    assert_eq!(attributes(own.path()).unwrap(), theirs);
+}

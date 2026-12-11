@@ -763,6 +763,7 @@ fn replace(path: &Path, text: &str) -> Result<()> {
 pub fn save(doc: &Doc, meta: &Meta, page: &Path) -> Result<()> {
     let (mut text, locators) = compose(doc, meta);
     replace(&locator_path(page), &locators)?;
+    merge_rule(page);
     if let Some(original) = &doc.original {
         if normal(original) == text {
             return Ok(());
@@ -776,6 +777,62 @@ pub fn save(doc: &Doc, meta: &Meta, page: &Path) -> Result<()> {
         }
     }
     replace(page, &text)
+}
+
+const MERGE_RULE: [&str; 4] = [
+    "*.notes.md",
+    "*.notes.jsonl",
+    "leafdesk-notes.md",
+    "leafdesk-notes.jsonl",
+];
+
+/// When notes are saved inside a Git repository, tells Git to keep both sides when two
+/// devices add notes to the same book, instead of stopping with a conflict. It is a few
+/// lines in the repository's `.gitattributes`, added once; a rule already there for a notes
+/// file is left as it is. Nothing is written outside a repository, and a failure here never
+/// stops a save.
+fn merge_rule(page: &Path) {
+    static DONE: std::sync::Mutex<Option<HashSet<PathBuf>>> = std::sync::Mutex::new(None);
+    let Some(root) = page
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join(".git").exists())
+    else {
+        return;
+    };
+    if let Ok(mut done) = DONE.lock()
+        && !done.get_or_insert_default().insert(root.to_owned())
+    {
+        return;
+    }
+    let file = root.join(".gitattributes");
+    let existing = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return,
+    };
+    let ruled: HashSet<&str> = existing
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    let missing: Vec<&str> = MERGE_RULE
+        .into_iter()
+        .filter(|p| {
+            !(ruled.contains(p) || p.starts_with("leafdesk-") && ruled.contains("leafdesk-notes.*"))
+        })
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    let mut text = existing.clone();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str("# Leafdesk: notes added on two devices merge without a conflict.\n");
+    for pattern in missing {
+        text.push_str(&format!("{pattern} merge=union\n"));
+    }
+    let _ = replace(&file, &text);
 }
 
 /// Reads the single-file format Leafdesk wrote briefly (`leafdesk: notes/1`): a hidden marker

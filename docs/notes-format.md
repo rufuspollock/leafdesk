@@ -66,7 +66,7 @@ Copy or move the two files together. If the page is lost, the quotations and the
 
 ## Two devices
 
-Both files merge line by line. A new managed library gets a `.gitattributes` with `*.notes.md merge=union` and `*.notes.jsonl merge=union`, which tells Git to keep both sides instead of raising a conflict; add those lines by hand to any other repository that holds notes. Notes added on two devices both survive. If the same comment was edited on both, both wordings are kept under the quotation for you to tidy. If two reading positions arrive, the later line wins.
+Both files merge line by line. Left to itself Git would stop with a conflict when two devices have each added notes to the same book, so Leafdesk tells it to keep both sides: the first time it saves notes inside a Git repository it adds a few lines to that repository's `.gitattributes` (`*.notes.md merge=union` and the like). You do not have to do anything, the change shows up in `git status` like any other, and a rule you have already written for notes files is left alone. Notes added on two devices then both survive. If the same comment was edited on both, both wordings are kept under the quotation for you to tidy. If two reading positions arrive, the later line wins.
 
 ## Earlier formats
 

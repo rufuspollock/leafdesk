@@ -79,7 +79,7 @@ fn initialize(root: &Path) -> Result<()> {
     // Notes added on two devices both survive a Git merge.
     let mut attributes = NamedTempFile::new_in(root)?;
     attributes.write_all(
-        b"*.notes.md merge=union\n*.notes.jsonl merge=union\nleafdesk-notes.* merge=union\n",
+        b"*.notes.md merge=union\n*.notes.jsonl merge=union\nleafdesk-notes.md merge=union\nleafdesk-notes.jsonl merge=union\n",
     )?;
     match attributes.persist_noclobber(root.join(".gitattributes")) {
         Ok(_) => {}
