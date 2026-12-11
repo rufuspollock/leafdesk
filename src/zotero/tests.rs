@@ -929,8 +929,20 @@ fn imported_files_can_go_straight_to_storage_and_stay_there() {
         report.complete() && report.warnings.is_empty(),
         "{report:?}"
     );
-    // The two copied books went to the bucket. Linked files and the text file stay put.
-    assert_eq!((report.offloaded, report.margin_notes), (2, 2));
+    // The two copied books and the work's extra text file went to the bucket. Linked files stay.
+    assert_eq!((report.offloaded, report.margin_notes), (3, 2));
+    let files = crate::library::capture::folder(&f.vault, crate::library::capture::FILES);
+    let extra: Vec<String> = bucket
+        .objects
+        .lock()
+        .unwrap()
+        .keys()
+        .filter(|k| k.ends_with(".txt"))
+        .cloned()
+        .collect();
+    assert_eq!(extra.len(), 1, "{extra:?}");
+    let extra_name = extra[0].rsplit('/').next().unwrap().to_owned();
+    assert!(!files.join(&extra_name).exists());
     let (path, text) = record(&f.vault, "the-walled-garden");
     let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
     assert!(
@@ -958,6 +970,17 @@ fn imported_files_can_go_straight_to_storage_and_stay_there() {
         (0, 0, 2, 4)
     );
     assert_eq!(snapshot(&f.vault), before);
+    // The extra file comes back on request, checked against what storage says it holds.
+    let store = crate::storage::Store::open(&f.vault).unwrap().unwrap();
+    let back = crate::storage::fetch(&store, crate::storage::entries(&f.vault).unwrap(), |_| {});
+    assert!(back.problems.is_empty(), "{back:?}");
+    assert!(files.join(&extra_name).is_file());
+    assert_eq!(
+        crate::storage::evict(&store, crate::storage::entries(&f.vault).unwrap(), |_| {})
+            .problems
+            .len(),
+        0
+    );
     // And the book comes back when it is opened.
     let opened = crate::storage::ensure_local(&path).unwrap();
     assert_eq!(fs::read(&opened).unwrap(), EPUB);
@@ -984,5 +1007,9 @@ fn references_without_a_file_are_not_listed_as_books() {
         .partition(|p| fs::read_to_string(p).unwrap().contains("\nattachment: "));
     assert!(!with.is_empty() && !without.is_empty());
     assert!(with.iter().all(|p| crate::library::capture::is_record(p)));
-    assert!(without.iter().all(|p| !crate::library::capture::is_record(p)));
+    assert!(
+        without
+            .iter()
+            .all(|p| !crate::library::capture::is_record(p))
+    );
 }

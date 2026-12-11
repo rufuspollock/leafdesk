@@ -535,6 +535,10 @@ pub struct Entry {
     pub name: String,
     /// Set once the file is stored: its SHA-256 and size in bytes.
     pub stored: Option<(String, u64)>,
+    /// Another file of the work (a MOBI, a DjVu scan, a Word file), linked from the record's
+    /// text rather than named as its attachment. Nothing about it is written into the record:
+    /// storage is asked for its hash, and a copy is only let go when that matches.
+    pub extra: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Place {
@@ -574,7 +578,50 @@ impl Entry {
             record: record.to_owned(),
             name: file.to_str()?.to_owned(),
             stored,
+            extra: false,
         })
+    }
+    /// A record's attachment and every other file of the work its text links to in `files/`.
+    pub fn read_all(record: &Path) -> Vec<Self> {
+        let main = Self::read(record);
+        let mut all: Vec<Self> = main.clone().into_iter().collect();
+        let is_record = crate::library::capture::is_folder(
+            record.parent().and_then(Path::file_name),
+            crate::library::capture::SOURCES,
+        ) && record.extension().is_some_and(|e| e == "md")
+            && !record.to_string_lossy().ends_with(".notes.md");
+        if !is_record {
+            return all;
+        }
+        let Ok(text) = fs::read_to_string(record) else {
+            return all;
+        };
+        let Some((_, body)) = text
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split_once("\n---\n"))
+        else {
+            return all;
+        };
+        // Links written as `](<../files/NAME>)` or `](../files/NAME)`.
+        for piece in body.split("](").skip(1) {
+            let target = match piece.strip_prefix('<') {
+                Some(rest) => rest.split('>').next(),
+                None => piece.split(')').next(),
+            };
+            let Some(name) = target.and_then(crate::library::capture::attachment_name) else {
+                continue;
+            };
+            if all.iter().any(|e| e.name == name) {
+                continue;
+            }
+            all.push(Self {
+                record: record.to_owned(),
+                name: name.to_owned(),
+                stored: None,
+                extra: true,
+            });
+        }
+        all
     }
     pub fn file(&self) -> PathBuf {
         crate::library::capture::folder(
@@ -595,6 +642,10 @@ impl Entry {
     }
     /// Note in the record that the file is stored, leaving the rest of the record as it is.
     fn mark(&mut self, sha: &str, size: u64) -> Result<()> {
+        if self.extra {
+            self.stored = Some((sha.to_owned(), size));
+            return Ok(());
+        }
         let text = fs::read_to_string(&self.record)?;
         let (yaml, body) = text
             .strip_prefix("---\n")
@@ -628,7 +679,7 @@ pub fn entries(root: &Path) -> Result<Vec<Entry>> {
         Err(e) => return Err(e.into()),
     };
     paths.sort();
-    Ok(paths.iter().filter_map(|p| Entry::read(p)).collect())
+    Ok(paths.iter().flat_map(|p| Entry::read_all(p)).collect())
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -680,11 +731,19 @@ pub fn push_one(store: &Store, entry: &mut Entry) -> Result<bool> {
 pub fn fetch_one(store: &Store, entry: &Entry) -> Result<PathBuf> {
     let file = entry.file();
     if entry.place() == Place::Away {
-        store.get(
-            &entry.name,
-            &file,
-            entry.stored.as_ref().map(|s| s.0.as_str()),
-        )?;
+        let expected = match (&entry.stored, entry.extra) {
+            (Some(stored), _) => Some(stored.0.clone()),
+            // Another file of the work: storage says what it holds, and that is checked.
+            (None, true) => Some(
+                store
+                    .head(&entry.name)?
+                    .with_context(|| format!("{} is not in storage", entry.name))?
+                    .1
+                    .with_context(|| format!("storage cannot say what {} is", entry.name))?,
+            ),
+            (None, false) => None,
+        };
+        store.get(&entry.name, &file, expected.as_deref())?;
     }
     Ok(file)
 }
@@ -696,6 +755,17 @@ pub fn evict_one(store: &Store, entry: &Entry) -> Result<u64> {
         "{} is not a copy on this machine",
         entry.name
     );
+    if entry.extra {
+        let file = entry.file();
+        let (sha, size) = (file_sha(&file)?, fs::metadata(&file)?.len());
+        ensure!(
+            store.head(&entry.name)? == Some((size, Some(sha))),
+            "{} is not in storage as it is here; push it first",
+            entry.name
+        );
+        fs::remove_file(&file)?;
+        return Ok(size);
+    }
     let (sha, size) = entry
         .stored
         .clone()
@@ -715,24 +785,63 @@ pub fn evict_one(store: &Store, entry: &Entry) -> Result<u64> {
     Ok(size)
 }
 
+/// How many files move at once. Most of the time goes on waiting for the far end.
+const AT_ONCE: usize = 6;
+
 fn each(
     entries: Vec<Entry>,
-    mut act: impl FnMut(&mut Entry) -> Result<Option<u64>>,
+    act: impl Fn(&mut Entry) -> Result<Option<u64>> + Sync,
     mut progress: impl FnMut(&str),
 ) -> Outcome {
+    let queue = std::sync::Mutex::new(entries.into_iter());
     let mut outcome = Outcome::default();
-    for mut entry in entries {
-        match act(&mut entry) {
-            Ok(Some(bytes)) => {
-                outcome.done += 1;
-                outcome.bytes += bytes;
-                progress(&entry.name);
-            }
-            Ok(None) => outcome.already += 1,
-            Err(e) => outcome.problems.push(format!("{}: {e:#}", entry.name)),
+    std::thread::scope(|scope| {
+        let (send, receive) = std::sync::mpsc::channel();
+        for _ in 0..AT_ONCE {
+            let (send, queue, act) = (send.clone(), &queue, &act);
+            scope.spawn(move || {
+                loop {
+                    let Some(mut entry) = queue.lock().unwrap().next() else {
+                        break;
+                    };
+                    let result = act(&mut entry);
+                    if send.send((entry.name, result)).is_err() {
+                        break;
+                    }
+                }
+            });
         }
-    }
+        drop(send);
+        // Results are counted, and progress shown, here on the caller's thread.
+        for (name, result) in receive {
+            match result {
+                Ok(Some(bytes)) => {
+                    outcome.done += 1;
+                    outcome.bytes += bytes;
+                    progress(&name);
+                }
+                Ok(None) => outcome.already += 1,
+                Err(e) => outcome.problems.push(format!("{name}: {e:#}")),
+            }
+        }
+    });
+    outcome.problems.sort();
     outcome
+}
+/// Store each file and free its local copy: the two steps of `push` and `evict` in one pass.
+pub fn offload(store: &Store, entries: Vec<Entry>, progress: impl FnMut(&str)) -> Outcome {
+    let here = entries
+        .into_iter()
+        .filter(|e| e.place() == Place::Here)
+        .collect();
+    each(
+        here,
+        |entry| {
+            push_one(store, entry)?;
+            evict_one(store, entry).map(Some)
+        },
+        progress,
+    )
 }
 pub fn push(store: &Store, entries: Vec<Entry>, progress: impl FnMut(&str)) -> Outcome {
     let here = entries
@@ -1010,25 +1119,33 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
         }
         return Ok(());
     }
-    let chosen: Vec<Entry> = if flag("--all").is_some()
-        || action == Some("push") && words.len() == 1
-    {
-        all
-    } else {
-        ensure!(words.len() > 1, "Name the records, or use --all.");
-        words[1..]
-            .iter()
-            .map(|word| {
-                let path = Path::new(word)
-                    .canonicalize()
-                    .with_context(|| format!("No such record: {word}"))?;
-                all.iter()
-                    .find(|e| e.record == path || e.file() == path)
-                    .cloned()
-                    .with_context(|| format!("{word} is not a record with a file in this library"))
-            })
-            .collect::<Result<_>>()?
-    };
+    let chosen: Vec<Entry> =
+        if flag("--all").is_some() || action == Some("push") && words.len() == 1 {
+            all
+        } else {
+            ensure!(words.len() > 1, "Name the records, or use --all.");
+            words[1..]
+                .iter()
+                .map(|word| {
+                    let path = Path::new(word)
+                        .canonicalize()
+                        .with_context(|| format!("No such record: {word}"))?;
+                    let found: Vec<Entry> = all
+                        .iter()
+                        .filter(|e| e.record == path || e.file() == path)
+                        .cloned()
+                        .collect();
+                    ensure!(
+                        !found.is_empty(),
+                        "{word} is not a record with a file in this library"
+                    );
+                    Ok(found)
+                })
+                .collect::<Result<Vec<_>>>()?
+                .into_iter()
+                .flatten()
+                .collect()
+        };
     let store = Store::open(&root)?.context("No storage set up. See leafdesk storage set.")?;
     let (verb, outcome) = match action {
         Some("push") if flag("--dry-run").is_some() => {

@@ -591,3 +591,60 @@ fn a_book_kept_in_storage_is_known_by_its_kind() {
     fs::write(root.join("files/paper-0123456789abcdef0123.pdf"), b"%PDF").unwrap();
     assert_eq!(crate::library::capture::stored_format(&record), None);
 }
+
+/// Many files at once, each with an extra file of its work: all stored, freed and brought back.
+#[test]
+fn many_files_move_at_once_with_their_extra_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Library");
+    fs::create_dir_all(root.join("sources")).unwrap();
+    fs::create_dir_all(root.join("files")).unwrap();
+    for n in 0..14 {
+        let stem = format!("work-{n:02}-0123456789abcdef0123");
+        fs::write(
+            root.join(format!("sources/{stem}.md")),
+            format!("---\ntype: leafdesk-source\nid: '{n}'\ntitle: Work {n}\nsource: zotero\nattachment: ../files/{stem}.pdf\n---\n\n# Work {n}\n\n- [scan](<../files/{stem}--scan.djvu>)\n- [elsewhere](https://example.org/x)\n"),
+        )
+        .unwrap();
+        fs::write(root.join(format!("files/{stem}.pdf")), format!("pdf {n}")).unwrap();
+        fs::write(
+            root.join(format!("files/{stem}--scan.djvu")),
+            format!("djvu {n}"),
+        )
+        .unwrap();
+    }
+    let all = entries(&root).unwrap();
+    assert_eq!(
+        (all.len(), all.iter().filter(|e| e.extra).count()),
+        (28, 14)
+    );
+    let (bucket, endpoint) = bucket();
+    let store = store(&endpoint);
+    let stored = push(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((stored.done, stored.problems.len()), (28, 0), "{stored:?}");
+    assert_eq!(bucket.objects.lock().unwrap().len(), 28);
+    let freed = evict(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((freed.done, freed.problems.len()), (28, 0), "{freed:?}");
+    assert_eq!(fs::read_dir(root.join("files")).unwrap().count(), 0);
+    let back = fetch(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((back.done, back.problems.len()), (28, 0), "{back:?}");
+    assert_eq!(
+        fs::read_to_string(root.join("files/work-07-0123456789abcdef0123--scan.djvu")).unwrap(),
+        "djvu 7"
+    );
+    // An extra file whose copy in storage differs is not let go.
+    bucket.objects.lock().unwrap().insert(
+        "/books/files/work-03-0123456789abcdef0123--scan.djvu".into(),
+        b"other".to_vec(),
+    );
+    bucket.hashes.lock().unwrap().insert(
+        "/books/files/work-03-0123456789abcdef0123--scan.djvu".into(),
+        "f".repeat(64),
+    );
+    let freed = evict(&store, entries(&root).unwrap(), |_| {});
+    assert_eq!((freed.done, freed.problems.len()), (27, 1), "{freed:?}");
+    assert!(
+        root.join("files/work-03-0123456789abcdef0123--scan.djvu")
+            .is_file()
+    );
+}

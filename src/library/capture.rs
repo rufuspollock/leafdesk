@@ -267,9 +267,8 @@ pub(crate) fn is_record(path: &Path) -> bool {
     path.parent()
         .and_then(Path::file_name)
         .is_some_and(|n| is_folder(Some(n), SOURCES))
-        && read_record(path).is_ok_and(|(record, _)| {
-            record.attachment.is_some() || record.source != "zotero"
-        })
+        && read_record(path)
+            .is_ok_and(|(record, _)| record.attachment.is_some() || record.source != "zotero")
 }
 
 pub fn managed_record(path: &Path) -> Option<PathBuf> {

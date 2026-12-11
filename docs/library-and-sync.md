@@ -72,6 +72,8 @@ leafdesk files fetch --all     # bring everything back, e.g. before a flight
 - **Opening a work whose file is not here fetches it first.** The record, its notes and its place in the library are always on this machine; only the big file comes and goes.
 - **Nothing is removed unless the bucket has the same file.** A file is checked against the hash and size written in its record when it was stored, and against the bucket, before the local copy goes. A download is checked the same way.
 - **The records say what is stored.** A stored file's record gains `attachment_sha256` and `attachment_size`. There is no other list to keep in step.
+- **A work's other files go too.** A MOBI, a DjVu scan or a Word file that the record links to in `files/` is stored, freed and fetched like the main file. Its hash is not written into the record; storage is asked what it holds, and a local copy is only removed when that matches.
+- **Six files move at once**, so a large library is not held up by the round trip to the storage for each file.
 - **Books you read in place are left alone.** A file that lives in a folder of yours is never uploaded or removed.
 
 Not there yet: storing a file automatically the moment it is added, pinning works to keep offline, and removing the least-used files on its own when the disk is short.

@@ -460,9 +460,17 @@ struct Writer<'a> {
     fetch: Option<Web>,
     /// Set when files are to be sent to the library's storage as they arrive.
     store: Option<crate::storage::Store>,
+    /// Files fetched from Zotero ahead of their item, several at a time: uid to result.
+    prefetched: HashMap<String, std::result::Result<PathBuf, String>>,
+    /// Records whose files are to go to storage once the current batch is written.
+    to_offload: Vec<PathBuf>,
     report: Report,
 }
 const LEDGER: &str = "zotero-import.json";
+/// Items written per batch; see `import`.
+const BATCH: usize = 30;
+/// Files fetched from Zotero at once.
+const AT_ONCE: usize = 6;
 /// Where a file fetched from Zotero waits, inside `Files/`, until it is given its name.
 const INCOMING: &str = ".incoming";
 
@@ -559,6 +567,8 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         had_ledger: old_ledger.is_some(),
         fetch: options.fetch.clone(),
         store,
+        prefetched: HashMap::new(),
+        to_offload: Vec::new(),
         ledger,
         report: Report {
             source: source.counts(),
@@ -569,14 +579,21 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
         let stem = writer.stem(&item.uid, &item.title);
         writer.stems.insert(item.uid.clone(), stem);
     }
-    for item in &source.items {
-        // One bad item is reported and the rest carry on; the counts then show the gap.
-        if let Err(e) = writer.item(item) {
-            writer
-                .report
-                .warnings
-                .push(format!("“{}” was not imported: {e:#}", item.title));
+    // In batches: fetch a batch's files from Zotero several at a time, write its records, then
+    // send its files to storage several at a time, so the disk only ever holds one batch.
+    for batch in source.items.chunks(BATCH) {
+        writer.prefetch(batch);
+        for item in batch {
+            // One bad item is reported and the rest carry on; the counts then show the gap.
+            if let Err(e) = writer.item(item) {
+                writer
+                    .report
+                    .warnings
+                    .push(format!("“{}” was not imported: {e:#}", item.title));
+            }
         }
+        writer.offload();
+        writer.prefetched.clear();
         let _ = fs::remove_dir_all(
             crate::library::capture::folder(&writer.root, crate::library::capture::FILES)
                 .join(INCOMING),
@@ -687,26 +704,23 @@ impl Writer<'_> {
                 continue;
             }
             let mut have = had;
-            if let (false, Some(web), Some(remote), Some(name)) = (
+            if let (false, Some(fetched), Some(name)) = (
                 had,
-                &self.fetch,
-                &a.remote,
-                a.file.as_ref().and_then(|p| p.file_name()),
+                self.prefetched.remove(&a.uid),
+                a.file
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_owned()),
             ) {
-                let target =
-                    crate::library::capture::folder(&self.root, crate::library::capture::FILES)
-                        .join(INCOMING)
-                        .join(&sha(a.uid.as_bytes())[..12])
-                        .join(name);
-                match web.file(remote, &target, a.md5.as_deref()) {
-                    Ok(()) => {
+                match fetched {
+                    Ok(target) => {
                         a.file = Some(target);
                         a.linked = false;
                         self.report.fetched += 1;
                         have = true;
                     }
                     Err(e) => self.report.warnings.push(format!(
-                        "{}: {} could not be fetched from Zotero: {e:#}",
+                        "{}: {} could not be fetched from Zotero: {e}",
                         item.title,
                         name.to_string_lossy()
                     )),
@@ -718,6 +732,74 @@ impl Writer<'_> {
                 self.report.source.missing_files =
                     self.report.source.missing_files.saturating_sub(1);
             }
+        }
+    }
+
+    /// Fetch from Zotero, several at a time, the files of these items that are not on this
+    /// machine and that no earlier run brought in.
+    fn prefetch(&mut self, items: &[Item]) {
+        let Some(web) = self.fetch.clone() else {
+            return;
+        };
+        let incoming = crate::library::capture::folder(&self.root, crate::library::capture::FILES)
+            .join(INCOMING);
+        let jobs: Vec<(String, String, Option<String>, PathBuf)> = items
+            .iter()
+            .flat_map(|item| &item.attachments)
+            .filter(|a| {
+                a.kind == AttachmentKind::File
+                    && !a.present()
+                    && !self.ledger.contains(&format!("f:{}", a.uid))
+            })
+            .filter_map(|a| {
+                let name = a.file.as_ref()?.file_name()?;
+                Some((
+                    a.uid.clone(),
+                    a.remote.clone()?,
+                    a.md5.clone(),
+                    incoming.join(&sha(a.uid.as_bytes())[..12]).join(name),
+                ))
+            })
+            .collect();
+        let queue = std::sync::Mutex::new(jobs.into_iter());
+        let results = std::sync::Mutex::new(HashMap::new());
+        std::thread::scope(|scope| {
+            for _ in 0..AT_ONCE {
+                scope.spawn(|| {
+                    loop {
+                        let Some((uid, remote, md5, target)) = queue.lock().unwrap().next() else {
+                            break;
+                        };
+                        let result = web
+                            .file(&remote, &target, md5.as_deref())
+                            .map(|()| target)
+                            .map_err(|e| format!("{e:#}"));
+                        results.lock().unwrap().insert(uid, result);
+                    }
+                });
+            }
+        });
+        self.prefetched = results.into_inner().unwrap();
+    }
+
+    /// Send the batch's new files, extra files of a work included, to storage and free the
+    /// local copies, several at a time.
+    fn offload(&mut self) {
+        let records = std::mem::take(&mut self.to_offload);
+        let Some(store) = &self.store else {
+            return;
+        };
+        let entries: Vec<crate::storage::Entry> = records
+            .iter()
+            .flat_map(|r| crate::storage::Entry::read_all(r))
+            .filter(|e| e.place() == crate::storage::Place::Here)
+            .collect();
+        let outcome = crate::storage::offload(store, entries, |_| {});
+        self.report.offloaded += outcome.done;
+        for problem in outcome.problems {
+            self.report
+                .warnings
+                .push(format!("not sent to storage: {problem}"));
         }
     }
 
@@ -844,28 +926,12 @@ impl Writer<'_> {
                 self.report.imported.annotations += 1;
             }
         }
-        if let Some(store) = &self.store {
+        if self.store.is_some() {
+            let sources =
+                crate::library::capture::folder(&self.root, crate::library::capture::SOURCES);
             let records = std::iter::once(&stem).chain(edition_stems.iter().map(|(stem, _)| stem));
-            for record in records {
-                let path =
-                    crate::library::capture::folder(&self.root, crate::library::capture::SOURCES)
-                        .join(format!("{record}.md"));
-                let Some(mut entry) = crate::storage::Entry::read(&path) else {
-                    continue;
-                };
-                if entry.place() != crate::storage::Place::Here {
-                    continue;
-                }
-                let sent = crate::storage::push_one(store, &mut entry)
-                    .and_then(|_| crate::storage::evict_one(store, &entry));
-                match sent {
-                    Ok(_) => self.report.offloaded += 1,
-                    Err(e) => self
-                        .report
-                        .warnings
-                        .push(format!("{}: not sent to storage: {e:#}", entry.name)),
-                }
-            }
+            self.to_offload
+                .extend(records.map(|record| sources.join(format!("{record}.md"))));
         }
         Ok(())
     }
