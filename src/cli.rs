@@ -28,7 +28,7 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
                             Copy vault attachments with rclone (Drive, R2 or other remote)
   leafdesk zotero-import [ZOTERO] [--to FOLDER] [--also-in FOLDER] [--dry-run]
                             Import a Zotero data folder (default ~/Zotero) or a BibTeX/CSL JSON export
-  leafdesk storage [set --r2-account ID --bucket NAME | login]
+  leafdesk storage [set --rclone NAME:FOLDER | set --r2-account ID --bucket NAME | login]
                             Choose your own bucket for the library's files
   leafdesk files status|push|fetch|evict [RECORD… | --all]
                             Store files in the bucket, fetch them back, or free this disk

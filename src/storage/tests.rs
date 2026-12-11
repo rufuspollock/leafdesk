@@ -119,6 +119,7 @@ pub(crate) fn bucket() -> (Bucket, String) {
 pub(crate) fn store(endpoint: &str) -> Store {
     Store::with(
         Config {
+            rclone: None,
             endpoint: endpoint.into(),
             bucket: "books".into(),
             prefix: "Files/".into(),
@@ -127,6 +128,7 @@ pub(crate) fn store(endpoint: &str) -> Store {
         "key-id".into(),
         "secret".into(),
     )
+    .unwrap()
 }
 /// A library with one record whose file is on this machine.
 fn library(tmp: &Path, text: &str) -> (PathBuf, PathBuf) {
@@ -306,6 +308,7 @@ fn opening_a_record_fetches_its_file_only_when_it_is_away() {
     assert_eq!(
         Config::load(&root).unwrap().unwrap(),
         Config {
+            rclone: None,
             endpoint: "https://abc123.r2.cloudflarestorage.com".into(),
             bucket: "books".into(),
             prefix: "Files/".into(),
@@ -456,4 +459,64 @@ fn changing_where_files_are_stored_needs_saying_so() {
     assert_eq!(Config::load(&root).unwrap().unwrap().bucket, "books");
     set(&["set", "--bucket", "elsewhere", "--moved"]).unwrap();
     assert_eq!(Config::load(&root).unwrap().unwrap().bucket, "elsewhere");
+}
+
+/// The same life cycle through rclone, with a plain folder standing in for Google Drive.
+/// Skipped where rclone is not installed.
+#[test]
+fn files_go_through_rclone_to_any_place_it_knows() {
+    if rclone_program().is_err() {
+        eprintln!("rclone is not installed; skipped");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let text = "# The Orchard\n\nApples, mostly.\n";
+    let (root, record) = library(tmp.path(), text);
+    let far = tmp.path().join("drive/Leafdesk/Files");
+    let lib = root.to_str().unwrap();
+    let mut out = Vec::new();
+    run(
+        "storage",
+        &["set", "--rclone", far.to_str().unwrap(), "--library", lib].map(OsString::from),
+        &mut out,
+    )
+    .unwrap();
+    let saved = fs::read_to_string(root.join("storage.json")).unwrap();
+    assert!(
+        saved.contains("\"rclone\"") && !saved.contains("endpoint"),
+        "{saved}"
+    );
+    let store = Store::open(&root).unwrap().unwrap();
+    let file = root.join("Files/the-orchard-0123456789abcdef0123.md");
+    let name = "the-orchard-0123456789abcdef0123.md";
+
+    assert_eq!(store.head(name).unwrap(), None);
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert_eq!(fs::read_to_string(far.join(name)).unwrap(), text);
+    assert_eq!(push(&store, entries(&root).unwrap(), |_| {}).already, 1);
+    assert_eq!(evict(&store, entries(&root).unwrap(), |_| {}).done, 1);
+    assert!(!file.exists());
+    // Opening fetches it back, with no keys of any kind.
+    assert_eq!(ensure_local(&record).unwrap(), file);
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+
+    // A different file under the name at the far end: not replaced, and ours is not let go.
+    fs::write(far.join(name), "someone else's words, same name\n").unwrap();
+    assert!(evict_one(&store, &Entry::read(&record).unwrap()).is_err() && file.is_file());
+    fs::write(&file, "edited here too\n").unwrap();
+    let outcome = push(&store, entries(&root).unwrap(), |_| {});
+    assert!(
+        outcome.problems[0].contains("was not replaced"),
+        "{outcome:?}"
+    );
+    // A damaged file at the far end is not brought in.
+    fs::remove_file(&file).unwrap();
+    assert!(fetch_one(&store, &Entry::read(&record).unwrap()).is_err());
+    assert!(!file.exists() && fs::read_dir(root.join("Files")).unwrap().count() == 0);
+
+    // A place made up on the spot is refused, whoever wrote it into storage.json.
+    for bad in [":sftp,host=example.org:books", "-o:x", "relative/folder"] {
+        assert!(check_remote(bad).is_err(), "{bad}");
+    }
+    assert!(check_remote("gdrive:Leafdesk/Files").is_ok());
 }

@@ -23,7 +23,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | Built as `leafdesk zotero-import`; tried on Rufus's library into a scratch folder. It can fetch the files Zotero keeps online and send them straight to the bucket. The real import waits for a Zotero API key and an R2 bucket. |
 | Add by drop or paste, with details filled in by lookup and AI | Add, don't catalogue | Paste of a file, a DOI and Markdown has been exercised on Mac; links and ISBN are built but less tested. AI fill-in is new. |
 | Find a work or passage by a remembered phrase | Light and fast | Working: 8 to 61 ms across 168 works on one Mac. |
-| A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are separate. `leafdesk storage` and `leafdesk files` store files in a bucket, fetch one when a work is opened and free the local copy. Tested against a stand-in bucket only, not yet a real R2 account. |
+| A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are separate. `leafdesk storage` and `leafdesk files` store files in a bucket, fetch one when a work is opened and free the local copy. Works with Google Drive (or anything rclone reaches) and with an R2 bucket. Drive was tried for real with a test file; R2 against a stand-in only. |
 
 ## Next · One connected library
 

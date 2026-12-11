@@ -46,7 +46,10 @@ For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, suc
 
 ## Your own bucket, with this Mac as a cache
 
-The step beyond manual copying: a bucket you own holds every file of the library, and `Files/` on each machine is only a cache of it. Any S3-compatible store works; Cloudflare R2 is the one this is built for. There is no Leafdesk account.
+The step beyond manual copying: storage you own holds every file of the library, and `Files/` on each machine is only a cache of it. There is no Leafdesk account. Two kinds of storage work:
+
+- **Google Drive, or anywhere else [rclone](https://rclone.org) reaches.** If rclone is already signed in to your Drive, this is one command and no keys: `leafdesk storage set --rclone NAME:Leafdesk/Files`, where NAME is one of `rclone listremotes`. The storage must be able to report a file's SHA-256, which Google Drive does. Each file takes a few seconds of overhead, so a first upload of a large library is slow.
+- **A bucket** (Cloudflare R2 or any S3-compatible store), spoken to directly with no extra program. Set up as below.
 
 Set it up once per library. The settings are a small `storage.json` in the library folder, in Git with the records, so a second machine picks them up from a clone.
 
