@@ -5,8 +5,8 @@ showToc: false
 ---
 
 <article class="leaf-guide">
-<h1>Leafdesk roadmap</h1>
-<p>Leafdesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The <a href="/vision">vision</a> says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.</p>
+<h1>LeafDesk roadmap</h1>
+<p>LeafDesk is a light, beautiful library and reader for the books and papers you own, read and annotated where they already live on disk. The <a href="/vision">vision</a> says what it is and is not. This page orders the work to get there. The first goal is narrow: Rufus closes Zotero and does not reopen it.</p>
 <p>The work runs in three phases, in order. Phase 1 produced the vision and this roadmap, which Rufus approved on 10 December 2026. Phase 2 redesigns the app and site so they are beautiful. Phase 3 builds to that design, either by improving the prototype or by starting again. Anything with a screen waits for the phase 2 design. Engine features with no screen (Zotero import, Markdown notes, scouting, conversion, sync, metadata fill-in) are built in parallel with the redesign, in Rust, behind the command line.</p>
 <h2>Now · Replace Zotero on one Mac</h2>
 <p><strong>Done when</strong> all of these hold on Rufus's Mac:</p>

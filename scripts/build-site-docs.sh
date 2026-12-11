@@ -14,7 +14,8 @@ for doc in vision story roadmap product; do
     printf '%s\n' '---' "title: $title" 'layout: plain' 'showToc: false' '---' '' '<article class="leaf-guide">'
     sed '/^## Open decisions/,$d' "$source" |
       sed -e 's#](VISION\.md)#](/vision)#g' -e 's#](STORY\.md)#](/story)#g' -e 's#](ROADMAP\.md)#](/roadmap)#g' -e 's#](PRODUCT\.md)#](/product)#g' |
-      pandoc --from=commonmark+pipe_tables --to=html5 --wrap=none
+      pandoc --from=commonmark+pipe_tables --to=html5 --wrap=none |
+      perl -pe 's/Leafdesk(?![.\-]\w)/LeafDesk/g'  # the site spells it LeafDesk (Rufus, 11 Dec 2026); file names like Leafdesk.app stay
     printf '%s\n' '</article>'
   } > "site/$doc.md"
 done
