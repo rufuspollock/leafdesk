@@ -16,7 +16,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 | Feature | Why (vision) | Prototype today |
 | --- | --- | --- |
-| A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
+| A beautiful reading page and library | Beautiful | Built to the phase 2 design on 11 December 2026: margin notes, library with folders and covers, find bar, adding and the Zotero sheet. Screenshots beside the mockups in [docs/design/built](docs/design/built/). |
 | Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class | Files stay where they are | Working on Mac. |
 | Notes saved as Markdown beside the book | Everything is plain text | Done in the engine: one Markdown page per book, older JSON files still read and convertible. Format in [docs/notes-format.md](docs/notes-format.md), open to Rufus's revision. |
 | Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |
@@ -36,7 +36,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | A Markdown copy of every book, kept in the library's repository | Everything is plain text | Export of one EPUB at a time works. |
 | Links between texts: citations and footnotes that open the cited work | Texts connect | New. |
 | Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (stays in Next: Rufus does not cite from Zotero much today; he would like it if it is very easy to integrate, and it is not important) | A way out of Zotero | A simple `cite` command exists. |
-| Themes and layouts you can edit yourself | Yours to change | Two fixed themes. |
+| Themes and layouts you can edit yourself | Yours to change | Themes are text files you can copy and edit (Margin and Mono ship). Layouts are fixed. |
 
 ## Later
 

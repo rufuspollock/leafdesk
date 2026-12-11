@@ -78,20 +78,22 @@
   }
   function rangeAt(start, end) {
     const range = document.createRange();
-    function point(offset) {
-      // Prefer the next text node at a boundary; a final end stays in the last.
+    function point(offset, isEnd) {
+      // A start at a boundary belongs to the next text node. An end stays in the node that
+      // holds its last character, so a passage never reaches into the paragraph after it.
       let lo = 0,
         hi = cached.nodes.length;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        if (cached.nodes[mid].offset <= offset) lo = mid + 1;
+        const at = cached.nodes[mid].offset;
+        if (isEnd ? at < offset : at <= offset) lo = mid + 1;
         else hi = mid;
       }
       const entry = cached.nodes[Math.max(0, lo - 1)];
       return [entry.node, offset - entry.offset];
     }
     range.setStart(...point(start));
-    range.setEnd(...point(end));
+    range.setEnd(...point(end, end > start));
     return range;
   }
   function anchorSelection() {
@@ -244,7 +246,9 @@
   // ---- the margin: each note level with the first line of its highlight ----
   function geometry() {
     let column = pdf ? Math.round((744 * fontSize) / 18) : 620;
-    wide = innerWidth >= Math.max(MARGIN_FROM, column + 292);
+    // A PDF page gives up width before its notes give up the margin.
+    if (pdf && innerWidth - 292 >= 560) column = Math.min(column, innerWidth - 292);
+    wide = innerWidth >= (pdf ? column + 292 : Math.max(MARGIN_FROM, column + 292));
     if (pdf) {
       if (!wide) column = Math.max(280, Math.min(column, innerWidth - 32));
       root.style.setProperty("--sheet", column + "px");
@@ -287,14 +291,22 @@
       let line = node.querySelector("small");
       if (savedShown && savedLine && !line) node.append(element("small", savedLine));
       else if (!savedShown && line) line.remove();
-      const area = node.querySelector("textarea");
-      area.style.height = "auto";
-      area.style.height = area.scrollHeight + "px";
     }
     return node;
   }
+  // The note being written is as tall as its words, measured once it is in the page.
+  function fitArea(node) {
+    const area = node.querySelector("textarea");
+    if (!area) return;
+    area.style.height = "auto";
+    area.style.height = area.scrollHeight + "px";
+  }
   function layoutNotes() {
     const layer = $("notes");
+    // Taking the folded notes' room away can shorten the page under the reader; put the
+    // scroll back where it was once the room is given again.
+    const scroller = $("reading"),
+      scrolled = scroller.scrollTop;
     for (const [block, margin] of folded) block.style.marginBottom = margin;
     folded.clear();
     geometry();
@@ -329,6 +341,7 @@
         const node = item.node;
         node.style.left = x + "px";
         node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
+        fitArea(node);
         const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
         // Level means the middles of the two first lines agree.
         const level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
@@ -340,7 +353,7 @@
         if (drop > 0.5) {
           const length = Math.hypot(10, drop);
           tick.style.width = length + "px";
-          tick.style.left = (node.classList.contains("edit") ? 3 : -8) - length + "px";
+          tick.style.left = -8 - length + "px";
           tick.style.transform = "rotate(" + Math.atan2(drop, 10) + "rad)";
         } else tick.style.cssText = "";
         floor = y + node.offsetHeight + 10;
@@ -353,6 +366,7 @@
         if (!block) continue;
         item.node.style.left = column.left - origin.left + "px";
         item.node.style.width = column.width + "px";
+        fitArea(item.node);
         item.node.style.top = "0";
         item.node.querySelector(".tick").style.cssText = "";
         if (!groups.has(block)) groups.set(block, []);
@@ -371,13 +385,14 @@
         }
       }
     }
+    if (scroller.scrollTop !== scrolled) scroller.scrollTop = scrolled;
   }
   function placeList() {
     const list = $("notesList");
     if (list.hidden || !wide) return;
     const left = leaf.getBoundingClientRect().right + 32;
     list.style.left = left + "px";
-    list.style.width = Math.max(200, innerWidth - left) + "px";
+    list.style.width = Math.max(200, Math.min(300, innerWidth - left - 16)) + "px";
   }
   // Everything that depends on where the text has flowed to.
   function arrange() {

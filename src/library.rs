@@ -1581,6 +1581,7 @@ impl Library {
         let title = |text: String, room: f32| {
             div()
                 .w(px(room))
+                .flex_none()
                 .truncate()
                 .font_family(skin.read.clone())
                 .font_weight(skin.title_weight)

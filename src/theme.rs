@@ -340,7 +340,16 @@ impl Look {
         );
         vars.insert(
             "--note-size".into(),
-            if theme.note_ui { "12.5px" } else { "14.5px" }.into(),
+            if theme.note_ui { "12px" } else { "14.5px" }.into(),
+        );
+        // A theme that outlines instead of shading draws the reader's tick solid too.
+        vars.insert(
+            "--tick-weight".into(),
+            if theme.shadow { "1px" } else { "2px" }.into(),
+        );
+        vars.insert(
+            "--tick-alpha".into(),
+            if theme.shadow { "0.6" } else { "1" }.into(),
         );
         for (key, value) in [
             ("--r-control", theme.r_control),

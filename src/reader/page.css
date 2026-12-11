@@ -285,15 +285,11 @@ body.narrow #page {
   left: -18px;
   top: 0.72em;
   width: 10px;
-  height: 1px;
+  height: var(--tick-weight, 1px);
   background: var(--tick);
-  opacity: 0.6;
+  opacity: var(--tick-alpha, 0.6);
   transform-origin: 100% 50%;
   pointer-events: none;
-}
-:root[data-theme="mono"] .mnote .tick {
-  height: 2px;
-  opacity: 1;
 }
 .mnote.fold {
   border-left: 1.5px solid var(--tick);
@@ -316,8 +312,8 @@ body.narrow #page {
   margin: 0;
 }
 .mnote.edit .tick {
-  left: -7px;
-  top: calc(0.72em + 9px);
+  left: -18px;
+  top: calc(0.72em + 8px);
 }
 .mnote textarea {
   display: block;

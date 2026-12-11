@@ -20,43 +20,59 @@ static void run(NSString *js,void (^done)(id)) {
     }];
 }
 static void released(void *ctx) {}
+static NSString *reply(NSDictionary *msg) {
+    NSMutableDictionary *note=[msg mutableCopy]; note[@"id"]=@"n1";
+    return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@{@"id":@"n1",@"notes":@[note]} options:0 error:nil] encoding:NSUTF8StringEncoding];
+}
 static void receive(void *ctx,const char *raw) {
     NSDictionary *msg=[NSJSONSerialization JSONObjectWithData:[[NSString stringWithUTF8String:raw] dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if ([msg[@"action"] isEqual:@"ready"] && step==0) {
         step++;
-        run(@"leafdesk.init({ids:['ch'],titles:['Field notes'],notes:[],page:{index:0,source:'A real test',html:'<p>🙂 A <em>long</em> phrase.</p><p>Another paragraph.</p>'}});"
+        // Select across inline emphasis and a paragraph break, then ask for a margin note.
+        run(@"leafdesk.init({ids:['ch'],titles:['Field notes'],notes:[],size:18,"
+             "look:{vars:{'--wash':'#dfe6fa','--ink':'#1f3fbf','--paper':'#fbfbf8'},dark:false,theme:'margin',mode:'light',themes:[]},"
+             "page:{index:0,source:'A real test',html:'<p>🙂 A <em>long</em> phrase.</p><p>Another paragraph.</p>'}});"
              "let a=document.querySelector('em').firstChild,b=document.querySelectorAll('p')[1].firstChild,r=new Range();"
              "r.setStart(a,0);r.setEnd(b,7);getSelection().removeAllRanges();getSelection().addRange(r);"
-             "leafdesk.command('annotate');document.querySelector('textarea').value='Keep this idea';"
-             "leafdesk.setFontSize(24);if(getComputedStyle(document.documentElement).getPropertyValue('--type')!=='24px')throw Error('font size');leafdesk.setTheme('datadeck');[getComputedStyle(document.querySelector('#text')).fontFamily,"
-             "document.querySelector('textarea').value,document.querySelector('#quote').textContent]",^(id state){
-            check([state[0] containsString:@"Aile"],@"DataDeck applies Iosevka prose");
-            check([state[1] isEqual:@"Keep this idea"],@"Unsubmitted note survives theme switch");
-            check([state[2] isEqual:@"long phrase.Another"],@"Selected quote survives theme switch");
-            if (!failed) run(@"leafdesk.setTheme('serif');document.querySelector('form').requestSubmit();",nil);
-        });
+             "leafdesk.command('annotate');",nil);
     } else if ([msg[@"action"] isEqual:@"save"] && step==1) {
         step++;
         check([msg[@"exact"] isEqual:@"long phrase.Another"],@"Selection spans inline emphasis and a paragraph break");
         check([msg[@"start"] intValue]==4,@"Unicode code-point selector offset");
-        check([msg[@"body"] isEqual:@"Keep this idea"],@"Note editor submission");
         if (failed) return;
-        NSMutableDictionary *note=[msg mutableCopy]; note[@"id"]=@"n1";
-        NSString *json=[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:@{@"id":@"n1",@"notes":@[note]} options:0 error:nil] encoding:NSUTF8StringEncoding];
-        run([NSString stringWithFormat:@"leafdesk.saved(%@);leafdesk.setFontSize(22);document.querySelector('.jump').click();[...document.querySelectorAll('#highlights i.active')].filter(n=>n.getBoundingClientRect().width>0).length",json],^(id r){
-            check([r integerValue]>=3,@"Click saved note paints all three text fragments after reflow");
+        // The saved highlight opens its note for writing in the margin; type into it.
+        run([NSString stringWithFormat:@"leafdesk.saved(%@);let t=document.querySelector('.mnote.edit textarea');"
+             "if(!t)throw Error('no margin editor');t.value='Keep this idea';t.dispatchEvent(new Event('input',{bubbles:true}));"
+             "leafdesk.setFontSize(22);if(getComputedStyle(document.documentElement).getPropertyValue('--type')!=='22px')throw Error('font size');"
+             "document.querySelector('.mnote.edit textarea').value",reply(msg)],^(id typed){
+            check([typed isEqual:@"Keep this idea"],@"A note being written survives a change of type size");
+        });
+    } else if ([msg[@"action"] isEqual:@"save"] && step==2) {
+        step++;
+        check([msg[@"body"] isEqual:@"Keep this idea"],@"The note is saved as it is typed");
+        check([msg[@"id"] isEqual:@"n1"],@"The note is saved onto its own highlight");
+        if (failed) return;
+        run([NSString stringWithFormat:@"leafdesk.saved(%@);document.querySelector('.mnote textarea').blur();"
+             "let marks=[...document.querySelectorAll('#highlights i')].filter(n=>n.getBoundingClientRect().width>0),"
+             "note=document.querySelector('.mnote'),first=Math.min(...marks.map(n=>n.getBoundingClientRect().top));"
+             "[marks.length,Math.abs(note.getBoundingClientRect().top-first),note.querySelector('.body')?.textContent||'',"
+             "note.getBoundingClientRect().left-document.querySelector('#text').getBoundingClientRect().right]",reply(msg)],^(id r){
+            check([r[0] integerValue]>=2,@"The highlight is washed on both paragraphs after reflow");
+            check([r[1] doubleValue]<8,@"The margin note sits level with the first line of its highlight");
+            check([r[2] isEqual:@"Keep this idea"],@"The margin note shows what was written");
+            check([r[3] doubleValue]>0,@"The margin note is beside the column, not in it");
             if (failed) return;
             [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *error) {
                 check(!error && image!=nil,@"WebKit produced a rendered image");
                 if (failed) return;
                 NSBitmapImageRep *pixels=[NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
-                NSInteger tinted=0;
+                NSInteger washed=0;
                 for (NSInteger y=0;y<pixels.pixelsHigh;y+=3) for (NSInteger x=0;x<pixels.pixelsWide;x+=3) {
                     NSColor *color=[[pixels colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-                    if(color.redComponent>.94 && color.greenComponent>.73 && color.greenComponent<.88 &&
-                       color.blueComponent>.45 && color.blueComponent<.65) tinted++;
+                    if(color.redComponent>.84 && color.redComponent<.91 && color.greenComponent>.87 && color.greenComponent<.93 &&
+                       color.blueComponent>.95) washed++;
                 }
-                check(tinted>20,@"Saved selection has visible amber ink in the WebKit snapshot");
+                check(washed>20,@"Saved selection has a visible blue wash in the WebKit snapshot");
                 finished=YES;
             }];
         });
@@ -67,18 +83,18 @@ int main(int argc,const char *argv[]) { @autoreleasepool {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
-    NSWindow *window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,800,600) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    NSWindow *window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,1200,700) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     NSString *html=[NSString stringWithContentsOfFile:[NSString stringWithUTF8String:argv[1]] encoding:NSUTF8StringEncoding error:nil];
     NSString *style=[NSString stringWithContentsOfFile:[NSString stringWithUTF8String:argv[3]] encoding:NSUTF8StringEncoding error:nil];
     html=[html stringByReplacingOccurrencesOfString:@"/* STYLES */" withString:style];
     NSString *script=[NSString stringWithContentsOfFile:[NSString stringWithUTF8String:argv[2]] encoding:NSUTF8StringEncoding error:nil];
     void *host=ld_reader_create((__bridge void *)window.contentView,html.UTF8String,script.UTF8String,NULL,receive,released);
-    ld_reader_frame(host,0,0,800,600);
+    ld_reader_frame(host,0,0,1200,700);
     web=(WKWebView *)window.contentView.subviews.lastObject;
     NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:20];
     while (!finished && deadline.timeIntervalSinceNow>0) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.03]];
     ld_reader_destroy(host);
     if (!finished || failed) { if (!finished) NSLog(@"Timed out at step %u",step); return 1; }
-    puts("PASS WebKit selection, note entry, reflow and exact passage recovery.");
+    puts("PASS WebKit selection, margin note entry, reflow and wash.");
     return 0;
 } }

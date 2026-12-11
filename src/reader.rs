@@ -107,6 +107,7 @@ pub struct Reader {
     /// The top and bottom lines fade after two seconds without pointer movement.
     resting: bool,
     stirred: u64,
+    last_stir: std::time::Instant,
 }
 impl Reader {
     pub fn new(book: Book, cx: &mut Context<Self>) -> Self {
@@ -146,6 +147,7 @@ impl Reader {
             ready: false,
             resting: false,
             stirred: 0,
+            last_stir: std::time::Instant::now() - std::time::Duration::from_secs(1),
         };
         reader.stir(cx);
         reader
@@ -193,6 +195,11 @@ impl Reader {
     }
     /// Pointer movement brings the top and bottom lines back; two quiet seconds fade them.
     pub fn stir(&mut self, cx: &mut Context<Self>) {
+        // One timer for a run of pointer movement, not one for each event.
+        if !self.resting && self.last_stir.elapsed() < std::time::Duration::from_millis(250) {
+            return;
+        }
+        self.last_stir = std::time::Instant::now();
         self.stirred += 1;
         let stirred = self.stirred;
         if self.resting {
@@ -494,6 +501,9 @@ impl Render for Reader {
                 match minutes {
                     0 => "End of this chapter".to_owned(),
                     1 => "1 minute left in this chapter".to_owned(),
+                    n if n > 90 => {
+                        format!("About {} hours left in this chapter", (n + 30) / 60)
+                    }
                     n => format!("{n} minutes left in this chapter"),
                 },
             )
