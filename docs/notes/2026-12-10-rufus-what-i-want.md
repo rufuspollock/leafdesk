@@ -8,7 +8,7 @@ Things I want. I would definitely like Zotero bulk importing. I don't mind [that
 
 ## Beautiful and mine to change
 
-I like Redis [probably Readest], but it's ugly. I want something like this iPhone quality, and I would like to be able to customize it myself. So that's why I'm playing around. I'm not hoping to promote this to the market world that much, but I do want it to really work for me.
+I like Redis [Readest; Rufus confirmed on 11 December 2026: "yes Readest (i think - not sure of context)"], but it's ugly. I want something like this iPhone quality, and I would like to be able to customize it myself. So that's why I'm playing around. I'm not hoping to promote this to the market world that much, but I do want it to really work for me.
 
 ## Files on disk, GitHub and Obsidian
 

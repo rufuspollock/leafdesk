@@ -10,7 +10,7 @@ Build for Rufus first: someone with thousands of EPUBs and PDFs across folders w
 
 ## Replacing Zotero
 
-- Bulk import a Zotero library: items, attached files, collections and annotations. After import nothing should require Zotero to be installed. Built as `leafdesk zotero-import` ([how it works](docs/zotero-import.md)).
+- Bulk import a Zotero library: items, attached files, collections and annotations. After import nothing should require Zotero to be installed. Built as `leafdesk zotero-import` ([how it works](docs/zotero-import.md)). Rufus does not want to click through Zotero to make it download files, so the import fetches the ones Zotero keeps online straight from Zotero's servers.
 - Work on files where they are. Opening or annotating a book must never require copying it into the app. Rufus should be able to open the shared Life Itself library folder and work there.
 - Scout the machine for every EPUB and PDF, index them and detect duplicates, without moving, renaming or restructuring anything. Eagle and DataDeck’s file scouting are the reference.
 - Offer a default home for works that have no other place, following a documented library-folder pattern: Markdown records and notes in a Git repository, large files pushed to storage the reader owns (Cloudflare R2 first, Git LFS as an option). No paid storage and no app account.
@@ -76,9 +76,9 @@ The app should have the finish of a good iPhone app and its own identity; the ph
 - **Where notes live.** Rufus does not mind whether a highlight is saved next to the book or in the app's own folder. Implemented on 10 December 2026: beside the book, and in the library folder's `Notes/` when the book's folder cannot be written to. Open: a setting to always use the library folder.
 - **A Markdown book standard.** What a book as Markdown files looks like (one file or a folder, chapter order, metadata, images) and whether to adopt an existing convention such as mdBook's.
 - **Where records live.** The vision proposes: notes beside the book, records and extracted text in the library repository that contains the book, and a default library for works with no home. Open: what happens for a book indexed in a folder that is not a library, such as Downloads.
-- **Storage.** R2 first for large files; conflict handling for edits to the same note on two devices is unsettled. A Git checkout plus a folder of attachments is the baseline recovery scenario.
+- **Storage.** Decided with Rufus on 11 December 2026: a bucket he owns (Cloudflare R2 first) is the master copy of every file in a library, and `Files/` on each machine is a cache that fetches a file when it is opened and can be emptied. The records say what is stored. Books read in place are not uploaded. Built as `leafdesk storage` and `leafdesk files` ([how it works](docs/library-and-sync.md)); not yet run against a real R2 bucket. Still open: storing on add without being asked, pinning works to keep offline, removing little-used files automatically, and conflict handling for edits to the same note on two devices. A Git checkout plus the bucket is the recovery scenario.
 - **Windows and Linux.** Parked while the goal is one Mac. Revisit after Zotero is replaced.
-- **Citations.** How far beyond citation keys and BibTeX export to go. Word-processor plugins are out of scope.
+- **Citations.** Rufus, 11 December 2026: "I don't cite from Zotero much though I would like to if super easy to integrate but not super important." So citation keys and BibTeX export stay in Next. Still open: how far beyond them to go. Word-processor plugins are out of scope.
 - Public release and website publication require a separate go-ahead from Rufus.
 
 ## Open-source reference points

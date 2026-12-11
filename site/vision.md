@@ -59,5 +59,5 @@ showToc: false
 <li><strong>Texts connect.</strong> Prefer features that link passages, notes and books to each other.</li>
 </ol>
 <h2>Where it stands</h2>
-<p>A working desktop prototype already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, searches a library by a remembered phrase, and adds works by paste. It is not yet beautiful, cannot import from Zotero, does not scout or deduplicate, and stores notes as JSON where the vision asks for Markdown. The <a href="/roadmap">roadmap</a> sets out the order. The <a href="/story">story</a> says why this exists.</p>
+<p>A working desktop prototype already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, searches a library by a remembered phrase, and adds works by paste. It is not yet beautiful, cannot import from Zotero, and does not scout or deduplicate. The <a href="/roadmap">roadmap</a> sets out the order. The <a href="/story">story</a> says why this exists.</p>
 </article>

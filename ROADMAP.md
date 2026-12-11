@@ -16,14 +16,14 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 | Feature | Why (vision) | Prototype today |
 | --- | --- | --- |
-| A beautiful reading page and library | Beautiful | Works but plain. Redesigned in phase 2. |
+| A beautiful reading page and library | Beautiful | Designed: see [the design](docs/design/README.md), approved 11 December 2026. The prototype still has the old look; phase 3 rebuilds it. |
 | Open and annotate EPUB, PDF and Markdown books in place, with Markdown books first-class | Files stay where they are | Working on Mac. |
 | Notes saved as Markdown beside the book | Everything is plain text | Done in the engine: a clean Markdown page per book with a small locator file beside it; older JSON files still read and convertible. Format in [docs/notes-format.md](docs/notes-format.md); Rufus may revisit it. |
 | Index the folders you name, in place, and notice when an imported file is already on disk | Files stay where they are | Indexes named folders. Duplicate detection is new. |
-| Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | Built as `leafdesk zotero-import`; tried on Rufus's library into a scratch folder. The real import waits for Zotero to download his files. |
+| Bulk import from Zotero: items, files, collections, annotations | A way out of Zotero | Built as `leafdesk zotero-import`; tried on Rufus's library into a scratch folder. It can fetch the files Zotero keeps online and send them straight to the bucket. The real import waits for a Zotero API key and an R2 bucket. |
 | Add by drop or paste, with details filled in by lookup and AI | Add, don't catalogue | Paste of a file, a DOI and Markdown has been exercised on Mac; links and ISBN are built but less tested. AI fill-in is new. |
 | Find a work or passage by a remembered phrase | Light and fast | Working: 8 to 61 ms across 168 works on one Mac. |
-| A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are already separate. Transfers are manual and were tested between two local folders only, never against a real R2 account. |
+| A library folder pattern: text records in Git, big files in your own R2 bucket | Storage you choose | Records and files are separate. `leafdesk storage` and `leafdesk files` store files in a bucket, fetch one when a work is opened and free the local copy. Tested against a stand-in bucket only, not yet a real R2 account. |
 
 ## Next · One connected library
 
@@ -35,7 +35,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | Automatic sync of big files to Cloudflare R2 or Git LFS | Storage you choose | Manual, through rclone. |
 | A Markdown copy of every book, kept in the library's repository | Everything is plain text | Export of one EPUB at a time works. |
 | Links between texts: citations and footnotes that open the cited work | Texts connect | New. |
-| Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (moves to Now if Rufus cites from Zotero today) | A way out of Zotero | A simple `cite` command exists. |
+| Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (stays in Next: Rufus does not cite from Zotero much today; he would like it if it is very easy to integrate, and it is not important) | A way out of Zotero | A simple `cite` command exists. |
 | Themes and layouts you can edit yourself | Yours to change | Two fixed themes. |
 
 ## Later

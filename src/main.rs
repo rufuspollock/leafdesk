@@ -3,6 +3,7 @@ mod cli;
 mod library;
 mod notes;
 mod reader;
+mod storage;
 mod store;
 mod theme;
 mod zotero;
@@ -186,9 +187,10 @@ impl Desk {
             "Opening {}…",
             path.file_name().unwrap_or_default().to_string_lossy()
         ));
-        let loading = cx
-            .background_executor()
-            .spawn(async move { book::load_for_reader(&path) });
+        let loading = cx.background_executor().spawn(async move {
+            // A work whose file is in storage and not on this machine is fetched first.
+            book::load_for_reader(&storage::ensure_local(&path)?)
+        });
         cx.spawn(async move |this, cx| {
             let result = loading.await;
             let _ = this.update(cx, |this, cx| {

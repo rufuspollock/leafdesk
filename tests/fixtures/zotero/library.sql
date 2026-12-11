@@ -16,7 +16,8 @@ CREATE TABLE itemTags (itemID INT, tagID INT, type INT NOT NULL);
 CREATE TABLE collections (collectionID INTEGER PRIMARY KEY, collectionName TEXT NOT NULL, parentCollectionID INT, libraryID INT NOT NULL, key TEXT NOT NULL);
 CREATE TABLE deletedCollections (collectionID INTEGER PRIMARY KEY);
 CREATE TABLE collectionItems (collectionID INT, itemID INT, orderIndex INT DEFAULT 0);
-CREATE TABLE itemAttachments (itemID INTEGER PRIMARY KEY, parentItemID INT, linkMode INT, contentType TEXT, path TEXT);
+CREATE TABLE itemAttachments (itemID INTEGER PRIMARY KEY, parentItemID INT, linkMode INT, contentType TEXT, path TEXT, storageHash TEXT);
+CREATE TABLE settings (setting TEXT, key TEXT, value, PRIMARY KEY (setting, key));
 CREATE TABLE itemNotes (itemID INTEGER PRIMARY KEY, parentItemID INT, note TEXT, title TEXT);
 CREATE TABLE itemAnnotations (itemID INTEGER PRIMARY KEY, parentItemID INT NOT NULL, type INTEGER NOT NULL, text TEXT, comment TEXT, color TEXT, pageLabel TEXT, sortIndex TEXT NOT NULL, position TEXT NOT NULL, isExternal INT NOT NULL DEFAULT 0);
 CREATE TABLE relationPredicates (predicateID INTEGER PRIMARY KEY, predicate TEXT);
@@ -79,7 +80,7 @@ INSERT INTO collections VALUES
 INSERT INTO deletedCollections VALUES (4);
 INSERT INTO collectionItems (collectionID, itemID) VALUES (2, 1), (4, 1), (1, 6), (5, 19);
 
-INSERT INTO itemAttachments VALUES
+INSERT INTO itemAttachments (itemID, parentItemID, linkMode, contentType, path) VALUES
   (2, 1, 0, 'application/epub+zip', 'storage:garden.epub'),
   (3, 1, 0, 'application/pdf', 'storage:walled.pdf'),
   (4, 1, 1, 'text/html', 'storage:index.html'),
@@ -98,3 +99,7 @@ INSERT INTO itemAnnotations (itemID, parentItemID, type, text, comment, pageLabe
   (12, 3, 1, 'words that are not on this page', 'From the scan.', '1', '00000|000020|00200', '{"pageIndex":0,"rects":[[10,40,60,52]]}'),
   (13, 3, 2, NULL, 'Remember the gate.', '1', '00000|000030|00300', '{"pageIndex":0,"rects":[[10,70,30,90]]}');
 INSERT INTO itemRelations VALUES (6, 1, 'http://zotero.org/users/local/AbCdEfGh/items/BOOK0001'), (6, 1, 'http://zotero.org/groups/77/items/GROUPBK1'), (6, 2, 'http://zotero.org/groups/77/items/SAMEAS01');
+
+-- The account the library syncs with, and the hash Zotero's servers hold for the file that was never downloaded.
+INSERT INTO settings VALUES ('account', 'userID', 4242);
+UPDATE itemAttachments SET storageHash = '1d6a8c9c76bd9ec70bee9d614084eee3' WHERE itemID = 8;

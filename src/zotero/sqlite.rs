@@ -274,12 +274,22 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
         }
     }
 
+    let user_id: Option<i64> = has_table(conn, "settings")
+        .then(|| {
+            conn.query_row(
+                "SELECT value FROM settings WHERE setting='account' AND key='userID'",
+                [],
+                |r| r.get(0),
+            )
+            .ok()
+        })
+        .flatten();
     // Children whose parent is in the trash are in the trash too.
     let parent_ok = |parent: Option<i64>| parent.is_none_or(|p| all.contains_key(&p));
     let mut attachments: HashMap<Option<i64>, Vec<(i64, Attachment)>> = HashMap::new();
-    for (id, parent, mode, content_type, path) in rows(
+    for (id, parent, mode, content_type, path, hash) in rows(
         conn,
-        "SELECT itemID, parentItemID, linkMode, contentType, path FROM itemAttachments ORDER BY itemID",
+        "SELECT itemID, parentItemID, linkMode, contentType, path, storageHash FROM itemAttachments ORDER BY itemID",
         |r| {
             Ok((
                 r.get::<_, i64>(0)?,
@@ -287,6 +297,7 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
                 r.get::<_, Option<i64>>(2)?,
                 r.get::<_, Text>(3)?,
                 r.get::<_, Text>(4)?,
+                r.get::<_, Text>(5)?,
             ))
         },
     )? {
@@ -328,6 +339,17 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
                     None
                 },
                 linked: mode == Some(2),
+                // Only files Zotero itself stores can be fetched from its servers.
+                remote: (kind == AttachmentKind::File && matches!(mode, Some(0 | 1)))
+                    .then(|| {
+                        let prefix = &libraries[&row.library].0;
+                        match prefix.strip_prefix('g') {
+                            Some(group) => Some(format!("groups/{group}/items/{}", row.key)),
+                            None => user_id.map(|id| format!("users/{id}/items/{}", row.key)),
+                        }
+                    })
+                    .flatten(),
+                md5: hash.filter(|h| h.len() == 32),
                 url: get("url"),
                 annotations: annotations.remove(&id).unwrap_or_default(),
             },

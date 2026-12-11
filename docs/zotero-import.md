@@ -12,9 +12,19 @@ leafdesk zotero-import --also-in ~/Books
 
 With no folder named it reads `~/Zotero` and writes to your library folder (`leafdesk vault` shows it). `--to FOLDER` writes somewhere else. `--dry-run` only counts.
 
-## Before the real import
+## Files Zotero has not downloaded
 
-Zotero often keeps files on its server and downloads one when you open it. The import can only bring files that are on this machine; it lists the rest in each record and reports how many. To get everything, set Zotero to download files at sync time (Settings, Sync, "Sync attachment files … at sync time"), let it finish, then run the import. Running it again later picks up files that have arrived since.
+Zotero often keeps files on its server and downloads one only when you open it. The import copies what is on this machine and, with `--fetch-missing`, fetches the rest straight from Zotero's servers, so you never have to make Zotero download them. `--dry-run` says how many that is.
+
+Fetching needs a Zotero API key, which only you can create: at <https://www.zotero.org/settings/keys> make a new key with read-only access to your library and to all groups, and save it as `ZOTERO_API_KEY` in your secrets. The key is sent to Zotero and nowhere else. Each file is checked against the hash Zotero holds for it.
+
+## Without filling the disk
+
+If the library has its own storage set up ([how](library-and-sync.md)), add `--offload`: each file is sent to your bucket as soon as it is imported and the local copy is removed, so a large library never needs to fit on this Mac. A book comes back when you open it.
+
+```bash
+dotenvx run --quiet --strict -f ~/src/rufuspollock/secrets/.env -- leafdesk zotero-import --fetch-missing --offload
+```
 
 ## What ends up where
 

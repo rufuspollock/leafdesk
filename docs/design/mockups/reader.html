@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafdesk reading page mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="leafdesk.css">
+</head>
+<body>
+<div class="sheet">
+<h1>Reading page</h1>
+<p class="say">A page and a margin. The book is in black. What you mark is washed blue, and what you write sits in the margin level with the line, in blue italic. The top and bottom lines fade out two seconds after the pointer stops and return when it moves. The text is from <i>Walden</i>.</p>
+
+<div class="scroll">
+<div class="win" id="read">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
+    <div class="page">
+      <div class="col">
+        <h1>Reading</h1>
+        <div class="chapno">Chapter 3 of 18</div>
+        <p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark><span class="mnote" style="--y:117px">Deliberately: the same word he gives for why he went to the woods.</span></p>
+        <p>It is not enough even to be able to speak the language of that nation by which they are written, for <mark class="hl">there is a memorable interval between the spoken and the written language</mark>, the language heard and the language read. The one is commonly transitory, a sound, a tongue, a dialect merely, almost brutish, and we learn it unconsciously, like the brutes, of our mothers. The other is the maturity and experience of that; if that is our mother tongue, this is our father tongue, a reserved and select expression, too significant to be heard by the ear, which we must be born again in order to speak.</p>
+        <p>A written word is the choicest of relics. <mark class="hl">It is something at once more intimate with us and more universal than any other work of art.</mark> It is the work of art nearest to life itself.<span class="mnote" style="--y:0px">Is this true of papers too, or only of books that were slow to write?</span></p>
+      </div>
+    </div>
+    <div class="rfoot"><span>27% of the book</span><span>6 minutes left in this chapter</span></div>
+    <div class="rline"><i></i></div>
+  </div>
+</div>
+</div>
+<ul class="say">
+<li>The column is 620 points wide, about 68 characters, at 18 point Literata with 1.62 line height. <b>Aa</b> changes size, typeface, width and light or dark; nothing else lives there.</li>
+<li>A highlight is a blue wash. A highlight with a note also has the note in the margin, joined by a short tick. There is one highlight colour.</li>
+<li><b>Notes 7</b> lists every note in the book in the margin column, in order, each one a jump to its line. It replaces the old side panel.</li>
+<li>Each note is saved as you type to a Markdown file beside the book. The margin of the library shows the file name.</li>
+</ul>
+
+<h2>Marking a passage</h2>
+<p class="say">Select text and three words appear above it. <b>Highlight</b> washes it. <b>Note</b> washes it and puts the caret in the margin. Keys do the same without the pointer: H and N while text is selected.</p>
+<div class="scroll">
+<div class="win short" id="select">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
+    <div class="page">
+      <div class="col" style="padding-top:28px">
+        <p>A written word is the choicest of relics. It is something at once more intimate with us and more universal than any other work of art. It is the work of art nearest to life itself. It may be translated into every tongue, and not only be read but actually breathed from all human lips; not be represented on canvas or in marble only, but be carved out of the breath of life itself.</p>
+        <p>The symbol of an ancient man’s thought becomes a modern man’s speech. Two thousand summers have imparted to the monuments of Grecian literature, as to her marbles, only a maturer golden and autumnal tint, for they have carried their own serene and celestial atmosphere into all lands to protect them against the corrosion of time. <mark class="sel">Books are the treasured wealth of the world and the fit inheritance of generations and nations.</mark><span class="pop" style="left:150px;top:100px"><span>Highlight <kbd>H</kbd></span><span>Note <kbd>N</kbd></span><span>Copy <kbd>⌘C</kbd></span></span></p>
+      </div>
+    </div>
+    <div class="rfoot"><span>29% of the book</span><span>4 minutes left in this chapter</span></div>
+    <div class="rline"><i style="width:29%"></i></div>
+  </div>
+</div>
+</div>
+
+<h2>Writing a note</h2>
+<p class="say">The note is typed where it will stay. It is plain text until you click away, then it sets in italic. The line under it says where it was saved, for a moment, the first time in each book.</p>
+<div class="scroll">
+<div class="win short" id="note">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 8</span></span></div>
+    <div class="page">
+      <div class="col" style="padding-top:28px">
+        <p>A written word is the choicest of relics. It is something at once more intimate with us and more universal than any other work of art. It is the work of art nearest to life itself. It may be translated into every tongue, and not only be read but actually breathed from all human lips; not be represented on canvas or in marble only, but be carved out of the breath of life itself.</p>
+        <p>The symbol of an ancient man’s thought becomes a modern man’s speech. Two thousand summers have imparted to the monuments of Grecian literature, as to her marbles, only a maturer golden and autumnal tint, for they have carried their own serene and celestial atmosphere into all lands to protect them against the corrosion of time. <mark class="hl">Books are the treasured wealth of the world and the fit inheritance of generations and nations.</mark><span class="mnote edit" style="--y:146px">Inheritance, so a library is something you are handed and pass on<small>Saved to leafdesk-notes.md, beside the book</small></span></p>
+      </div>
+    </div>
+    <div class="rfoot"><span>29% of the book</span><span>4 minutes left in this chapter</span></div>
+    <div class="rline"><i style="width:29%"></i></div>
+  </div>
+</div>
+</div>
+
+<h2>A paper (PDF)</h2>
+<p class="say">A PDF keeps its own page, laid on the grey desk. Highlights and margin notes work the same way, with the note on the desk beside the page.</p>
+<div class="scroll">
+<div class="win short" id="pdf" style="background:var(--desk)">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">The Tragedy of the Commons · Hardin 1968</span><span class="r"><span>Pages</span><span>Aa</span><span>Notes 4</span></span></div>
+    <div class="page" style="grid-template-columns:minmax(40px,1fr) 620px 280px minmax(20px,.6fr)">
+      <div class="col" style="padding-top:8px">
+        <div style="background:#fff;box-shadow:0 0 0 1px var(--rule),0 2px 10px rgba(22,23,26,.08);padding:44px 48px 60px;position:relative;height:520px">
+          <div style="font-family:Georgia,serif;font-size:22px;line-height:1.15;margin-bottom:6px;color:#111">The Tragedy of the Commons</div>
+          <div style="font-family:Georgia,serif;font-size:11px;color:#444;margin-bottom:18px">The population problem has no technical solution; it requires a fundamental extension in morality. · Garrett Hardin</div>
+          <div style="columns:2;column-gap:22px;font-family:Georgia,serif;font-size:10.5px;line-height:1.42;color:#1a1a1a;text-align:justify">
+            <p style="font:inherit;margin:0 0 8px">The tragedy of the commons develops in this way. Picture a pasture open to all. It is to be expected that each herdsman will try to keep as many cattle as possible on the commons. Such an arrangement may work reasonably satisfactorily for centuries because tribal wars, poaching, and disease keep the numbers of both man and beast well below the carrying capacity of the land.</p>
+            <p style="font:inherit;margin:0 0 8px">Finally, however, comes the day of reckoning, that is, the day when the long-desired goal of social stability becomes a reality. At this point, the inherent logic of the commons remorselessly generates tragedy.</p>
+            <p style="font:inherit;margin:0 0 8px">As a rational being, each herdsman seeks to maximize his gain. Explicitly or implicitly, more or less consciously, he asks, “What is the utility to me of adding one more animal to my herd?” This utility has one negative and one positive component.</p>
+            <p style="font:inherit;margin:0 0 8px">Adding together the component partial utilities, the rational herdsman concludes that the only sensible course for him to pursue is to add another animal to his herd. And another; and another. But this is the conclusion reached by each and every rational herdsman sharing a commons. Therein is the tragedy. <mark class="hl">Each man is locked into a system that compels him to increase his herd without limit, in a world that is limited.</mark></p>
+            <p style="font:inherit;margin:0 0 8px">Ruin is the destination toward which all men rush, each pursuing his own best interest in a society that believes in the freedom of the commons.</p>
+          </div>
+          <span class="mnote" style="left:652px;top:300px">Ostrom’s whole book answers this sentence: locked in only if they cannot talk to each other.</span>
+        </div>
+      </div>
+    </div>
+    <div class="rfoot"><span>Page 2 of 6</span><span>~/Zotero/storage/8KJ2QF/hardin-1968.pdf</span></div>
+  </div>
+</div>
+</div>
+
+<h2>Narrow window</h2>
+<p class="say">Under about 900 points wide there is no room for a margin, so each note folds in under its paragraph with a blue rule.</p>
+<div class="scroll">
+<div class="win narrow short" id="narrow">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Aa</span><span>Notes 7</span></span></div>
+    <div class="page" style="grid-template-columns:minmax(30px,1fr) 580px minmax(30px,1fr)">
+      <div class="col" style="padding-top:30px">
+        <p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark></p>
+        <div class="fold">Deliberately: the same word he gives for why he went to the woods.</div>
+        <p>It is not enough even to be able to speak the language of that nation by which they are written, for there is a memorable interval between the spoken and the written language, the language heard and the language read. The one is commonly transitory, a sound, a tongue, a dialect merely, almost brutish, and we learn it unconsciously, like the brutes, of our mothers.</p>
+      </div>
+    </div>
+    <div class="rfoot"><span>27% of the book</span><span>6 minutes left in this chapter</span></div>
+    <div class="rline"><i></i></div>
+  </div>
+</div>
+</div>
+
+<h2>Dark</h2>
+<p class="say">Follows the system, or set it under Aa. The blue lightens so it still reads as ink on a dark page.</p>
+<div class="scroll">
+<div class="win short dark" id="dark">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="reader">
+    <div class="rtop"><span>‹ Library</span><span class="mid">Walden · Reading</span><span class="r"><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
+    <div class="page">
+      <div class="col" style="padding-top:44px">
+        <p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark class="hl">Books must be read as deliberately and reservedly as they were written.</mark><span class="mnote" style="--y:117px">Deliberately: the same word he gives for why he went to the woods.</span></p>
+        <p>It is not enough even to be able to speak the language of that nation by which they are written, for there is a memorable interval between the spoken and the written language, the language heard and the language read. The one is commonly transitory, a sound, a tongue, a dialect merely, almost brutish, and we learn it unconsciously, like the brutes, of our mothers.</p>
+      </div>
+    </div>
+    <div class="rfoot"><span>27% of the book</span><span>6 minutes left in this chapter</span></div>
+    <div class="rline"><i></i></div>
+  </div>
+</div>
+</div>
+</div>
+</body>
+</html>
