@@ -260,12 +260,16 @@ pub fn reading_path(path: &Path) -> Option<PathBuf> {
     attachment_path(path, &record).filter(|p| p.is_file())
 }
 
-/// True for a record Leafdesk wrote under a library's Sources for something that was added.
-pub(super) fn is_record(path: &Path) -> bool {
+/// True for a record Leafdesk wrote under a library's sources for something that was added, and
+/// that belongs in the list: one with a book file (here or in storage), or one the reader added
+/// by hand. A reference brought in by an import with no file stays in the folder, out of the list.
+pub(crate) fn is_record(path: &Path) -> bool {
     path.parent()
         .and_then(Path::file_name)
         .is_some_and(|n| is_folder(Some(n), SOURCES))
-        && read_record(path).is_ok()
+        && read_record(path).is_ok_and(|(record, _)| {
+            record.attachment.is_some() || record.source != "zotero"
+        })
 }
 
 pub fn managed_record(path: &Path) -> Option<PathBuf> {

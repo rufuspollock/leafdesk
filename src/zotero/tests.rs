@@ -969,3 +969,20 @@ fn imported_files_can_go_straight_to_storage_and_stay_there() {
         1
     );
 }
+
+/// Zotero references without a book file are kept as records but not listed as books.
+#[test]
+fn references_without_a_file_are_not_listed_as_books() {
+    let f = fixture();
+    let opts = options(&f);
+    import(&read(&f.zotero, &opts).unwrap(), &f.vault, &opts).unwrap();
+    let sources = crate::library::capture::folder(&f.vault, crate::library::capture::SOURCES);
+    let (with, without): (Vec<_>, Vec<_>) = fs::read_dir(&sources)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md") && !crate::notes::is_notes_file(p))
+        .partition(|p| fs::read_to_string(p).unwrap().contains("\nattachment: "));
+    assert!(!with.is_empty() && !without.is_empty());
+    assert!(with.iter().all(|p| crate::library::capture::is_record(p)));
+    assert!(without.iter().all(|p| !crate::library::capture::is_record(p)));
+}
