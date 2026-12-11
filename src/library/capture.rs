@@ -42,10 +42,12 @@ pub fn vault_root() -> Result<PathBuf> {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes).context("Invalid vault preference")?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             if Some(dir.clone()) == dirs::data_dir().map(|p| p.join("Leafdesk")) {
-                Ok(dirs::document_dir()
-                    .or_else(dirs::home_dir)
-                    .context("Cannot locate Documents")?
-                    .join("Leafdesk"))
+                // A folder of its own, out of Documents: Documents is often synced to iCloud,
+                // which would copy every cached book a second time.
+                Ok(dirs::home_dir()
+                    .context("Cannot locate the home folder")?
+                    .join(".leafdesk")
+                    .join("library"))
             } else {
                 Ok(dir.join("Library"))
             }
