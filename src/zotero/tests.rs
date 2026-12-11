@@ -1013,3 +1013,51 @@ fn references_without_a_file_are_not_listed_as_books() {
             .all(|p| !crate::library::capture::is_record(p))
     );
 }
+
+/// An extra file of a work that arrives after its record was written is linked on the next run,
+/// so storage knows about it.
+#[test]
+fn an_extra_file_that_arrives_later_is_linked_from_its_record() {
+    let f = fixture();
+    let text_file = f.zotero.join("storage/GRPTXT01/reading list.txt");
+    let words = fs::read(&text_file).unwrap();
+    fs::remove_file(&text_file).unwrap();
+    import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    let sources = crate::library::capture::folder(&f.vault, crate::library::capture::SOURCES);
+    let linked = || {
+        fs::read_dir(&sources)
+            .unwrap()
+            .map(|e| fs::read_to_string(e.unwrap().path()).unwrap_or_default())
+            .filter(|t| t.contains("- [reading list.txt](<../files/"))
+            .count()
+    };
+    assert_eq!(linked(), 0);
+    fs::write(&text_file, words).unwrap();
+    let report = import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    assert!(report.complete(), "{report:?}");
+    assert_eq!(linked(), 1);
+    // And only once, however often it runs.
+    import(
+        &read(&f.zotero, &options(&f)).unwrap(),
+        &f.vault,
+        &options(&f),
+    )
+    .unwrap();
+    assert_eq!(linked(), 1);
+    assert!(
+        crate::storage::entries(&f.vault)
+            .unwrap()
+            .iter()
+            .any(|e| e.extra && e.name.ends_with(".txt"))
+    );
+}

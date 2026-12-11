@@ -1043,6 +1043,26 @@ impl Writer<'_> {
                     "---\n{yaml}\nattachment: {attachment}\n---\n{old_body}\n[Open attachment](<{attachment}>)\n"
                 );
             }
+            // Other files of the work that have arrived since, say fetched on a later run.
+            let arrived: Vec<&str> = body
+                .lines()
+                .filter(|l| l.starts_with("- [") && l.contains("](<../files/"))
+                .filter(|l| {
+                    let target = l.rsplit("](<").next().unwrap_or("");
+                    !updated.contains(target)
+                })
+                .collect();
+            if !arrived.is_empty() {
+                if !updated.contains("\n## Other files\n") {
+                    updated.push_str("\n## Other files\n\n");
+                } else if !updated.ends_with('\n') {
+                    updated.push('\n');
+                }
+                for line in arrived {
+                    updated.push_str(line);
+                    updated.push('\n');
+                }
+            }
             // With no ledger there is no telling what an earlier run wrote, so add nothing.
             if self.had_ledger {
                 let new_notes: Vec<&String> = keyed
