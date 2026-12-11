@@ -16,6 +16,8 @@ install -m 644 assets/fonts/OFL-source-sans.txt "$bundle/Contents/Resources/Sour
 install -m 644 assets/fonts/NOTICE.md "$bundle/Contents/Resources/Font-Notice.md"
 minimum_os=$(/usr/bin/vtool -show-build "$bundle/Contents/MacOS/leafdesk" | awk '$1 == "minos" {print $2; exit}')
 /usr/bin/plutil -replace LSMinimumSystemVersion -string "$minimum_os" "$bundle/Contents/Info.plist"
-codesign --force --sign - "$bundle"
+# Ad-hoc signature with the hardened runtime, the same runtime a notarized release uses,
+# so local runs and the CI launch probe catch anything the runtime would block.
+codesign --force --sign - --options runtime "$bundle"
 codesign --verify --strict "$bundle"
 echo "$bundle"

@@ -43,7 +43,7 @@ app="$work/image/Leafdesk.app"
 name="Leafdesk-$version-macos-$arch"
 if [[ $mode != release ]]; then
     if [[ $mode == preview ]]; then name="$name-unsigned-preview"; fi
-    /usr/bin/codesign --force --sign - "$app"
+    /usr/bin/codesign --force --sign - --options runtime "$app"
 else
     # Restrict credential material to this temporary directory. Never enable shell tracing.
     (
@@ -118,6 +118,9 @@ if [[ -n ${MACOSX_DEPLOYMENT_TARGET:-} && $deployment != "$MACOSX_DEPLOYMENT_TAR
 fi
 [[ -s "$installed/Contents/Resources/Leafdesk.icns" ]] || die 'Missing application icon.'
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$installed"
+# Notarization requires the hardened runtime; every mode signs with it so previews test it.
+signature=$(/usr/bin/codesign --display --verbose=2 "$installed" 2>&1)
+[[ $signature =~ CodeDirectory[^$'\n']*flags=0x[0-9a-f]+\([^\)]*runtime ]] || die 'The application is not signed with the hardened runtime.'
 external=$(/usr/bin/otool -L "$binary" | awk 'NR>1 && $1 !~ /^\/System\/Library\// && $1 !~ /^\/usr\/lib\// {print $1}')
 [[ -z $external ]] || die "The executable requires libraries outside macOS: $external"
 if [[ $mode == release ]]; then

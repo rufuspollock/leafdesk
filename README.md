@@ -29,7 +29,7 @@ Open a book directly from the checkout.
 cargo run --release -- path/to/book.epub
 ```
 
-Build the Mac application with `./scripts/package-macos.sh`, then open `dist/Leafdesk.app`. To put the CLI on your path, install with `cargo install --locked --path .`.
+Build the Mac application with `./scripts/package-macos.sh`, then open `dist/Leafdesk.app`. Signing and notarizing releases: [docs/macos-signing.md](docs/macos-signing.md). To put the CLI on your path, install with `cargo install --locked --path .`.
 
 ## Read and annotate
 
