@@ -233,6 +233,24 @@ fn attachment_path(path: &Path, record: &Record) -> Option<PathBuf> {
     Some(folder(path.parent()?.parent()?, FILES).join(name))
 }
 
+/// For a record whose file is not on this machine (kept in storage until it is opened), the
+/// kind of book that file is, from its name.
+pub fn stored_format(path: &Path) -> Option<&'static str> {
+    if !is_folder(path.parent()?.file_name(), SOURCES) || path.extension()? != "md" {
+        return None;
+    }
+    let (record, _) = read_record(path).ok()?;
+    let file = attachment_path(path, &record)?;
+    if file.is_file() {
+        return None;
+    }
+    match file.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "pdf" => Some("PDF"),
+        "epub" => Some("EPUB"),
+        _ => None,
+    }
+}
+
 /// Open managed records at their attachment, and keep offline references readable as Markdown.
 pub fn reading_path(path: &Path) -> Option<PathBuf> {
     if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {

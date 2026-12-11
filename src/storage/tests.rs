@@ -577,3 +577,17 @@ fn a_library_with_the_older_capitalised_folders_still_works() {
     assert_eq!(fetch(&store, entries(&root).unwrap(), |_| {}).done, 1);
     assert_eq!(fs::read_to_string(&file).unwrap(), "old words\n");
 }
+
+/// A record whose PDF is in storage is known as a PDF, and as its record once the file is here.
+#[test]
+fn a_book_kept_in_storage_is_known_by_its_kind() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Library");
+    fs::create_dir_all(root.join("sources")).unwrap();
+    fs::create_dir_all(root.join("files")).unwrap();
+    let record = root.join("sources/paper-0123456789abcdef0123.md");
+    fs::write(&record, "---\ntype: leafdesk-source\nid: '1'\ntitle: Paper\nsource: zotero\nattachment: ../files/paper-0123456789abcdef0123.pdf\n---\n\n# Paper\n").unwrap();
+    assert_eq!(crate::library::capture::stored_format(&record), Some("PDF"));
+    fs::write(root.join("files/paper-0123456789abcdef0123.pdf"), b"%PDF").unwrap();
+    assert_eq!(crate::library::capture::stored_format(&record), None);
+}

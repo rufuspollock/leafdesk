@@ -601,6 +601,9 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     if let Some(p) = attachment.as_ref() {
         fingerprint(p, &mut hash)?;
     }
+    // A book kept in storage is listed as what it is, not as its record.
+    let stored = super::capture::stored_format(path);
+    stored.hash(&mut hash);
     let stamp = format!("covers1-{}", hash.finish());
     let path_str = path.to_str().context("The book path is not UTF-8")?;
     let old = conn
@@ -639,7 +642,7 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     }
     let spine = serde_json::to_string(&spine)?;
     let tx = conn.transaction()?;
-    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added) VALUES(?1,?2,?3,?4) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,book.format,now()], |r|r.get(0))?;
+    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added) VALUES(?1,?2,?3,?4) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now()], |r|r.get(0))?;
     tx.execute(
         "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
         params![id, cover.as_ref().and_then(|p| p.to_str())],

@@ -1436,7 +1436,9 @@ impl Library {
         let notes_file = index::notes_file(&hit.path);
         let kind = {
             let n = hit.chapters;
+            let away = hit.reading_path.extension().is_some_and(|e| e == "md");
             match hit.format.as_str() {
+                f @ ("PDF" | "EPUB") if away => format!("{f}, fetched when you open it"),
                 "PDF" if n == 1 => "PDF, 1 page".to_owned(),
                 "PDF" => format!("PDF, {n} pages"),
                 "Markdown" if hit.reading_path.is_dir() => {
