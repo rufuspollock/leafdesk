@@ -271,6 +271,11 @@ pub(crate) fn is_record(path: &Path) -> bool {
             .is_ok_and(|(record, _)| record.attachment.is_some() || record.source != "zotero")
 }
 
+/// True for a file in a library's own `files` folder, which the reader never has to find.
+pub fn managed_folder(path: &Path) -> bool {
+    is_folder(path.parent().and_then(Path::file_name), FILES)
+}
+
 pub fn managed_record(path: &Path) -> Option<PathBuf> {
     if !is_folder(Some(path.parent()?.file_name()?), FILES) {
         return None;

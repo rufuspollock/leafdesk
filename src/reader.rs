@@ -493,7 +493,13 @@ impl Render for Reader {
         let (left, right) = if self.is_paper() {
             (
                 format!("Page {} of {total}", self.chapter + 1),
-                crate::ui::tilde(&self.book.path),
+                // A file the library keeps is known by its title; one of the reader's own
+                // by where it is.
+                if crate::library::capture::managed_folder(&self.book.path) {
+                    "PDF".to_owned()
+                } else {
+                    crate::ui::tilde(&self.book.path)
+                },
             )
         } else {
             (
@@ -518,7 +524,7 @@ impl Render for Reader {
             .pr(px(20.))
             .text_size(skin.label(13.5))
             .text_color(rgb(skin.c.faint))
-            .child(self.word("library", "‹ Library", false, &skin, cx))
+            .child(self.word("library", "‹ Home", false, &skin, cx))
             .child(
                 div()
                     .flex_1()

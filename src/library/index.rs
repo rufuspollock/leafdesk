@@ -42,6 +42,8 @@ pub enum Shelf {
     Reading,
     WithNotes,
     AddedLately,
+    /// Files that came across with no details of their own, known only by a file name.
+    Unsorted,
     Folder(PathBuf),
     /// A named set of records: an imported Zotero collection.
     Set(String, Vec<PathBuf>),
@@ -54,10 +56,15 @@ pub struct Tally {
     pub reading: usize,
     pub with_notes: usize,
     pub added: usize,
+    pub unsorted: usize,
     pub folders: Vec<(PathBuf, usize)>,
 }
 
 const LATELY: i64 = 14 * 24 * 60 * 60;
+/// A managed record with no author whose title is still a file name, such as `2008ar.pdf`:
+/// an attachment that came across from Zotero without a parent item.
+const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.author IN ('','Unknown')
+    AND (catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]' OR catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]'))";
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
 fn now() -> i64 {
@@ -229,7 +236,9 @@ pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Ve
     let recent =
         "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
     let (filter, order, root) = match shelf {
-        Shelf::All | Shelf::Set(..) => (String::new(), recent, None),
+        Shelf::All => (format!("WHERE NOT {LOOSE}"), recent, None),
+        Shelf::Set(..) => (String::new(), recent, None),
+        Shelf::Unsorted => (format!("WHERE {LOOSE}"), recent, None),
         Shelf::Reading => (format!("WHERE {STARTED}"), recent, None),
         Shelf::WithNotes => ("WHERE marks.notes > 0".into(), recent, None),
         Shelf::AddedLately => (
@@ -262,13 +271,29 @@ pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Ve
     Ok(hits)
 }
 
+/// The books opened most recently, newest first: what the home screen offers to keep reading.
+pub(super) fn recent(conn: &Connection, limit: usize) -> Result<Vec<SearchHit>> {
+    let mut statement = conn.prepare(&format!(
+        "{COLS} WHERE works.opened IS NOT NULL ORDER BY works.opened DESC LIMIT ?1"
+    ))?;
+    let rows = statement
+        .query_map([limit as i64], hit)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows.into_iter().map(|(_, hit)| hit).collect())
+}
+
 pub(super) fn tally(conn: &Connection) -> Result<Tally> {
     let one = |sql: &str| -> Result<usize> {
         Ok(conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as usize)
     };
     let mut folders = conn.prepare("SELECT roots.path,(SELECT count(*) FROM members WHERE members.root=roots.path) FROM roots WHERE roots.folder=1 ORDER BY roots.path COLLATE NOCASE")?;
     Ok(Tally {
-        all: one("SELECT count(*) FROM works")?,
+        all: one(&format!(
+            "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE NOT {LOOSE}"
+        ))?,
+        unsorted: one(&format!(
+            "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE {LOOSE}"
+        ))?,
         reading: one(&format!("SELECT count(*) FROM marks WHERE {STARTED}"))?,
         with_notes: one("SELECT count(*) FROM marks WHERE notes > 0")?,
         added: one(&format!(
@@ -961,6 +986,10 @@ mod tests {
         // An opened book comes first.
         opened(&db, &folder.join("gift.epub")).unwrap();
         assert_eq!(shelf(&db, &Shelf::All, 10).unwrap()[0].title, "The Gift");
+        // And is the one book the home screen offers to carry on with.
+        let again = recent(&db, 5).unwrap();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].title, "The Gift");
         // The reader's own words are searchable and open at the passage.
         let mine = note_hits(&db, "ostrom sentence", 5).unwrap();
         assert_eq!(mine.len(), 1);
@@ -984,6 +1013,62 @@ mod tests {
         assert_eq!(tally(&db).unwrap(), Tally::default());
         assert!(folder.join("gift.epub").is_file());
     }
+    #[test]
+    fn files_known_only_by_a_file_name_are_kept_out_of_all_books() {
+        let db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        for (id, path, title, author) in [
+            (
+                1,
+                "/lib/sources/2008ar-pdf-7be6.md",
+                "2008ar.pdf",
+                "Unknown",
+            ),
+            (
+                2,
+                "/lib/sources/ostrom-1990.md",
+                "Governing the Commons",
+                "Elinor Ostrom",
+            ),
+            // A title that ends like a file name but has an author is a real work.
+            (
+                3,
+                "/lib/sources/notes.md",
+                "Notes on index.html",
+                "Tim Berners-Lee",
+            ),
+            // A file in a folder of the reader's own is theirs to name.
+            (4, "/papers/draft.pdf", "draft.pdf", ""),
+        ] {
+            db.execute(
+                "INSERT INTO works(id,path,stamp,format) VALUES(?1,?2,'','PDF')",
+                params![id, path],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO catalog(rowid,title,author,body) VALUES(?1,?2,?3,'')",
+                params![id, title, author],
+            )
+            .unwrap();
+        }
+        let titles = |shelf_: Shelf| -> Vec<String> {
+            let mut t: Vec<String> = shelf(&db, &shelf_, 10)
+                .unwrap()
+                .into_iter()
+                .map(|h| h.title)
+                .collect();
+            t.sort();
+            t
+        };
+        assert_eq!(titles(Shelf::Unsorted), ["2008ar.pdf"]);
+        assert_eq!(
+            titles(Shelf::All),
+            ["Governing the Commons", "Notes on index.html", "draft.pdf"]
+        );
+        let counts = tally(&db).unwrap();
+        assert_eq!((counts.all, counts.unsorted), (3, 1));
+    }
+
     #[test]
     fn search_private_folder_cleanup_and_overlapping_collections() {
         let tmp = tempfile::tempdir().unwrap();

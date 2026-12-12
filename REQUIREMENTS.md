@@ -37,7 +37,11 @@ Build for Rufus first: someone with thousands of EPUBs and PDFs across folders w
 
 ## Library Home, capture and retrieval
 
-- The Leafdesk wordmark is a Home link. Home is a place to browse books, papers and collections, resume reading, paste a link or drop a work.
+- Leafdesk is a reading app with a library behind it, not a library manager (Rufus, 2026-12-12: “no one really wants to manage a library”). It opens on Home, which holds three things only: a search box with the keyboard, the few books last opened, and the collections pinned for current work. Return with nothing typed carries on with the last book. The full list is one link away and never the first thing seen. Library housekeeping should be automatic.
+- Collections brought from Zotero keep their structure and are found by name from the search box. Pinning is how a collection becomes a working shelf for a project.
+- Opening a book is instant or says what it is doing: the book’s page appears at once, with how far a fetch from storage has got.
+- Plumbing (file paths, records, hashes) stays discreet: shown small and only where it helps, such as revealing a book’s file. Files that arrived with no details, known only by a file name, stay out of the main list in an Unsorted shelf and in their collection.
+- Later: suggest a few books to read next from reading history.
 - Distinguish opening an existing work in place from importing a managed copy. Adding a collection folder should index its contents without moving the collection.
 - Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier, clearly structured Markdown text or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
 - Show a book’s own cover when available. Prefer its embedded cover, then a reliable edition match from a catalog such as Open Library. Keep the book readable immediately if the cover is unavailable or the device is offline.

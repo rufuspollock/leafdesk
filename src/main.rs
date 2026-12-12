@@ -34,6 +34,7 @@ actions!(
         OpenFile,
         AddFolder,
         ShowLibrary,
+        ShowHome,
         Find,
         OpenFolderBook,
         BringZotero,
@@ -77,6 +78,8 @@ struct Desk {
     generation: u64,
     location: Option<PathBuf>,
     show_library: bool,
+    /// The title of a book on its way: its page is shown at once, before the file is here.
+    opening: Option<String>,
     /// The find bar was opened over a book; closing it goes back to the page.
     find_over_book: bool,
 }
@@ -87,7 +90,7 @@ impl Desk {
         let library = cx.new(library::Library::new);
         cx.subscribe(&library, |this, _, event: &library::OpenBook, cx| {
             this.find_over_book = false;
-            this.open_at(event.0.clone(), event.1.clone(), cx);
+            this.open_at(event.0.clone(), event.1.clone(), Some(event.2.clone()), cx);
         })
         .detach();
         cx.subscribe(&library, |this, _, _: &library::FindClosed, cx| {
@@ -112,6 +115,7 @@ impl Desk {
                 .and_then(|bytes| serde_json::from_slice::<PathBuf>(&bytes).ok())
                 .filter(|p| p.exists()),
             show_library: true,
+            opening: None,
             find_over_book: false,
         };
         #[cfg(target_os = "macos")]
@@ -236,12 +240,13 @@ impl Desk {
         }
     }
     fn open_book(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.open_at(path, None, cx)
+        self.open_at(path, None, None, cx)
     }
     fn open_at(
         &mut self,
         path: PathBuf,
         passage: Option<library::Passage>,
+        title: Option<String>,
         cx: &mut Context<Self>,
     ) {
         if self.location.as_ref() == Some(&path)
@@ -260,14 +265,29 @@ impl Desk {
         }
         self.generation += 1;
         let generation = self.generation;
-        let name = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        self.library.update(cx, |library, cx| {
-            library.working(format!("Opening {name}…"), cx)
-        });
+        // The book's page is shown at once; the file may still have to be fetched.
+        let known = title.clone();
+        self.opening = Some(title.unwrap_or_else(|| {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        }));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(150))
+                    .await;
+                let waiting = this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.generation == generation && this.opening.is_some()
+                });
+                if !waiting.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
         let loading = cx.background_executor().spawn(async move {
             // A work whose file is in storage and not on this machine is fetched first.
             book::load_for_reader(&storage::ensure_local(&path)?)
@@ -278,8 +298,14 @@ impl Desk {
                 if generation != this.generation {
                     return;
                 }
+                this.opening = None;
                 match result {
-                    Ok(book) => {
+                    Ok(mut book) => {
+                        // The library's title for the work, where the file's own is often
+                        // the name of the program that made it.
+                        if let Some(title) = known.filter(|t| !t.is_empty()) {
+                            book.title = title;
+                        }
                         let path = book.path.clone();
                         let _ = std::fs::create_dir_all(data_dir());
                         if let Ok(bytes) = serde_json::to_vec(&path) {
@@ -302,6 +328,7 @@ impl Desk {
                                 }
                                 reader::ReaderEvent::Library => {
                                     this.find_over_book = false;
+                                    this.library.update(cx, |library, cx| library.show_home(cx));
                                     this.library_view(cx)
                                 }
                                 reader::ReaderEvent::Find => {
@@ -420,7 +447,14 @@ impl Render for Desk {
                     this.home(window, cx);
                     this.library.update(cx, |v, cx| v.bring_zotero(cx));
                 }))
-                .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| this.home(w, cx)))
+                .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| {
+                    this.library.update(cx, |library, cx| library.show_list(cx));
+                    this.home(w, cx)
+                }))
+                .on_action(cx.listener(|this, _: &ShowHome, w, cx| {
+                    this.library.update(cx, |library, cx| library.show_home(cx));
+                    this.home(w, cx)
+                }))
                 .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
                 .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
                     this.adjust_reading_size(1, cx)
@@ -453,6 +487,76 @@ impl Render for Desk {
                         this.open_book(path, cx)
                     }
                 }));
+        if let Some(title) = &self.opening {
+            let (got, of) = (
+                storage::FETCHED.load(std::sync::atomic::Ordering::Relaxed),
+                storage::EXPECTED.load(std::sync::atomic::Ordering::Relaxed),
+            );
+            let doing = match of {
+                0 => "Opening…".to_owned(),
+                1 => "Fetching from your storage…".to_owned(),
+                of => format!(
+                    "Fetching from your storage · {}%",
+                    (got.min(of) * 100 / of).min(99)
+                ),
+            };
+            let print = skin.c.print;
+            return root
+                .child(
+                    div()
+                        .h(px(52.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .pl(px(84.))
+                        .child(
+                            div()
+                                .id("stop-opening")
+                                .cursor_pointer()
+                                .text_size(skin.label(14.))
+                                .text_color(rgb(skin.c.quiet))
+                                .hover(move |s| s.text_color(rgb(print)))
+                                .child("‹ Back")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.generation += 1;
+                                    this.opening = None;
+                                    cx.notify()
+                                })),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .h_full()
+                                .window_control_area(WindowControlArea::Drag),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(10.))
+                        .pb(px(80.))
+                        .child(
+                            div()
+                                .max_w(px(560.))
+                                .text_center()
+                                .font_family(skin.read.clone())
+                                .font_weight(skin.heading_weight)
+                                .text_size(px(26.))
+                                .line_height(px(33.))
+                                .child(title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(skin.label(14.))
+                                .text_color(rgb(skin.c.quiet))
+                                .child(doing),
+                        ),
+                );
+        }
         match &self.reader {
             Some(reader) if !self.show_library => {
                 root.child(div().flex_1().min_h_0().child(reader.clone()))
@@ -513,6 +617,7 @@ fn main() {
             KeyBinding::new("secondary-o", OpenFile, None),
             KeyBinding::new("secondary-shift-o", AddFolder, None),
             KeyBinding::new("secondary-l", ShowLibrary, None),
+            KeyBinding::new("secondary-shift-h", ShowHome, None),
             KeyBinding::new("secondary-k", Find, None),
             KeyBinding::new("secondary-shift-t", SwitchTheme, None),
             KeyBinding::new("secondary-shift-d", SwitchMode, None),
@@ -549,6 +654,7 @@ fn main() {
             Menu {
                 name: "View".into(),
                 items: vec![
+                    MenuItem::action("Home", ShowHome),
                     MenuItem::action("Library", ShowLibrary),
                     MenuItem::action("Find…", Find),
                     MenuItem::separator(),

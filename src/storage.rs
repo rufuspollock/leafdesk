@@ -14,6 +14,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -493,6 +494,11 @@ impl Store {
 const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const META: &str = "x-amz-meta-sha256";
 
+/// How far the fetch for the book being opened has got: bytes here, and bytes expected (zero
+/// when no fetch is under way). Read by the opening page; one book is opened at a time.
+pub static FETCHED: AtomicU64 = AtomicU64::new(0);
+pub static EXPECTED: AtomicU64 = AtomicU64::new(0);
+
 /// Stream to a temporary file beside `target` and move it into place only if it is whole.
 /// Returns the SHA-256.
 pub(crate) fn download(
@@ -514,6 +520,7 @@ pub(crate) fn download(
         }
         digest.update(&buffer[..n]);
         tmp.write_all(&buffer[..n])?;
+        FETCHED.fetch_add(n as u64, Ordering::Relaxed);
     }
     let sha = hex(&digest.finalize());
     if let Some(expected) = expected_sha {
@@ -921,8 +928,16 @@ pub fn ensure_local(path: &Path) -> Result<PathBuf> {
         .and_then(Path::parent)
         .context("No library folder")?;
     match Store::open(root)? {
-        Some(store) => fetch_one(&store, &entry)
-            .with_context(|| format!("Could not fetch {} from storage", entry.name)),
+        Some(store) => {
+            FETCHED.store(0, Ordering::Relaxed);
+            // One byte at least, so the opening page knows a fetch is under way.
+            let size = entry.stored.as_ref().map_or(1, |stored| stored.1.max(1));
+            EXPECTED.store(size, Ordering::Relaxed);
+            let fetched = fetch_one(&store, &entry)
+                .with_context(|| format!("Could not fetch {} from storage", entry.name));
+            EXPECTED.store(0, Ordering::Relaxed);
+            fetched
+        }
         None => Ok(path.to_owned()),
     }
 }
