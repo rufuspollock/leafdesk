@@ -137,6 +137,18 @@ const RECENT: usize = 5;
 /// The width of the home screen's column.
 const COLUMN: f32 = 620.;
 const PINS: &str = "pins.json";
+/// How the window was left: whether the sidebar is out.
+const LAYOUT: &str = "layout.json";
+/// The home column grows with the window, between these.
+const COLUMN_MAX: f32 = 980.;
+
+fn read_side_open() -> bool {
+    std::fs::read(crate::data_dir().join(LAYOUT))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|v| v.get("sidebar").and_then(|b| b.as_bool()))
+        .unwrap_or(false)
+}
 
 fn read_pins() -> Vec<String> {
     std::fs::read(crate::data_dir().join(PINS))
@@ -196,6 +208,11 @@ pub struct Library {
     recent: Vec<SearchHit>,
     /// The collections kept at hand on the home screen, by key.
     pins: Vec<String>,
+    /// The sidebar is out: the way between home, the shelves and the collections. Hidden
+    /// until asked for, then remembered.
+    side_open: bool,
+    /// How wide the home column is in this window.
+    column: f32,
     shelf: Shelf,
     view: View,
     hits: Vec<SearchHit>,
@@ -330,6 +347,8 @@ impl Library {
             home: true,
             recent: Vec::new(),
             pins: read_pins(),
+            side_open: read_side_open(),
+            column: COLUMN,
             shelf: Shelf::All,
             view: View::List,
             hits: Vec::new(),
@@ -386,6 +405,46 @@ impl Library {
         self.find_task = None;
         self.field.update(cx, |field, cx| field.clear(cx));
         self.refocus = true;
+    }
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.side_open = !self.side_open;
+        let _ = std::fs::create_dir_all(crate::data_dir());
+        let _ = std::fs::write(
+            crate::data_dir().join(LAYOUT),
+            serde_json::json!({ "sidebar": self.side_open }).to_string(),
+        );
+        cx.notify();
+    }
+    /// The small button that slides the sidebar in and out.
+    fn side_toggle(&self, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
+        let soft = skin.c.wash_soft;
+        div()
+            .id("side-toggle")
+            .w(px(28.))
+            .h(px(28.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(skin.r_control)
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(soft)))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
+            .child(
+                div()
+                    .w(px(16.))
+                    .h(px(12.))
+                    .rounded(px(2.5))
+                    .border(px(1.5))
+                    .border_color(rgb(skin.c.quiet))
+                    .child(
+                        div()
+                            .w(px(4.5))
+                            .h_full()
+                            .border_r(px(1.5))
+                            .border_color(rgb(skin.c.quiet)),
+                    ),
+            )
     }
     fn open_collection(&mut self, at: usize, cx: &mut Context<Self>) {
         let Some(c) = self.collections.get(at) else {
@@ -1031,7 +1090,7 @@ impl Library {
         skin: &Skin,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let on = self.shelf == shelf && self.receipt.is_none();
+        let on = self.shelf == shelf && self.receipt.is_none() && !self.home;
         let soft = skin.c.wash_soft;
         div()
             .id(id)
@@ -1047,7 +1106,12 @@ impl Library {
             .line_height(px(20.))
             .when(on, |d| d.bg(rgb(soft)))
             .when(!on, |d| d.hover(move |s| s.bg(hsl(soft).opacity(0.55))))
-            .on_click(cx.listener(move |this, _, _, cx| this.choose_shelf(shelf.clone(), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.home {
+                    this.show_list(cx);
+                }
+                this.choose_shelf(shelf.clone(), cx)
+            }))
             .child(
                 div()
                     .w(px(128.))
@@ -1105,20 +1169,32 @@ impl Library {
                 div()
                     .h(px(52.))
                     .flex_none()
-                    .window_control_area(WindowControlArea::Drag),
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .window_control_area(WindowControlArea::Drag),
+                    )
+                    .child(self.side_toggle(skin, cx)),
             )
             .child(
                 div()
                     .id("home")
                     .px(px(10.))
                     .py(px(6.))
+                    .min_h(px(32.))
                     .mb(px(10.))
                     .rounded(skin.r_control)
                     .cursor_pointer()
                     .text_size(skin.label(14.))
-                    .text_color(rgb(skin.c.quiet))
-                    .hover(move |s| s.bg(hsl(soft).opacity(0.55)))
-                    .child("‹ Home")
+                    .line_height(px(20.))
+                    .when(self.home, |d| d.bg(rgb(soft)))
+                    .when(!self.home, |d| {
+                        d.hover(move |s| s.bg(hsl(soft).opacity(0.55)))
+                    })
+                    .child("Home")
                     .on_click(cx.listener(|this, _, _, cx| this.show_home(cx))),
             )
             .child(self.heading("Library", true, skin))
@@ -1284,6 +1360,20 @@ impl Library {
             .gap(px(16.))
             .pr(px(20.))
             .pl(px(if side { 20. } else { 84. }))
+            .when(!side, |d| {
+                let print = skin.c.print;
+                d.child(self.side_toggle(skin, cx)).child(
+                    div()
+                        .id("bar-home")
+                        .flex_none()
+                        .cursor_pointer()
+                        .text_size(skin.label(14.))
+                        .text_color(rgb(skin.c.quiet))
+                        .hover(move |s| s.text_color(rgb(print)))
+                        .child("‹ Home")
+                        .on_click(cx.listener(|this, _, _, cx| this.show_home(cx))),
+                )
+            })
             .child(
                 div()
                     .id("find")
@@ -1746,7 +1836,7 @@ impl Library {
             String::new()
         };
         let mut bar = div()
-            .w(px(COLUMN))
+            .w(px(if inline { self.column } else { COLUMN }))
             .when(!inline, |d| d.max_w(relative(0.92)))
             .flex()
             .flex_none()
@@ -1974,7 +2064,7 @@ impl Library {
     }
     /// The home screen: a search box, the books being read, the collections kept at hand.
     /// The whole library is one link away and never in the way.
-    fn home_page(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
+    fn home_page(&self, side: bool, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let print = skin.c.print;
         let soft = skin.c.wash_soft;
         let heading = |text: &'static str| {
@@ -2000,6 +2090,8 @@ impl Library {
             .flex()
             .items_center()
             .pr(px(20.))
+            .pl(px(if side { 20. } else { 84. }))
+            .when(!side, |d| d.child(self.side_toggle(skin, cx)))
             .child(
                 div()
                     .flex_1()
@@ -2015,7 +2107,7 @@ impl Library {
                 ),
             );
         let mut column = div()
-            .w(px(COLUMN))
+            .w(px(self.column))
             .max_w(relative(0.92))
             .flex_none()
             .flex()
@@ -2067,7 +2159,7 @@ impl Library {
         }
         if !searching && !self.recent.is_empty() {
             let gap = 20.;
-            let cell = ((COLUMN - gap * (RECENT as f32 - 1.)) / RECENT as f32).floor();
+            let cell = ((self.column - gap * (RECENT as f32 - 1.)) / RECENT as f32).floor();
             let mut shelf = div().flex().gap(px(gap));
             for (i, hit) in self.recent.iter().enumerate() {
                 let hit_to_open = hit.clone();
@@ -2152,7 +2244,7 @@ impl Library {
                         .on_click(cx.listener(move |this, _, _, cx| this.open_collection(at, cx)))
                         .child(
                             div()
-                                .w(px(COLUMN - 190.))
+                                .w(px(self.column - 190.))
                                 .flex_none()
                                 .truncate()
                                 .text_size(skin.label(14.5))
@@ -2304,7 +2396,8 @@ impl Render for Library {
             .detach();
         }
         let width = f32::from(window.viewport_size().width);
-        let side = width >= 720.;
+        let side = width >= 720. && self.side_open;
+        self.column = ((width - if side { SIDEBAR } else { 0. }) * 0.66).clamp(COLUMN, COLUMN_MAX);
         let chosen = self.chosen_hit().cloned();
         let margin = self.margin_fits(window) && (chosen.is_some() || self.receipt.is_some());
         let list_width =
@@ -2418,7 +2511,7 @@ impl Render for Library {
             );
         }
         let mut main = if self.home {
-            self.home_page(&skin, cx)
+            self.home_page(side, &skin, cx)
         } else {
             div()
                 .flex_1()
@@ -2478,7 +2571,7 @@ impl Render for Library {
             .text_color(rgb(skin.c.print))
             .font_family(skin.ui.clone())
             .text_size(skin.label(14.));
-        if side && !self.home {
+        if side {
             surface = surface.child(self.sidebar(&skin, cx));
         }
         surface = surface.child(main);

@@ -35,6 +35,7 @@ actions!(
         AddFolder,
         ShowLibrary,
         ShowHome,
+        ToggleSidebar,
         Find,
         OpenFolderBook,
         BringZotero,
@@ -451,6 +452,10 @@ impl Render for Desk {
                     this.library.update(cx, |library, cx| library.show_list(cx));
                     this.home(w, cx)
                 }))
+                .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                    this.library
+                        .update(cx, |library, cx| library.toggle_sidebar(cx));
+                }))
                 .on_action(cx.listener(|this, _: &ShowHome, w, cx| {
                     this.library.update(cx, |library, cx| library.show_home(cx));
                     this.home(w, cx)
@@ -619,6 +624,7 @@ fn main() {
             KeyBinding::new("secondary-shift-o", AddFolder, None),
             KeyBinding::new("secondary-l", ShowLibrary, None),
             KeyBinding::new("secondary-shift-h", ShowHome, None),
+            KeyBinding::new("secondary-\\", ToggleSidebar, None),
             KeyBinding::new("secondary-k", Find, None),
             KeyBinding::new("secondary-shift-t", SwitchTheme, None),
             KeyBinding::new("secondary-shift-d", SwitchMode, None),
@@ -657,6 +663,7 @@ fn main() {
                 items: vec![
                     MenuItem::action("Home", ShowHome),
                     MenuItem::action("Library", ShowLibrary),
+                    MenuItem::action("Show or Hide Sidebar", ToggleSidebar),
                     MenuItem::action("Find…", Find),
                     MenuItem::separator(),
                     MenuItem::action("Bigger Text", IncreaseReadingSize),
