@@ -79,7 +79,7 @@ The other readers are narrower. Koodo Reader (29.1k stars) syncs through many st
 
 ## Readest by hand: what it looks like and how highlights come out
 
-Tried on 12 December 2026 in Readest's web app (web.readest.com, signed out, with its bundled sample books), because the desktop app could not be driven from this session. The Mac has Readest 0.10.6 installed from March 2026, well behind the current 0.12.26, so the desktop findings below are from its files on disk only. In-place folders and the Obsidian vault note are desktop features and remain untried by hand.
+Tried on 12 December 2026, first in Readest's web app (web.readest.com, signed out, with its bundled sample books), then in the desktop app on Rufus's Mac, upgraded from 0.10.6 to the current 0.12.26, with a scratch copy of the 10 December test book.
 
 ![Readest's library with six sample books.](../../research/trials/readest-2026-12-12/library.jpg)
 
@@ -106,7 +106,24 @@ What the trial showed:
 - **Adding books.** The import menu offers a local file, pasted text, a feed address and online catalogues (Project Gutenberg and Standard Ebooks are listed).
 - **On disk (desktop 0.10.6).** Books are copied into the app's own folder under `~/Library/Application Support/com.bilingify.readest/Readest/Books/`, one folder per book named by a hash, holding the EPUB, a cover image and a `config.json` with the reading position (an EPUB CFI), progress, view settings and a `booknotes` list; a `library.json` lists the books. So the store is plain JSON, readable by other tools, though not Markdown and not beside the original file.
 - **Looks.** Clean and neutral: grey chrome, system-style controls, a serif page. Nothing is wrong with it and little is distinctive; menus are long lists (the book menu mixes Parallel Read, Proofread, Pair Audiobook, export and import). That fits Rufus's "not very beautiful, elegant, but that's okay".
-- **Not tested.** Clean copy to the clipboard, PDF and Markdown books, sync, the phone app, in-place folders and the Obsidian vault note.
+- **Not tested in the web app.** PDF and Markdown books, sync and the phone app; the desktop checks follow.
+
+**On the desktop (0.12.26):**
+
+![Readest's Import Books dialog with Read books in place ticked.](../../research/trials/readest-2026-12-12/desktop-import-in-place.jpg)
+
+*Import from Directory: formats, a minimum file size (20 KB by default, which silently skips small files), "Read books in place", auto-import of new books, and groups from subfolders.*
+
+![Readest's desktop reader on the test book.](../../research/trials/readest-2026-12-12/desktop-reader.jpg)
+
+*The desktop reader on the test book, opened in place.*
+
+- **In-place reading works.** With "Read books in place" ticked, the book stayed where it was; Readest's `library.json` recorded its original path (`filePath`) and its per-book folder held only a small `config.json` (reading position as an EPUB CFI, progress, a `booknotes` list) and a `nav.json`. The folder became a library group named after it.
+- **Copy is clean.** Copy from the selection popup put exactly the selected sentence on the clipboard, with no citation or notice appended: the Apple Books complaint does not apply.
+- **Integrations are settings, not plugins.** The settings file has sections for Obsidian (on or off, plus a vault folder), Notion, Readwise, WebDAV (with separate switches for progress, notes and book files), KOReader progress sync, and LocalSend. The Obsidian vault note itself was not switched on in this trial.
+- **The book opens in its own full-screen window,** separate from the library window.
+- **Not tested on desktop:** the vault note, PDF and Markdown books, sync, deleting an in-place book (the docs say it removes the original file).
+
 
 ## The outer rings: annotation, note tools and AI
 
