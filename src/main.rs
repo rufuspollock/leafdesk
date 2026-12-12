@@ -494,7 +494,8 @@ impl Render for Desk {
             );
             let doing = match of {
                 0 => "Opening…".to_owned(),
-                1 => "Fetching from your storage…".to_owned(),
+                // Size unknown, or storage has not answered yet.
+                _ if of == 1 || got == 0 => "Fetching from your storage…".to_owned(),
                 of => format!(
                     "Fetching from your storage · {}%",
                     (got.min(of) * 100 / of).min(99)
