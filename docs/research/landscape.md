@@ -1,8 +1,10 @@
-# Readest narrows Leafdesk's gap to plain files
+# What is out there: libraries and readers around Leafdesk, December 2026
 
-**The short answer.** Leafdesk sits between two crowded camps that have grown towards each other. Zotero, a reference manager, now reads and annotates PDF and EPUB and ships a release every one to four weeks ([Zotero changelog](https://www.zotero.org/support/changelog)). Readest, a reader, now reads folders in place, reads Markdown books, writes a note per book into an Obsidian vault, runs on the phone and syncs to storage you own ([Readest library docs](https://readest.com/docs/library#import), [Readest sync docs](https://readest.com/docs/sync#obsidian)). For a general reader, Readest already covers most of what Leafdesk set out to do. What still appears to be Leafdesk's own is narrower: the Markdown files are the store of record and not a copy pushed out of an app's store; one Markdown record per work kept in Git; a bulk Zotero import that brings annotations; adding papers by identifier; no account at all; and a look its owner can change. Rufus's Apple Books complaints about the copy notice and highlight export are widely shared; nested highlights and re-downloading could not be confirmed. Leafdesk should be positioned as a Zotero replacement whose library is plain files, not as a better reader.
+**The short answer.** Two camps have grown towards each other. Reference managers, led by Zotero, now read and annotate PDF and EPUB; Zotero ships a release every one to four weeks ([Zotero changelog](https://www.zotero.org/support/changelog)). Readers, led by Readest, have grown libraries: Readest reads folders in place, reads Markdown books, writes a note per book into an Obsidian vault, runs on the phone and syncs to storage you own ([Readest library docs](https://readest.com/docs/library#import), [Readest sync docs](https://readest.com/docs/sync#obsidian)). calibre remains the heavyweight catalogue and Apple Books the simple, sealed default. Around them sit annotation tools, read-later services, files-first note tools and AI research tools, most of which keep highlights in a store of their own and hand out copies. Leafdesk overlaps heavily with Readest, and that is fine: the aim is not to be different (see Rufus's reply below). Rufus's Apple Books complaints about the copy notice and highlight export are widely shared; in a hands-on check Readest allowed a highlight inside a highlight and exported both as Markdown.
 
 This report was written on 12 December 2026 from six sets of research notes in [docs/research/notes](notes/), a same-day check of Readest's documentation, and the ten-product study of 10 December ([Does Leafdesk fill a gap?](../../research/2026-12-10-market.md)). It answers the questions Rufus set out in his [spoken notes of 12 December](../notes/2026-12-12-rufus-landscape-and-primitives.md). Where a claim could not be confirmed on a primary page it is marked unverified.
+
+**Rufus's reply to the first version (12 December).** "I'm not trying to create something different from Readest. I don't mind being exactly the same as Readest right now. I'm not trying to create some narrower ground. I'm more just [asking] what's out there." He has used Readest and finds it "not very beautiful, elegant, but that's okay" ([his notes](../notes/2026-12-12-rufus-landscape-and-primitives.md)). So read this report as a survey. The sections on what differs, on neighbours and on positioning were written before that reply with differentiation in mind; they are kept as description of where tools overlap, not as a strategy to find separate ground.
 
 ## Two camps meet on the reading page, and nearly all keep your notes in their own store
 
@@ -75,6 +77,37 @@ What Readest is not, on its documentation: the vault note is a copy pushed out o
 
 The other readers are narrower. Koodo Reader (29.1k stars) syncs through many storage backends ([Koodo](https://koodoreader.com/)). KOReader (31.8k stars) syncs position only and keeps highlights in a sidecar per book ([KOReader wiki](https://github.com/koreader/koreader/wiki/Progress-sync)). Thorium is praised for accessibility ([Thorium](https://thorium.edrlab.org/en/)). Eagle, Rufus's reference for scouting files, is a one-time-purchase asset manager whose page does not say whether it references or copies files ([Eagle](https://en.eagle.cool/)).
 
+## Readest by hand: what it looks like and how highlights come out
+
+Tried on 12 December 2026 in Readest's web app (web.readest.com, signed out, with its bundled sample books), because the desktop app could not be driven from this session. The Mac has Readest 0.10.6 installed from March 2026, well behind the current 0.12.26, so the desktop findings below are from its files on disk only. In-place folders and the Obsidian vault note are desktop features and remain untried by hand.
+
+![Readest's library with six sample books.](../../research/trials/readest-2026-12-12/library.jpg)
+
+*The library: a plain cover grid with search, import and view controls in one top bar.*
+
+![Readest's reader with a green highlight inside a yellow one and the notes list beside it.](../../research/trials/readest-2026-12-12/reader-nested-highlights.jpg)
+
+*The reader: two-column page, contents or notes in a sidebar. The green highlight sits inside the yellow one.*
+
+![The popup that appears on selecting text.](../../research/trials/readest-2026-12-12/selection-popup.jpg)
+
+*Selecting text: copy, highlight, note, search, dictionary, translate, read aloud, with three highlight styles and five colours.*
+
+![The export dialog with Markdown source preview.](../../research/trials/readest-2026-12-12/export-markdown.jpg)
+
+*Export Annotations: Markdown, plain text or Readest JSON, tick-box fields, a colour filter and a custom template under Advanced.*
+
+What the trial showed:
+
+- **A highlight inside a highlight works.** A second selection within an existing highlight got the normal popup and was saved as its own annotation; the notes list showed two entries. This is the behaviour Rufus misses in Apple Books.
+- **Notes are quick.** Select, press the note button, type, save: the passage is highlighted and the note appears in the sidebar under its chapter heading with page and time.
+- **Export is good.** One menu item gives a Markdown page: title, author, export date, chapter headings, each highlight as a blockquote, the note beneath, and a link per highlight that carries an EPUB CFI locator. Fields can be switched off, colours filtered, and the template replaced.
+- **The links point at Readest.** Each highlight links to a web.readest.com address (or an app link); the Markdown is a copy for reading elsewhere, and the way back to the passage runs through Readest.
+- **Adding books.** The import menu offers a local file, pasted text, a feed address and online catalogues (Project Gutenberg and Standard Ebooks are listed).
+- **On disk (desktop 0.10.6).** Books are copied into the app's own folder under `~/Library/Application Support/com.bilingify.readest/Readest/Books/`, one folder per book named by a hash, holding the EPUB, a cover image and a `config.json` with the reading position (an EPUB CFI), progress, view settings and a `booknotes` list; a `library.json` lists the books. So the store is plain JSON, readable by other tools, though not Markdown and not beside the original file.
+- **Looks.** Clean and neutral: grey chrome, system-style controls, a serif page. Nothing is wrong with it and little is distinctive; menus are long lists (the book menu mixes Parallel Read, Proofread, Pair Audiobook, export and import). That fits Rufus's "not very beautiful, elegant, but that's okay".
+- **Not tested.** Clean copy to the clipboard, PDF and Markdown books, sync, the phone app, in-place folders and the Obsidian vault note.
+
 ## The outer rings: annotation, note tools and AI
 
 ![The desktop Reader inbox from Readwise's product preview.](../../research/screenshots/readwise-reader.webp)
@@ -135,9 +168,9 @@ Per-tool prices and sync are in the [appendix](#appendix-nineteen-tools-side-by-
 
 Sync of position, notes and files is expected, and bringing your own storage is accepted: replies on Zotero's forum point people to WebDAV, and Readest sells it. People who pay for reading software pay roughly $60 to $120 a year. None of this estimates what anyone would pay for Leafdesk, which is not for sale.
 
-## What it means: a narrower gap than hoped, and four real threats
+## What it means: heavy overlap with Readest, some differences, four close neighbours
 
-### What still appears to be Leafdesk's own
+### Where Leafdesk differs today
 
 Stated precisely and modestly, on a limited search:
 
@@ -165,7 +198,7 @@ From a small sample, users rank open highlight export first, then sync of progre
 - **Zotero:** saving by identifier as the fast path, and Better BibTeX's stable citation keys.
 - **Apple Books:** restraint. Rufus names its simplicity as the design standard.
 
-### Threats, bluntly
+### Closest neighbours
 
 **Readest.** For a general reader it already covers in-place folders, Markdown books, Obsidian notes, the phone and own-storage sync, and it ships constantly. Leafdesk will not out-ship it and should not try to be a better general reader. What Readest lacks for Rufus is a Zotero import, paper-style adding, Markdown as the record, and a look he likes and can change. If he decided the last of those mattered less, Readest plus a Zotero-to-Readest migration would be a cheaper route to most of his goal. That alternative should be looked at squarely before more is built.
 
@@ -202,7 +235,7 @@ Every incumbent bundles these in one fixed arrangement. That is the opening Rufu
 
 ## Suggested changes to positioning and roadmap
 
-### Positioning: seven wording changes
+### Wording on the site: seven optional changes
 
 1. **Lead line.** Keep "a light, beautiful library and reader for the books and papers you own" and add: "Its library is plain files: every record and note is Markdown, and nothing is kept anywhere else." Reason: reading in place is no longer distinctive; Markdown as the record is.
 2. **The "has not found a reader" sentence in the vision.** Replace "none of them lets him point at the folders he already has and treat them as his reference library" with "Readest comes closest: it reads folders in place and writes notes to Obsidian. But its notes are copies of what it keeps in its own store, its documentation shows no Zotero import, and it does not look the way Rufus wants." Reason: the current sentence is false as written ([Readest library docs](https://readest.com/docs/library#import)).

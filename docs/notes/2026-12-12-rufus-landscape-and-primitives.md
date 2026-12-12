@@ -31,3 +31,11 @@ And the other aspect is just really good design. iBooks is very simple: simplici
 I'm now actually starting to talk about the product vision out of some of this, [so] note down and store my raw log of this, and we'll feed it into the other session. We're trying to look at what else is out there. That's the primary effort here. Probably create a project for this, because it could be ongoing: research, then look at the gaps, then try to understand what new products would be available.
 
 It also relates to the open text project I've started working on separately in, I think, the open text repo. I don't know if this fits better there or here. For now, I think it's better in Leafdesk, with the specific focus on this product, but there's a lot of overlap.
+
+---
+
+# Second note, on reading the landscape report (12 December 2026)
+
+Spoken by Rufus after the first report, which had framed the result as Readest narrowing Leafdesk's ground. Same light tidying.
+
+I'm not trying to create something different, by the way, from Readest. I don't mind being exactly the same as Readest right now. I'm not trying to create some narrower ground. I'm more just [asking] what's out there. And I'm not trying to be different. It's not trying to say Readest is [not] okay. I've used it. I have to say that I find it not very beautiful, elegant, but that's okay. And you should try out Readest. We should actually install it on a machine and try it out and take some screenshots, whatever. Up to you.

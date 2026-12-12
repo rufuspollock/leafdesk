@@ -8,6 +8,8 @@ The original [annotated library planning note](https://github.com/rufuspollock/p
 
 Build for Rufus first: someone with thousands of EPUBs and PDFs across folders who writes in Obsidian, keeps work in Git and researches with AI. The goal is to replace his Zotero with something light, beautiful and his to change. It is not being shaped for a market. The library, indexed in place, is the centre; reading and annotating are how it is used. Beauty, speed and ownership of files take priority over adding formats or integrations.
 
+Being different from existing tools is not a goal (Rufus, 12 December 2026): "I'm not trying to create something different from Readest. I don't mind being exactly the same as Readest right now." He has used Readest and finds it not very beautiful or elegant. The [landscape research](docs/research/landscape.md) is a survey of what is out there, not a search for separate ground.
+
 ## Replacing Zotero
 
 - Bulk import a Zotero library: items, attached files, collections and annotations. After import nothing should require Zotero to be installed. Built as `leafdesk zotero-import` ([how it works](docs/zotero-import.md)). Rufus does not want to click through Zotero to make it download files, so the import fetches the ones Zotero keeps online straight from Zotero's servers.
