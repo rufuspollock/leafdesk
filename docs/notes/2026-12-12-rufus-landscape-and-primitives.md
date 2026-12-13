@@ -39,3 +39,11 @@ It also relates to the open text project I've started working on separately in, 
 Spoken by Rufus after the first report, which had framed the result as Readest narrowing Leafdesk's ground. Same light tidying.
 
 I'm not trying to create something different, by the way, from Readest. I don't mind being exactly the same as Readest right now. I'm not trying to create some narrower ground. I'm more just [asking] what's out there. And I'm not trying to be different. It's not trying to say Readest is [not] okay. I've used it. I have to say that I find it not very beautiful, elegant, but that's okay. And you should try out Readest. We should actually install it on a machine and try it out and take some screenshots, whatever. Up to you.
+
+---
+
+# Third note, after watching the Readest trial (13 December 2026)
+
+Spoken by Rufus after watching the Readest desktop trial. Same light tidying.
+
+When I watched Readest with you, by the way, it was just overwhelming. There's so many choices. It's the all-dancing, all-singing app. We want to be the opposite. We want to be simple but powerful. We want an Apple approach to things. We don't give you all the options, certainly not up front. If you need to do things, maybe you can do it. But that's what I noticed with Readest: the all singing, all dancing. We want to be simple, fast, easy, intuitive, a better iBooks in a way. iBooks is certainly a good Apple product in the simplicity.

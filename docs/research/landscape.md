@@ -122,6 +122,7 @@ What the trial showed:
 - **Copy is clean.** Copy from the selection popup put exactly the selected sentence on the clipboard, with no citation or notice appended: the Apple Books complaint does not apply.
 - **Integrations are settings, not plugins.** The settings file has sections for Obsidian (on or off, plus a vault folder), Notion, Readwise, WebDAV (with separate switches for progress, notes and book files), KOReader progress sync, and LocalSend. The Obsidian vault note itself was not switched on in this trial.
 - **The book opens in its own full-screen window,** separate from the library window.
+- **Rufus's reaction after watching (13 December):** overwhelming, "the all-dancing, all-singing app", with too many choices up front. Leafdesk should be the opposite: simple but powerful, an Apple approach, "a better iBooks" ([his notes](../notes/2026-12-12-rufus-landscape-and-primitives.md)). Read the feature counts above with that in mind: matching Readest's outcomes is welcome, matching its number of options is not.
 - **Not tested on desktop:** the vault note, PDF and Markdown books, sync, deleting an in-place book (the docs say it removes the original file).
 
 

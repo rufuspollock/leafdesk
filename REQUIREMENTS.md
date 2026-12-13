@@ -10,6 +10,8 @@ Build for Rufus first: someone with thousands of EPUBs and PDFs across folders w
 
 Being different from existing tools is not a goal (Rufus, 12 December 2026): "I'm not trying to create something different from Readest. I don't mind being exactly the same as Readest right now." He has used Readest and finds it not very beautiful or elegant. The [landscape research](docs/research/landscape.md) is a survey of what is out there, not a search for separate ground.
 
+Simple before complete (Rufus, 13 December 2026, after watching Readest): Readest is "the all-dancing, all-singing app" and felt overwhelming, with too many choices. Leafdesk should be the opposite: "simple but powerful", an Apple approach, "a better iBooks". Do not show every option, certainly not up front; less common things may be possible but stay out of the way. When a feature is borrowed from a fuller app, borrow the outcome and leave the extra choices behind.
+
 ## Replacing Zotero
 
 - Bulk import a Zotero library: items, attached files, collections and annotations. After import nothing should require Zotero to be installed. Built as `leafdesk zotero-import` ([how it works](docs/zotero-import.md)). Rufus does not want to click through Zotero to make it download files, so the import fetches the ones Zotero keeps online straight from Zotero's servers.
