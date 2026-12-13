@@ -47,7 +47,9 @@ actions!(
         SwitchMode,
         ShowThemes,
         Quit,
-        CloseWindow
+        CloseWindow,
+        MinimizeWindow,
+        ZoomWindow
     ]
 );
 
@@ -461,6 +463,8 @@ impl Render for Desk {
                     this.home(w, cx)
                 }))
                 .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
+                .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
+                .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
                 .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
                     this.adjust_reading_size(1, cx)
                 }))
@@ -530,10 +534,9 @@ impl Render for Desk {
                                 })),
                         )
                         .child(
-                            div()
+                            crate::ui::title_bar_space("title-bar-space-4")
                                 .flex_1()
-                                .h_full()
-                                .window_control_area(WindowControlArea::Drag),
+                                .h_full(),
                         ),
                 )
                 .child(
@@ -621,6 +624,7 @@ fn main() {
         cx.bind_keys([
             KeyBinding::new("secondary-v", library::CapturePaste, Some("!LeafdeskQuery")),
             KeyBinding::new("secondary-o", OpenFile, None),
+            KeyBinding::new("secondary-m", MinimizeWindow, None),
             KeyBinding::new("secondary-shift-o", AddFolder, None),
             KeyBinding::new("secondary-l", ShowLibrary, None),
             KeyBinding::new("secondary-shift-h", ShowHome, None),
@@ -673,6 +677,13 @@ fn main() {
                     MenuItem::action("Switch Theme", SwitchTheme),
                     MenuItem::action("Switch Light or Dark", SwitchMode),
                     MenuItem::action("Show the Themes Folder", ShowThemes),
+                ],
+            },
+            Menu {
+                name: "Window".into(),
+                items: vec![
+                    MenuItem::action("Minimize", MinimizeWindow),
+                    MenuItem::action("Zoom", ZoomWindow),
                 ],
             },
         ]);

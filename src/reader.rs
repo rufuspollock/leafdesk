@@ -55,6 +55,10 @@ enum Message {
         note: Option<String>,
         fragment: Option<String>,
     },
+    /// The page wants another chapter's text without turning to it, to show a footnote.
+    Peek {
+        index: usize,
+    },
     Save {
         id: String,
         chapter: String,
@@ -320,6 +324,13 @@ impl Reader {
                 self.search_quote = None;
                 cx.notify();
             }
+            Message::Peek { index } => {
+                let html = (!self.is_paper())
+                    .then(|| self.book.chapters.get(index))
+                    .flatten()
+                    .map(|c| c.html.as_str());
+                self.eval("peeked", json!({"index": index, "html": html}));
+            }
             Message::Rails { toc, aa, notes } => {
                 self.rails = Rails { toc, aa, notes };
                 self.stir(cx);
@@ -526,14 +537,13 @@ impl Render for Reader {
             .text_color(rgb(skin.c.faint))
             .child(self.word("library", "‹ Home", false, &skin, cx))
             .child(
-                div()
+                crate::ui::title_bar_space("reader-title-bar")
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .window_control_area(WindowControlArea::Drag)
                     .child(
                         div()
                             .w(px((f32::from(window.viewport_size().width) - 520.).max(80.)))

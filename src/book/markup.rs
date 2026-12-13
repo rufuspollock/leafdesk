@@ -198,6 +198,19 @@ fn render(
                 html.push_str(&format!(" {attr}=\"{}\"", escape(value)));
             }
         }
+        // The book's own classes and semantics, kept as data so the page can spot epigraphs
+        // and footnotes without the book's styles reaching the page.
+        if let Some(value) = el.attr("class") {
+            html.push_str(&format!(" data-class=\"{}\"", escape(value)));
+        }
+        let kind = [el.attr("epub:type"), el.attr("role")]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !kind.is_empty() {
+            html.push_str(&format!(" data-type=\"{}\"", escape(&kind)));
+        }
         if tag == "a"
             && let Some(href) = el.attr("href")
         {

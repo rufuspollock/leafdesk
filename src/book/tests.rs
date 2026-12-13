@@ -79,3 +79,11 @@ fn archive_links_keep_the_same_member_id_on_every_os() {
     assert!(markup::target(source, "../../../outside").is_none());
     assert!(markup::target(source, "bad%5Cpath").is_none());
 }
+#[test]
+fn book_classes_and_note_semantics_kept_as_data() {
+    let source = r#"<html><body><p class="Chr">A quote</p><p>Text<a epub:type="noteref" role="doc-noteref" href="notes.xhtml#n1" id="r1">1</a></p></body></html>"#;
+    let ch = markup::clean("Book/ch.xhtml", "Ch", source, &mut |_| None);
+    assert!(ch.html.contains(r#"<p data-class="Chr">"#), "{}", ch.html);
+    assert!(ch.html.contains(r#"data-type="noteref doc-noteref""#), "{}", ch.html);
+    assert!(!ch.html.contains(" class="));
+}

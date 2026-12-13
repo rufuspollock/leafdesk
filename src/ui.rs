@@ -2,10 +2,25 @@
 //! screen shares. Sizes and layout come from docs/design/README.md and never from a theme.
 use crate::theme::{Colors, Look};
 use gpui::{
-    App, BoxShadow, Div, FontWeight, Hsla, Pixels, Rgba, SharedString, Styled, div, hsla, point,
+    App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, InteractiveElement, Pixels, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, Stateful, WindowControlArea, div, hsla, point,
     px, rgb, rgba,
 };
 use std::path::Path;
+
+/// Empty title-bar space: drags the window, and a double-click does what the system setting
+/// says (zoom by default). macOS leaves the double-click to the app when the title bar is
+/// transparent, so without this it does nothing. Controls in the bar stop propagation.
+pub fn title_bar_space(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .window_control_area(WindowControlArea::Drag)
+        .on_click(|event: &ClickEvent, window, _| {
+            if event.click_count() == 2 {
+                window.titlebar_double_click();
+            }
+        })
+}
 
 #[derive(Clone)]
 pub struct Skin {

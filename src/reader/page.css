@@ -104,20 +104,24 @@ body.narrow #page {
   position: relative;
   z-index: 1;
 }
-#chapterTitle,
-#text > .lead-title {
+#chapterTitle {
   font-family: var(--read);
   font-weight: var(--heading-weight);
   font-size: 30px;
   line-height: 1.15;
   letter-spacing: 0;
   text-wrap: pretty;
-  margin: 0 0 6px;
+  margin: 0 0 34px;
 }
+/* The chapter's place in the book, as a small eyebrow above its title. */
 #chapterNumber {
-  font-size: calc(13px * var(--ui-scale));
+  font-family: var(--ui);
+  font-size: calc(11.5px * var(--ui-scale));
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--faint);
-  margin-bottom: 26px;
+  margin-bottom: 10px;
 }
 #text {
   font-family: var(--read);
@@ -164,6 +168,44 @@ body.narrow #page {
   padding-left: 1em;
   border-left: 1px solid var(--rule);
   color: var(--quiet);
+}
+/* An epigraph: set in from the left, smaller and italic, its source on its own line. */
+#text .epigraph,
+#text .epigraph-by {
+  margin-left: 14%;
+  margin-right: 4%;
+  text-indent: 0;
+  text-align: left;
+}
+#text .epigraph {
+  font-style: italic;
+  font-size: 0.92em;
+  line-height: 1.55;
+  color: var(--quiet);
+  margin-bottom: 0.5em;
+}
+#text .epigraph i,
+#text .epigraph em {
+  font-style: normal;
+}
+#text .epigraph-by {
+  font-size: 0.82em;
+  color: var(--faint);
+  margin-bottom: 2.6em;
+}
+#text blockquote.epigraph {
+  border-left: 0;
+  padding-left: 0;
+}
+/* A note call opens its note in place, so it reads as a mark, not a link. */
+#text a.note-call {
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+#text sup a.note-call,
+#text a.note-call sup {
+  padding: 0 0.1em;
 }
 #text img {
   max-width: 100%;
@@ -569,4 +611,40 @@ body.pdf #leaf {
 }
 body.pdf #leaf > header {
   display: none;
+}
+
+/* A footnote, shown over the page beside the mark that calls it. */
+#footnote {
+  position: fixed;
+  z-index: 7;
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  padding: 14px 18px 4px;
+  border-radius: var(--r-pop);
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    var(--lift);
+  font-family: var(--read);
+  font-size: calc(var(--type) * 0.8);
+  line-height: 1.5;
+  color: var(--print);
+}
+#footnote p,
+#footnote li,
+#footnote div {
+  margin: 0 0 0.7em;
+  text-indent: 0;
+}
+#footnote .fn-mark {
+  font-family: var(--ui);
+  font-weight: 600;
+  color: var(--faint);
+}
+#footnote a {
+  color: var(--ink);
+}
+#footnote img {
+  max-width: 100%;
+  height: auto;
 }

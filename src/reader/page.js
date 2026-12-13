@@ -645,6 +645,223 @@
       drawMarks();
     }, 12000);
   }
+
+  // ---- the top of a chapter: the book's own heading and its epigraphs ----
+  // The leading blocks of the chapter, looking through wrappers such as <section>.
+  function leadingBlocks(limit) {
+    const blocks = [];
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (blocks.length >= limit) return;
+        if (
+          /^(DIV|SECTION|HEADER|ARTICLE|HGROUP)$/.test(child.tagName) &&
+          child.querySelector("p,h1,h2,h3,h4,h5,h6,div,blockquote,figure")
+        )
+          walk(child);
+        else blocks.push(child);
+      }
+    };
+    walk(text);
+    return blocks;
+  }
+  function opening(title) {
+    const alnum = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    const want = alnum(title || "");
+    const blocks = leadingBlocks(14);
+    const bare = (b) => !alnum(b.textContent);
+    // The chapter title is set once, above the text. When the book's own opening blocks
+    // repeat it (a number, a rule, the title), they stay in the text, since offsets
+    // depend on them, but are not shown.
+    let run = [],
+      covered = 0,
+      i = 0;
+    for (; i < blocks.length; i++) {
+      const b = blocks[i],
+        t = alnum(b.textContent);
+      if (!t) {
+        if (b.querySelector("img") || b.tagName === "HR" || b.tagName === "IMG") {
+          run.push(b);
+          continue;
+        }
+        if (!b.textContent.trim()) continue;
+        break;
+      }
+      if (!want.includes(t)) break;
+      run.push(b);
+      covered += t.length;
+    }
+    // Trailing rules or ornaments after the last repeated block belong to the text.
+    while (run.length && bare(run[run.length - 1])) {
+      run.pop();
+      i--;
+    }
+    if (want && covered >= want.length / 2) for (const b of run) b.hidden = true;
+    else i = 0;
+    // Epigraphs: short quoted blocks near the top, each closed by a line that starts
+    // with a dash, or blocks the book itself marks as an epigraph.
+    const rest = blocks.slice(i).filter((b) => !b.hidden);
+    const dash = /^\s*[—–―]|^\s*-{1,2}\s*\S/;
+    const marked = (b) =>
+      b.closest?.('[data-class*="epigraph" i],[data-type~="epigraph"],[data-type~="doc-epigraph"]');
+    let quote = [];
+    for (let k = 0; k < rest.length && k < 10; k++) {
+      const b = rest[k],
+        said = b.textContent.trim();
+      if (!said) {
+        if (quote.length) break;
+        continue;
+      }
+      if (marked(b)) {
+        b.classList.add(dash.test(said) ? "epigraph-by" : "epigraph");
+        continue;
+      }
+      if (quote.length && dash.test(said) && said.length < 300) {
+        for (const q of quote) q.classList.add("epigraph");
+        b.classList.add("epigraph-by");
+        quote = [];
+        continue;
+      }
+      if (b.tagName === "BLOCKQUOTE" || (b.tagName === "P" && said.length < 900 && quote.length < 4))
+        quote.push(b);
+      else break;
+    }
+  }
+
+  // ---- footnotes, shown where they are called rather than by turning away ----
+  const footnote = $("footnote");
+  const pages = new Map(); // chapter index -> parsed document, or a promise of one
+  let footnoteFor = null,
+    footnotePinned = false,
+    footnoteTimer;
+  function chapterDocument(index) {
+    if (index === chapter) return Promise.resolve(text);
+    if (!pages.has(index))
+      pages.set(
+        index,
+        new Promise((resolve) => {
+          pages.set("wait" + index, resolve);
+          post({ action: "peek", index });
+          setTimeout(() => resolve(null), 4000);
+        }),
+      );
+    return Promise.resolve(pages.get(index));
+  }
+  function peeked(data) {
+    const doc =
+      typeof data.html === "string"
+        ? new DOMParser().parseFromString("<body>" + data.html, "text/html").body
+        : null;
+    const resolve = pages.get("wait" + data.index);
+    pages.delete("wait" + data.index);
+    pages.set(data.index, doc);
+    resolve?.(doc);
+  }
+  // A link that might be a note call: the book says so, or it is a short mark like 12, iv or *.
+  function maybeNote(a) {
+    if (!a || !text.contains(a) || !a.dataset.fragment) return false;
+    const kind = a.dataset.type || "";
+    if (/noteref/.test(kind)) return true;
+    if (/backlink/.test(kind)) return false;
+    const mark = a.textContent.trim();
+    return /^[\[(]?(\d{1,4}|[ivxlc]{1,5}|[a-z]|[*†‡§¶]{1,3})[\])]?\.?$/i.test(mark);
+  }
+  // The note a link calls, as nodes to show, or null when the target is not a note
+  // (an index entry, a cross-reference): those links still turn to their place.
+  function noteNodesFor(a, root) {
+    if (!root) return null;
+    const fragment = a.dataset.fragment;
+    const target = Array.from(root.querySelectorAll("[id]")).find((n) => n.id === fragment);
+    if (!target) return null;
+    const block = target.closest("p,li,aside,dd,div,blockquote,section,td") || target;
+    if (block === root || block.textContent.length > 6000) return null;
+    const kind = (block.dataset.type || "") + " " + (target.dataset.type || "");
+    const backlink =
+      a.id && Array.from(block.querySelectorAll("a[data-fragment]")).some((l) => l.dataset.fragment === a.id);
+    if (!/footnote|endnote|rearnote|\bnote\b/.test(kind) && !backlink) return null;
+    const nodes = [block];
+    // A long note runs on in paragraphs of the same kind until the next note starts.
+    for (let next = block.nextElementSibling; next && nodes.length < 12; next = next.nextElementSibling) {
+      if (next.tagName !== block.tagName || next.dataset.class !== block.dataset.class) break;
+      if (next.id || next.querySelector("[id]")) break;
+      nodes.push(next);
+    }
+    return nodes.map((n) => {
+      const copy = n.cloneNode(true);
+      copy.hidden = false;
+      copy.removeAttribute("class");
+      for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
+      for (const link of copy.querySelectorAll("a[data-fragment]"))
+        if (link.dataset.fragment === a.id || /backlink/.test(link.dataset.type || "")) {
+          const mark = element("span", link.textContent.trim(), "fn-mark");
+          link.replaceWith(mark);
+        }
+      return copy;
+    });
+  }
+  function placeFootnote(a) {
+    const box = a.getBoundingClientRect(),
+      column = text.getBoundingClientRect();
+    const width = Math.min(460, Math.max(280, column.width));
+    footnote.style.width = width + "px";
+    // Kept over the text column where it fits, so it reads as part of the page.
+    const right = Math.max(column.right, column.left + width);
+    const left = Math.max(12, column.left, Math.min(box.left - 40, right - width, innerWidth - width - 12));
+    footnote.style.left = left + "px";
+    footnote.style.top = "0px";
+    const height = footnote.offsetHeight;
+    const below = box.bottom + 10;
+    footnote.style.top =
+      (below + height < innerHeight - 12 || box.top - height - 10 < 12
+        ? below
+        : box.top - height - 10) + "px";
+  }
+  // Resolves to true when the link was a note and is now shown.
+  async function showFootnote(a, pinned) {
+    const id = a.dataset.chapter;
+    const index = id ? ids.indexOf(id) : chapter;
+    if (index < 0) return false;
+    const nodes = noteNodesFor(a, await chapterDocument(index));
+    if (!nodes) return false;
+    footnote.replaceChildren(...nodes);
+    footnote.hidden = false;
+    footnote.scrollTop = 0;
+    footnoteFor = a;
+    footnotePinned = pinned || footnotePinned;
+    placeFootnote(a);
+    return true;
+  }
+  function hideFootnote() {
+    clearTimeout(footnoteTimer);
+    footnote.hidden = true;
+    footnoteFor = null;
+    footnotePinned = false;
+  }
+  text.addEventListener("mouseover", (e) => {
+    const a = e.target.closest?.("a");
+    if (!maybeNote(a) || a === footnoteFor) return;
+    clearTimeout(footnoteTimer);
+    footnoteTimer = setTimeout(() => {
+      if (!footnotePinned && a.matches(":hover")) showFootnote(a, false);
+    }, 280);
+  });
+  text.addEventListener("mouseout", (e) => {
+    const a = e.target.closest?.("a");
+    if (!a || a !== footnoteFor || footnotePinned) {
+      if (a && a !== footnoteFor) clearTimeout(footnoteTimer);
+      return;
+    }
+    if (footnote.contains(e.relatedTarget)) return;
+    footnoteTimer = setTimeout(() => {
+      if (!footnotePinned && !footnote.matches(":hover")) hideFootnote();
+    }, 300);
+  });
+  footnote.addEventListener("mouseleave", (e) => {
+    if (footnotePinned || e.relatedTarget === footnoteFor) return;
+    footnoteTimer = setTimeout(() => {
+      if (!footnotePinned && !footnoteFor?.matches(":hover")) hideFootnote();
+    }, 300);
+  });
+  footnote.addEventListener("mouseenter", () => clearTimeout(footnoteTimer));
   function chapterPage(data) {
     clearTimeout(saveTimer);
     clearTimeout(foundTimer);
@@ -675,11 +892,10 @@
         if (natural > 0) word.style.transform = "scaleX(" + (Number(word.dataset.width) * width / natural) + ")";
       });
     }
-    // The chapter title is set once, above the text. When the book's own first heading
-    // repeats it, that heading stays in the text (offsets depend on it) but is not shown.
-    const first = text.querySelector("h1,h2,h3");
-    const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-    if (first && norm(first.textContent) === norm(titles[chapter])) first.hidden = true;
+    if (!pdf) opening(titles[chapter]);
+    for (const a of text.querySelectorAll("a[data-fragment]"))
+      if (maybeNote(a)) a.classList.add("note-call");
+    hideFootnote();
     $("nextChapter").hidden = chapter >= ids.length - 1;
     $("end").hidden = $("nextChapter").hidden;
     buildToc();
@@ -776,7 +992,34 @@
     const theme = e.target.closest("[data-theme-id]");
     if (theme && $("aa").contains(theme))
       return post({ action: "look", theme: theme.dataset.themeId });
+    if (!footnote.hidden && !footnote.contains(e.target) && e.target.closest("a") !== footnoteFor)
+      hideFootnote();
+    const inNote = e.target.closest("a");
+    if (inNote && footnote.contains(inNote)) {
+      e.preventDefault();
+      const href = inNote.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(href)) {
+        if (e.isTrusted) post({ action: "external", url: href });
+        return;
+      }
+      const idx = inNote.dataset.chapter ? ids.indexOf(inNote.dataset.chapter) : chapter;
+      hideFootnote();
+      if (idx !== -1) requestChapter(idx, { fragment: inNote.dataset.fragment || "" });
+      return;
+    }
     const a = e.target.closest("a");
+    if (a && text.contains(a) && maybeNote(a)) {
+      e.preventDefault();
+      if (a === footnoteFor && footnotePinned) return hideFootnote();
+      footnotePinned = true;
+      showFootnote(a, true).then((shown) => {
+        if (shown) return;
+        footnotePinned = false;
+        const idx = a.dataset.chapter ? ids.indexOf(a.dataset.chapter) : chapter;
+        if (idx !== -1) requestChapter(idx, { fragment: a.dataset.fragment });
+      });
+      return;
+    }
     if (a && text.contains(a)) {
       e.preventDefault();
       const href = a.getAttribute("href") || "";
@@ -818,6 +1061,11 @@
       }
   });
   reading.addEventListener("scroll", () => {
+    if (!footnote.hidden && footnoteFor) {
+      const box = footnoteFor.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > innerHeight) hideFootnote();
+      else placeFootnote(footnoteFor);
+    }
     if (!marked) tools.hidden = true;
     else hideTools();
     clearTimeout(saveTimer);
@@ -859,6 +1107,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === "escape") {
+      hideFootnote();
       if (openPanel()) showPanel(null);
       hideTools();
       getSelection().removeAllRanges();
@@ -967,6 +1216,7 @@
       document.fonts.ready.then(() => requestAnimationFrame(probe));
     },
     page: chapterPage,
+    peeked,
     command,
     saved(data) {
       // Notes are saved as they are typed, so a save must never disturb the caret.

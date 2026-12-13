@@ -18,7 +18,7 @@ use field::{QueryEvent, QueryField};
 use gpui::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
     FontWeight, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Stateful, Task,
-    UniformListScrollHandle, Window, WindowControlArea, actions, div, prelude::*, px, relative,
+    UniformListScrollHandle, Window, actions, div, prelude::*, px, relative,
     rgb, uniform_list,
 };
 use index::SearchHit;
@@ -1172,10 +1172,9 @@ impl Library {
                     .flex()
                     .items_center()
                     .child(
-                        div()
+                        crate::ui::title_bar_space("title-bar-space-1")
                             .flex_1()
-                            .h_full()
-                            .window_control_area(WindowControlArea::Drag),
+                            .h_full(),
                     )
                     .child(self.side_toggle(skin, cx)),
             )
@@ -1395,10 +1394,9 @@ impl Library {
                     .child(parts::key("⌘K", skin)),
             )
             .child(
-                div()
+                crate::ui::title_bar_space("title-bar-space-2")
                     .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
+                    .h_full(),
             )
             .child(
                 div()
@@ -2093,10 +2091,9 @@ impl Library {
             .pl(px(if side { 20. } else { 84. }))
             .when(!side, |d| d.child(self.side_toggle(skin, cx)))
             .child(
-                div()
+                crate::ui::title_bar_space("title-bar-space-3")
                     .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
+                    .h_full(),
             )
             .child(
                 link("to-library", format!("Library · {}", count(self.tally.all))).on_click(
