@@ -679,22 +679,21 @@
       const b = blocks[i],
         t = alnum(b.textContent);
       if (!t) {
-        if (b.querySelector("img") || b.tagName === "HR" || b.tagName === "IMG") {
-          run.push(b);
-          continue;
-        }
-        if (!b.textContent.trim()) continue;
-        break;
+        // Rules, ornaments and empty spacers between the heading's parts.
+        run.push(b);
+        continue;
       }
       if (!want.includes(t)) break;
       run.push(b);
       covered += t.length;
     }
-    // Trailing rules or ornaments after the last repeated block belong to the text.
-    while (run.length && bare(run[run.length - 1])) {
-      run.pop();
-      i--;
-    }
+    // After the last repeated block, empty spacers go with the heading, but an image
+    // (a frontispiece, a figure) belongs to the text.
+    let end = run.length;
+    while (end && bare(run[end - 1])) end--;
+    while (end < run.length && !run[end].querySelector("img") && run[end].tagName !== "IMG") end++;
+    i -= run.length - end;
+    run.length = end;
     if (want && covered >= want.length / 2) for (const b of run) b.hidden = true;
     else i = 0;
     // Epigraphs: short quoted blocks near the top, each closed by a line that starts
@@ -762,8 +761,19 @@
     const kind = a.dataset.type || "";
     if (/noteref/.test(kind)) return true;
     if (/backlink/.test(kind)) return false;
+    // A mark that opens its paragraph is a note's own number, linking back to the text.
+    const block = a.closest("p,li,div,dd,aside,blockquote,td");
+    if (block) {
+      const before = document.createRange();
+      before.setStart(block, 0);
+      before.setEndBefore(a);
+      if (!before.toString().trim()) return false;
+    }
     const mark = a.textContent.trim();
-    return /^[\[(]?(\d{1,4}|[ivxlc]{1,5}|[a-z]|[*†‡§¶]{1,3})[\])]?\.?$/i.test(mark);
+    if (/^[\[(]?(\d{1,4}|[*†‡§¶]{1,3})[\])]?\.?$/.test(mark)) return true;
+    // Letters and roman numerals are notes only when raised, or "charts 5a–c" would be.
+    const raised = a.closest("sup") || a.querySelector("sup");
+    return !!raised && /^[\[(]?([ivxlc]{1,5}|[a-z])[\])]?$/i.test(mark);
   }
   // The note a link calls, as nodes to show, or null when the target is not a note
   // (an index entry, a cross-reference): those links still turn to their place.
