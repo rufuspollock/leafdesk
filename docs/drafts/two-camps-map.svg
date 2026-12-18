@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-labelledby="t d">
+  <title id="t">Two camps, three homes for your data</title>
+  <desc id="d">A three by three grid. Columns: library or reference manager first, reader first, annotation or notes first. Rows: plain files you control, managed database or folder, vendor cloud. Each cell lists example tools.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #2b2b2b; }
+    .h { font-size: 15px; font-weight: 600; }
+    .r { font-size: 14px; font-weight: 600; fill: #555; }
+    .c { font-size: 15px; }
+    .a { fill: #c8622a; font-weight: 600; }
+    .n { font-size: 12.5px; fill: #777; }
+    .cell { fill: #f4f4f3; }
+    .cellm { fill: #fbeee6; }
+  </style>
+  <rect width="800" height="500" fill="#ffffff"/>
+  <text x="20" y="32" style="font-size:19px;font-weight:700">Two camps, three homes for your data</text>
+
+  <!-- column headers -->
+  <text class="h" x="276" y="78" text-anchor="middle">Library or reference</text>
+  <text class="h" x="276" y="96" text-anchor="middle">manager first</text>
+  <text class="h" x="482" y="87" text-anchor="middle">Reader first</text>
+  <text class="h" x="688" y="78" text-anchor="middle">Annotation or</text>
+  <text class="h" x="688" y="96" text-anchor="middle">notes first</text>
+
+  <!-- row labels -->
+  <text class="r" x="20" y="160">Plain files</text>
+  <text class="r" x="20" y="178">you control</text>
+  <text class="r" x="20" y="280">Managed</text>
+  <text class="r" x="20" y="298">database or folder</text>
+  <text class="r" x="20" y="400">Vendor cloud</text>
+
+  <!-- row 1 -->
+  <rect class="cell" x="176" y="110" width="200" height="110" rx="6"/>
+  <rect class="cell" x="382" y="110" width="200" height="110" rx="6"/>
+  <rect class="cell" x="588" y="110" width="200" height="110" rx="6"/>
+  <text class="c" x="190" y="138"><tspan x="190">JabRef</tspan><tspan x="190" dy="22">Papis</tspan></text>
+  <text class="c" x="396" y="138"><tspan x="396">KOReader</tspan><tspan x="396" dy="22">Foliate</tspan></text>
+  <text class="c" x="602" y="138"><tspan x="602">Highlights</tspan><tspan x="602" dy="22" class="n">(notes inside the PDF)</tspan><tspan x="602" dy="22">Obsidian with PDF++</tspan></text>
+
+  <!-- row 2: managed store, tinted -->
+  <rect class="cellm" x="176" y="230" width="200" height="110" rx="6"/>
+  <rect class="cellm" x="382" y="230" width="200" height="110" rx="6"/>
+  <rect class="cellm" x="588" y="230" width="200" height="110" rx="6"/>
+  <text class="c" x="190" y="258"><tspan x="190" class="a">Zotero</tspan><tspan x="190" dy="22" class="a">calibre</tspan><tspan x="190" dy="22">EndNote</tspan></text>
+  <text class="c" x="396" y="258"><tspan x="396" class="a">Readest</tspan><tspan x="396" dy="22" class="a">Apple Books</tspan><tspan x="396" dy="22">Koodo Reader</tspan><tspan x="396" dy="22">Thorium</tspan></text>
+  <text class="c" x="602" y="258"><tspan x="602">Skim</tspan><tspan x="602" dy="22">Sioyek</tspan></text>
+
+  <!-- row 3 -->
+  <rect class="cell" x="176" y="350" width="200" height="110" rx="6"/>
+  <rect class="cell" x="382" y="350" width="200" height="110" rx="6"/>
+  <rect class="cell" x="588" y="350" width="200" height="110" rx="6"/>
+  <text class="c" x="190" y="378"><tspan x="190">Paperpile</tspan><tspan x="190" dy="22">Mendeley</tspan><tspan x="190" dy="22">ReadCube Papers</tspan></text>
+  <text class="c" x="396" y="378"><tspan x="396">BookFusion</tspan><tspan x="396" dy="22">Kindle</tspan><tspan x="396" dy="22">Google Play Books</tspan></text>
+  <text class="c" x="602" y="378"><tspan x="602">Readwise Reader</tspan><tspan x="602" dy="22">NotebookLM</tspan><tspan x="602" dy="22">Matter</tspan><tspan x="602" dy="22">Instapaper</tspan></text>
+
+  <text class="n" x="20" y="488">Orange names are the four tools this post looks at most closely.</text>
+</svg>
