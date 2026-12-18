@@ -5,15 +5,9 @@ date: 2026-12-18
 draft: true
 ---
 
-## The copyright notice
+## Why I went looking
 
-I read a lot in Apple Books. It is simple and it is beautiful, and for years it has been my default. But here is a small thing that happens every time. I find a sentence I like, I copy it, and I paste it into my notes. What arrives is the sentence, a citation, and a line saying "This material may be protected by copyright."
-
-![TODO: Apple Books paste showing the copyright notice](apple-books-copy-notice.png)
-
-I am not alone in minding this. People on TidBITS have complained about the same pasted notice, and some resort to taking a screenshot and running text recognition on it ([TidBITS](https://talk.tidbits.com/t/copying-from-apple-books/32111)).
-
-The second pain is bigger. There has never been an easy way to get all my highlights out of Apple Books in one go. Users report that bulk export by email stopped working after iOS 16, in threads we could only see in search results. And there are at least five Obsidian plugins whose whole job is importing Apple Books highlights ([ibook](https://community.obsidian.md/plugins/ibook), [Notes Sync](https://community.obsidian.md/plugins/apple-books-notes-sync)). When that many people build the same workaround, the gap is real.
+I read a lot in Apple Books. It is simple and it is beautiful, and for years it has been my default. Its big gap is getting things out. There has never been an easy way to get all my highlights out of Apple Books in one go. Users report that bulk export by email stopped working after iOS 16, in threads we could only see in search results. And there are at least five Obsidian plugins whose whole job is importing Apple Books highlights ([ibook](https://community.obsidian.md/plugins/ibook), [Notes Sync](https://community.obsidian.md/plugins/apple-books-notes-sync)). When that many people build the same workaround, the gap is real.
 
 I also have smaller gripes of my own, and I found no one else complaining about them, so take them as mine. On my phone the books often seem to download again, though an EPUB is small and could easily stay put. And when I try to highlight a phrase inside a passage I have already highlighted, it doesn't really work.
 
@@ -67,7 +61,7 @@ The rest of the field, briefly:
 
 **calibre** is the heavyweight. It is free, open source and still busy, with a release on 4 December 2026 ([repo](https://github.com/kovidgoyal/calibre)). Its bargain is that it owns the folder. It copies each book into its own author and title folders, keeps metadata in its own database, tells you not to add files by hand, and warns against running a sync tool alongside it ([calibre FAQ](https://manual.calibre-ebook.com/faq.html)). It does not sync between devices. Users on Hacker News call it powerful but clunky, dislike that they can't keep their own folder structure, and say it struggles past twenty thousand books ([HN](https://news.ycombinator.com/item?id=38989604), [HN](https://news.ycombinator.com/item?id=38995282), [HN](https://news.ycombinator.com/item?id=38988512)). To its credit, its viewer exports highlights to Markdown ([viewer manual](https://manual.calibre-ebook.com/viewer.html)).
 
-**Apple Books** is the simple, beautiful default, and it is sealed. It syncs free through iCloud across Apple's devices, and it does that well. The pains in the first section all live here: the copy notice, no easy export, and highlights kept in its own files. It doesn't even create real PDF-standard highlights ([Readwise help](https://help.readwise.io/article/119-what-do-i-do-if-my-apple-books-highlights-arent-syncing-on-desktop)). But I want to be fair to it. Its restraint is the thing I admire most in this whole space. It shows you a book and very little else.
+**Apple Books** is the simple, beautiful default, and it is sealed. It syncs free through iCloud across Apple's devices, and it does that well. The pains in the first section all live here: no easy export, and highlights kept in its own files. It doesn't even create real PDF-standard highlights ([Readwise help](https://help.readwise.io/article/119-what-do-i-do-if-my-apple-books-highlights-arent-syncing-on-desktop)). But I want to be fair to it. Its restraint is the thing I admire most in this whole space. It shows you a book and very little else.
 
 **Readest** is the surprise. It already does much of what I wanted. It is open source (AGPL), runs on Mac, Windows, Linux, iOS, Android and the web, and reads EPUB, PDF, MOBI, FB2, CBZ, TXT, HTML and Markdown ([README](https://github.com/readest/readest)). The project only started in October 2024 and it ships constantly: version 0.12.26 came out on 26 November 2026, and it has 27.3k stars on GitHub ([GitHub](https://github.com/readest/readest/releases)). App Store reviewers give it 4.5 stars and praise its typography controls ([App Store](https://apps.apple.com/us/app/readest-ebook-reader/id6738622779)).
 
@@ -79,7 +73,7 @@ This is the one app we tried hands-on, first in its web app and then in the desk
 
 - **It reads a folder in place.** Import from a folder has a "Read books in place" option. With it ticked, the book stayed where it was, and Readest kept only a small settings file of its own for it. The folder showed up as a group in the library. One catch: the import dialog skips files under 20 KB by default, without saying so.
 - **A highlight inside a highlight works.** A second selection inside an existing highlight got the normal menu and was saved as its own note. This is exactly the thing I miss in Apple Books.
-- **Copy is clean.** Copying a sentence put exactly that sentence on the clipboard, with no citation and no notice.
+- **Copy is clean.** Copying a sentence put exactly that sentence on the clipboard, nothing added.
 - **Export is good.** One menu item gives a Markdown page with the title, author, chapter headings, each highlight as a quote and the note beneath it. You can switch fields off, filter by colour, or supply your own template. Each highlight links back to the passage, but the link points at Readest.
 
 ![Readest's reader with a green highlight inside a yellow one and the notes list beside it.](../../research/trials/readest-2026-12-12/reader-nested-highlights.jpg)
