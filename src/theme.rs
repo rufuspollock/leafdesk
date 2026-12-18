@@ -11,7 +11,10 @@ pub const MONO: &str = include_str!("../assets/themes/mono.theme");
 const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
-const PREVIOUS: [(&str, &str); 1] = [("margin", include_str!("../assets/themes/previous/margin-1.theme"))];
+const PREVIOUS: [(&str, &str); 2] = [
+    ("margin", include_str!("../assets/themes/previous/margin-1.theme")),
+    ("margin", include_str!("../assets/themes/previous/margin-2.theme")),
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Colors {
@@ -124,7 +127,7 @@ impl Theme {
             rule: 0xdddddd,
             ink: 0x1f3fa8,
             tick: 0x1f3fa8,
-            wash: 0xfbd39b,
+            wash: 0xfde3bf,
             wash_soft: 0xeef1fb,
             select: 0xb9c8f5,
             warn: 0x8a5a00,
@@ -467,10 +470,10 @@ mod tests {
     fn an_unedited_copy_of_an_older_built_in_theme_is_updated() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("themes")).unwrap();
-        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[0].1).unwrap();
+        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[1].1).unwrap();
         std::fs::write(dir.path().join("themes/mono.theme"), "name: Mine\n").unwrap();
         let look = Look::load(dir.path());
-        assert_eq!(look.themes[0].light.wash, 0xfbd39b);
+        assert_eq!(look.themes[0].light.wash, 0xfde3bf);
         // An edited copy is the reader's own and stays as it is.
         assert_eq!(look.themes[1].name.as_ref(), "Mine");
     }
@@ -483,7 +486,7 @@ mod tests {
         );
         assert_eq!(theme.name.as_ref(), "Mine");
         assert_eq!(theme.light.ink, 0xaa0000);
-        assert_eq!(theme.light.wash, 0xfbd39b);
+        assert_eq!(theme.light.wash, 0xfde3bf);
         assert_eq!(theme.dark.paper, 0x17181b);
         assert_eq!(theme.read.as_ref(), "Literata");
     }
