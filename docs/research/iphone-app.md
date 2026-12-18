@@ -135,7 +135,7 @@ So the enrolment does not block building or using the app; it blocks comfortable
 
 | Piece | Rough size |
 | --- | --- |
-| **Step zero, desktop:** safe merging of notes (done 18 December 2026); automatic sync of the library on the Mac, with its edge cases | 1–2 weeks left |
+| **Step zero, desktop:** safe merging of notes and automatic sync of the library on the Mac (both done 18 December 2026) | done |
 | **Step one, read-only phone:** split out `leafdesk-core`, the Swift bridge, Git copy and pull, Drive sign-in and fetch, Home, the reading page in a native shell, offline books, sync status | about 3 weeks |
 | **Step two, writing:** highlight and note, two-way sync on the phone, position that follows, failure recovery | 3–4 weeks |
 | Living with it, polish, page turns, iPad basics | 2–4 weeks |
@@ -154,8 +154,8 @@ The hardest parts, in order:
 
 - **Where the phone gets the book files.** The real choice is between "keep Drive and risk a weekly Google sign-in" and "move the master copy of the files to R2, with no sign-in on the phone". Recommended: keep Drive and test the sign-in in step one; move to R2 only if it nags.
 - **Identical reading page or a more native one.** Recommended: the desktop's page, so highlights match exactly and the look is the same; accept scrolling first and page turns later. The alternative is Readium's more native page turning, with the risk of highlights landing in slightly the wrong place.
-- **Automatic Git sync on the Mac.** The plan has the desktop commit and push notes on its own, which changes how Rufus uses the library repository today.
-- **When, and whether to start before the enrolment.** The roadmap puts iPhone under Later, after replacing Zotero. The merge fix from step zero is done; automatic sync on the Mac is the rest of it. Starting the phone app on free 7-day installs is possible; it is pleasanter once the Datopian account allows TestFlight.
+- **Automatic Git sync on the Mac.** Agreed and built on 18 December 2026 (`leaf-42u.2`, [docs/library-and-sync.md](../library-and-sync.md)); `leafdesk sync off` turns it off.
+- **When, and whether to start before the enrolment.** The roadmap puts iPhone under Later, after replacing Zotero. Step zero, the merge fix and automatic sync on the Mac, is done. Starting the phone app on free 7-day installs is possible; it is pleasanter once the Datopian account allows TestFlight.
 
 ## Sources not checked first-hand
 

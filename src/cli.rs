@@ -41,6 +41,9 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk markdown PATH    Write a reading copy to standard output
   leafdesk notes PATH       Write quoted passages and notes as Markdown
   leafdesk anki PATH        Export written notes as two-column Anki TSV
+  leafdesk sync [on | off | resume]
+                            Send and fetch the library's notes and records through its Git
+                            remote now; the app also does this on its own
   leafdesk notes-convert PATH
                             Write Markdown notes from older JSON-LD files (kept untouched)
 
@@ -169,6 +172,62 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                     hit.path.display(),
                     hit.snippet.trim()
                 )?;
+            }
+        }
+        Some("sync") => {
+            let root = library::capture::vault_root()?;
+            match args.get(1).and_then(|a| a.to_str()) {
+                Some("off") => {
+                    crate::sync::set_enabled(false)?;
+                    writeln!(
+                        output,
+                        "Leafdesk will not sync the library on this machine."
+                    )?;
+                }
+                Some("on") => {
+                    crate::sync::set_enabled(true)?;
+                    writeln!(output, "Leafdesk will sync the library on this machine.")?;
+                }
+                Some("resume") => {
+                    crate::sync::resume(&root)?;
+                    writeln!(
+                        output,
+                        "Syncing can start again. Run leafdesk sync to sync now."
+                    )?;
+                }
+                Some(other) => bail!("Unknown sync option {other}. Use on, off or resume."),
+                None => {
+                    ensure!(
+                        root.join(".git").exists(),
+                        "{} is not a Git repository, so there is nothing to sync.",
+                        root.display()
+                    );
+                    let report = crate::sync::sync(&root)?;
+                    let mut said = Vec::new();
+                    if report.committed {
+                        said.push("committed changes".to_owned());
+                    }
+                    if !report.changed.is_empty() {
+                        said.push(format!("brought in {} changed files", report.changed.len()));
+                    }
+                    if report.pushed {
+                        said.push("sent them".to_owned());
+                    }
+                    if !report.remote {
+                        said.push("(no remote, so nothing was sent)".to_owned());
+                    }
+                    if said.is_empty() {
+                        writeln!(output, "The library is already in sync.")?;
+                    } else {
+                        writeln!(output, "Synced: {}.", said.join(", "))?;
+                    }
+                    if !crate::sync::enabled() {
+                        writeln!(
+                            output,
+                            "The app does not sync on its own here (leafdesk sync on)."
+                        )?;
+                    }
+                }
             }
         }
         Some("notes-convert") => crate::notes::cli(&args[1..], &mut output)?,

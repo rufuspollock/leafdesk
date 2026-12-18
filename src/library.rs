@@ -482,6 +482,12 @@ impl Library {
         self.read(cx);
         cx.notify();
     }
+    /// Records may have arrived from another device: index the library's folders again, as
+    /// at launch, and read the shelf.
+    pub fn arrived(&mut self, cx: &mut Context<Self>) {
+        self.initial_load = true;
+        self.read(cx);
+    }
     /// Reads the shelf, the counts and the reader's marks again. Called when anything on
     /// disk may have changed: a folder soaked up, a note written, a book opened.
     pub fn take_keys(&mut self, cx: &mut Context<Self>) {

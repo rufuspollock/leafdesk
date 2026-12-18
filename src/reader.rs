@@ -24,6 +24,8 @@ pub enum ReaderEvent {
         theme: Option<String>,
         mode: Option<crate::theme::Mode>,
     },
+    /// A note was added, changed or removed, so the library has something to send.
+    NotesChanged,
 }
 impl EventEmitter<ReaderEvent> for Reader {}
 
@@ -155,6 +157,38 @@ impl Reader {
         };
         reader.stir(cx);
         reader
+    }
+    /// Shows notes another device sent, when a sync changed this book's notes files. The
+    /// reading position stays where it is: this is the book being read here and now.
+    pub fn notes_arrived(&mut self, changed: &[PathBuf], cx: &mut Context<Self>) {
+        let page = crate::store::write_path(&self.book);
+        let mine = [crate::notes::locator_path(&page), page];
+        let same = |a: &PathBuf, b: &PathBuf| {
+            a == b
+                || a.canonicalize()
+                    .ok()
+                    .is_some_and(|a| b.canonicalize().ok() == Some(a))
+        };
+        if !changed.iter().any(|c| mine.iter().any(|m| same(c, m))) {
+            return;
+        }
+        let Ok(mut fresh) = State::load(&self.book) else {
+            return;
+        };
+        let Some(state) = self.state.as_mut() else {
+            return;
+        };
+        if fresh.notes == state.notes {
+            return;
+        }
+        // Keep this Mac's place: a save from here should not move it to the other device's.
+        fresh.keep_position(state.position);
+        *state = fresh;
+        let notes = json!({"id":null,"notes":state.notes});
+        if self.ready {
+            self.eval("saved", notes);
+        }
+        cx.notify();
     }
     pub fn is_paper(&self) -> bool {
         self.book.format == "PDF"
@@ -400,6 +434,7 @@ impl Reader {
                 } else {
                     let data = json!({"id":saved_id,"notes":state.notes});
                     self.eval("saved", data);
+                    cx.emit(ReaderEvent::NotesChanged);
                     cx.notify();
                 }
             }
@@ -420,6 +455,7 @@ impl Reader {
                 } else {
                     let data = json!({"id":null,"notes":state.notes});
                     self.eval("saved", data);
+                    cx.emit(ReaderEvent::NotesChanged);
                     cx.notify();
                 }
             }

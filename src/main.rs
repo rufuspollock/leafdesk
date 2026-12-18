@@ -8,6 +8,7 @@ mod reader;
 mod remote;
 mod storage;
 mod store;
+mod sync;
 mod theme;
 mod zotero;
 
@@ -87,6 +88,20 @@ struct Desk {
     opening: Option<String>,
     /// The find bar was opened over a book; closing it goes back to the page.
     find_over_book: bool,
+    _activation: Subscription,
+    sync: SyncState,
+}
+
+/// Where syncing the library repository has got to; see sync.rs.
+#[derive(Default)]
+struct SyncState {
+    running: bool,
+    /// Something asked for a round while one was running.
+    again: bool,
+    last: Option<std::time::Instant>,
+    /// Counts note saves, so only the last of a quick run of them starts a round.
+    saves: u64,
+    last_error: Option<String>,
 }
 
 impl Desk {
@@ -108,6 +123,11 @@ impl Desk {
             let dark = is_dark(window.appearance());
             this.change_look(cx, |look| look.system_dark = dark);
         });
+        // Coming back to the window brings in what other devices sent; leaving it sends
+        // what was written here.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            this.sync_library(!window.is_window_active(), cx);
+        });
         let mut desk = Self {
             library,
             reader: None,
@@ -122,7 +142,10 @@ impl Desk {
             show_library: true,
             opening: None,
             find_over_book: false,
+            _activation: activation,
+            sync: SyncState::default(),
         };
+        desk.sync_library(true, cx);
         #[cfg(target_os = "macos")]
         remote::start(window, cx);
         match initial {
@@ -173,6 +196,87 @@ impl Desk {
         }
         String::new()
     }
+    /// A note was saved: sync a few seconds later, once a run of edits has settled.
+    fn notes_saved(&mut self, cx: &mut Context<Self>) {
+        self.sync.saves += 1;
+        let saves = self.sync.saves;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(10))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.sync.saves == saves {
+                    this.sync_library(true, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// One round of syncing the library repository in the background. `now` skips the wait
+    /// that keeps coming back to the window from syncing more than once a minute.
+    fn sync_library(&mut self, now: bool, cx: &mut Context<Self>) {
+        if !sync::enabled() {
+            return;
+        }
+        let Ok(root) = library::capture::vault_root() else {
+            return;
+        };
+        if !root.join(".git").exists() {
+            return;
+        }
+        if self.sync.running {
+            self.sync.again = true;
+            return;
+        }
+        if !now
+            && self
+                .sync
+                .last
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(60))
+        {
+            return;
+        }
+        self.sync.running = true;
+        self.sync.last = Some(std::time::Instant::now());
+        let work = cx
+            .background_executor()
+            .spawn(async move { sync::sync(&root) });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.sync.running = false;
+                match result {
+                    Ok(report) => {
+                        if this.sync.last_error.take().is_some() {
+                            this.say("The library is in sync again.".into(), cx);
+                        }
+                        if !report.changed.is_empty() {
+                            if let Some(reader) = &this.reader {
+                                reader.update(cx, |reader, cx| {
+                                    reader.notes_arrived(&report.changed, cx)
+                                });
+                            }
+                            this.library.update(cx, |library, cx| library.arrived(cx));
+                        }
+                    }
+                    Err(error) => {
+                        let text = format!("Couldn’t sync the library. {error:#}");
+                        // Said once, not every time the window comes back.
+                        if this.sync.last_error.as_ref() != Some(&text) {
+                            this.say(text.clone(), cx);
+                            this.sync.last_error = Some(text);
+                        }
+                    }
+                }
+                if std::mem::take(&mut this.sync.again) {
+                    this.sync_library(true, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     fn say(&mut self, text: String, cx: &mut Context<Self>) {
         self.library.update(cx, |library, cx| library.say(text, cx));
     }
@@ -346,6 +450,7 @@ impl Desk {
                                         });
                                     });
                                 }
+                                reader::ReaderEvent::NotesChanged => this.notes_saved(cx),
                                 reader::ReaderEvent::Look { theme, mode } => {
                                     let (theme, mode) = (theme.clone(), *mode);
                                     this.change_look(cx, |look| {

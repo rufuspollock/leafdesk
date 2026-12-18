@@ -341,6 +341,13 @@ impl State {
         })
     }
 
+    /// Sets the position without counting it as moved, so the next save leaves the position
+    /// on disk alone unless the reader moves again.
+    pub fn keep_position(&mut self, position: Position) {
+        self.position = position;
+        self.baseline.get_mut().position = position;
+    }
+
     pub fn save(&self, book: &Book) -> Result<()> {
         let mut baseline = self.baseline.borrow_mut();
         if self.notes == baseline.notes && self.position == baseline.position {
