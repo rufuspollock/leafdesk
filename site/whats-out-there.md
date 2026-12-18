@@ -2,7 +2,6 @@
 title: "What's out there for reading and keeping books and papers (2026)"
 description: "A first-person tour of the apps for keeping and reading books and papers, from Zotero to Apple Books to Readest: what each does well, what it costs, and where your highlights end up."
 date: 2026-12-18
-draft: true
 ---
 
 ## Why I went looking
@@ -29,13 +28,13 @@ There is a second question that matters as much: where do your files and your hi
 
 Put those two questions together and you get a simple map. I've added a third column for annotation and note tools, which sit around the two camps.
 
-![A three by three map of reading and library tools. Columns: library or reference manager first, reader first, annotation or notes first. Rows: plain files you control, managed database or folder, vendor cloud.](two-camps-map.svg)
+![A three by three map of reading and library tools. Columns: library or reference manager first, reader first, annotation or notes first. Rows: plain files you control, managed database or folder, vendor cloud.](/assets/whats-out-there/two-camps-map.svg)
 
 The thing that struck me most is in that middle row. Almost every capable tool keeps your highlights in a store of its own and hands you copies. Zotero keeps annotations in its SQLite database, not in the PDF ([Zotero KB](https://www.zotero.org/support/kb/annotations_in_database)). Apple Books keeps them in SQLite files inside its app container ([notate](https://github.com/ebinjosey/notate)). Readest keeps them in its library entries, which sync through a Readest account ([Readest sync docs](https://readest.com/docs/sync#how-it-works)). The tools in the top row, which do keep plain files, tend to be limited in other ways: Papis is command-line only, KOReader is built for e-ink devices, and Foliate runs only on Linux ([Papis](https://github.com/papis/papis), [KOReader](https://github.com/koreader/koreader), [Foliate](https://johnfactotum.github.io/foliate/)).
 
 ## The reference-manager end: Zotero and friends
 
-![The Hound of the Baskervilles open in Zotero 7's EPUB reader.](../../research/screenshots/zotero.webp)
+![The Hound of the Baskervilles open in Zotero 7's EPUB reader.](/assets/whats-out-there/zotero.webp)
 
 *Zotero 7's EPUB reader, from the [Zotero blog](https://www.zotero.org/blog/zotero-7/).*
 
@@ -65,7 +64,7 @@ The rest of the field, briefly:
 
 **Readest** is the surprise. It already does much of what I wanted. It is open source (AGPL), runs on Mac, Windows, Linux, iOS, Android and the web, and reads EPUB, PDF, MOBI, FB2, CBZ, TXT, HTML and Markdown ([README](https://github.com/readest/readest)). The project only started in October 2024 and it ships constantly: version 0.12.26 came out on 26 November 2026, and it has 27.3k stars on GitHub ([GitHub](https://github.com/readest/readest/releases)). App Store reviewers give it 4.5 stars and praise its typography controls ([App Store](https://apps.apple.com/us/app/readest-ebook-reader/id6738622779)).
 
-![Readest's library with six sample books.](../../research/trials/readest-2026-12-12/library.jpg)
+![Readest's library with six sample books.](/assets/whats-out-there/library.jpg)
 
 *Readest's library: a cover grid with search, import and view controls in one top bar.*
 
@@ -76,11 +75,11 @@ This is the one app we tried hands-on, first in its web app and then in the desk
 - **Copy is clean.** Copying a sentence put exactly that sentence on the clipboard, nothing added.
 - **Export is good.** One menu item gives a Markdown page with the title, author, chapter headings, each highlight as a quote and the note beneath it. You can switch fields off, filter by colour, or supply your own template. Each highlight links back to the passage, but the link points at Readest.
 
-![Readest's reader with a green highlight inside a yellow one and the notes list beside it.](../../research/trials/readest-2026-12-12/reader-nested-highlights.jpg)
+![Readest's reader with a green highlight inside a yellow one and the notes list beside it.](/assets/whats-out-there/reader-nested-highlights.jpg)
 
 *A green highlight inside a yellow one, with both listed in the notes sidebar.*
 
-![The export dialog with Markdown source preview.](../../research/trials/readest-2026-12-12/export-markdown.jpg)
+![The export dialog with Markdown source preview.](/assets/whats-out-there/export-markdown.jpg)
 
 *Readest's export dialog: Markdown, plain text or JSON, with fields to switch off and a custom template.*
 
@@ -148,4 +147,4 @@ Looking across all of this, the features I want exist. They are just spread acro
 
 What I want is the combination with the restraint kept. Simple but powerful, an Apple approach: a better iBooks. Few options, and none of them up front; if you need to do something unusual you can, but it stays out of the way. My notes as plain Markdown beside the books, as the record itself rather than an export. And a way to bring my Zotero library across, so I can stop paying for storage. When I borrow a feature from a fuller app, I want to borrow what it achieves and leave the extra choices behind.
 
-So I have started building one for myself. Leafdesk is my own prototype: a Mac reader that opens books and papers where they already sit and keeps every note as Markdown beside the book, with a Zotero import. It is built for my use first, it is rough, and I am not promising anything about where it goes. If you are curious, it is [here](../../site/index.md) (TODO: final link).
+So I have started building one for myself. Leafdesk is my own prototype: a Mac reader that opens books and papers where they already sit and keeps every note as Markdown beside the book, with a Zotero import. It is built for my use first, it is rough, and I am not promising anything about where it goes. It already brings across my Apple Books highlights, each in its place in the book: the importer I said you could now build yourself. If you are curious, [it is here](/).
