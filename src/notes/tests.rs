@@ -770,3 +770,142 @@ fn a_git_repository_is_told_how_to_merge_notes_without_being_asked() {
     save_note_in(own.path());
     assert_eq!(attributes(own.path()).unwrap(), theirs);
 }
+
+/// Merges two devices' versions of one book's notes with real Git and the attributes a
+/// managed library is given. `None` when Git is not available.
+fn git_merge(
+    base: &(String, String),
+    ours: &(String, String),
+    theirs: &(String, String),
+) -> Option<(tempfile::TempDir, PathBuf)> {
+    let repo = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(repo.path())
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    let page = repo.path().join("b.md.notes.md");
+    let commit = |files: &(String, String)| {
+        fs::write(&page, &files.0).unwrap();
+        fs::write(locator_path(&page), &files.1).unwrap();
+        git(&["add", "-A"]) && git(&["commit", "-qm", "notes"])
+    };
+    if !git(&["init", "-q", "-b", "desk"]) {
+        eprintln!("git is not available; merge check skipped");
+        return None;
+    }
+    fs::write(
+        repo.path().join(".gitattributes"),
+        "*.notes.md merge=union\n*.notes.jsonl merge=union\n",
+    )
+    .unwrap();
+    assert!(commit(base));
+    assert!(git(&["checkout", "-qb", "phone"]) && commit(theirs));
+    assert!(git(&["checkout", "-q", "desk"]) && commit(ours));
+    assert!(
+        git(&["merge", "-q", "phone", "-m", "merge"]),
+        "the merge must not conflict"
+    );
+    Some((repo, page))
+}
+
+/// Opens a composed pair of files, changes it as a device would, and composes it again.
+fn edit(files: &(String, String), change: impl FnOnce(&mut Doc)) -> (String, String) {
+    let mut doc = assemble(Some(&files.0), &files.1).unwrap();
+    change(&mut doc);
+    compose(&doc, &meta())
+}
+
+#[test]
+fn a_highlight_removed_on_one_device_stays_removed_after_a_merge() {
+    let (kept, gone, added) = (
+        note("kept on both", "a comment"),
+        note("removed on the phone", "its comment"),
+        note("added at the desk", ""),
+    );
+    let base = compose(
+        &Doc::new(vec![kept.clone(), gone.clone()], Position::default()),
+        &meta(),
+    );
+    // The phone removes the last highlight while the desk adds one after it, so the two
+    // changes touch neighbouring lines and Git's union keeps both sides.
+    let theirs = edit(&base, |doc| doc.notes.retain(|n| n.id != gone.id));
+    let ours = edit(&base, |doc| doc.notes.push(added.clone()));
+    let Some((_repo, page)) = git_merge(&base, &ours, &theirs) else {
+        return;
+    };
+    let doc = load(&page).unwrap().unwrap();
+    assert_eq!(doc.notes, vec![kept.clone(), added.clone()]);
+    // The next save tidies the quotation Git brought back off the page.
+    save(&doc, &meta(), &page).unwrap();
+    let text = fs::read_to_string(&page).unwrap();
+    assert!(!text.contains("removed on the phone"), "{text}");
+    assert!(!text.contains("its comment"), "{text}");
+    assert!(text.contains("kept on both") && text.contains("added at the desk"));
+    assert_eq!(load(&page).unwrap().unwrap().notes, vec![kept, added]);
+}
+
+#[test]
+fn a_stale_reading_position_never_wins_a_merge() {
+    let (first, second) = (note("first", ""), note("second", ""));
+    let at = |offset| Position { chapter: 1, offset };
+    let base = compose(
+        &Doc::new(vec![first.clone(), second.clone()], at(0.1)),
+        &meta(),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    // The desk reads on; the phone, still at the old place, only removes a highlight.
+    let ours = edit(&base, |doc| doc.position = at(0.9));
+    let theirs = edit(&base, |doc| doc.notes.retain(|n| n.id != first.id));
+    let Some((_repo, page)) = git_merge(&base, &ours, &theirs) else {
+        return;
+    };
+    let doc = load(&page).unwrap().unwrap();
+    assert_eq!(doc.position, at(0.9));
+    assert_eq!(doc.notes, vec![second]);
+}
+
+#[test]
+fn reading_position_keeps_fields_this_leafdesk_does_not_know() {
+    let base = compose(&Doc::new(vec![], Position::default()), &meta());
+    let locators = base
+        .1
+        .replace("{\"position\":{", "{\"position\":{\"device\":\"phone\",");
+    assert!(locators.contains("\"device\""));
+    let (_, again) = compose(&assemble(Some(&base.0), &locators).unwrap(), &meta());
+    assert!(again.contains("\"device\":\"phone\""), "{again}");
+}
+
+#[test]
+fn turning_no_pages_leaves_the_time_on_the_position_alone() {
+    let base = compose(
+        &Doc::new(vec![note("one", "")], Position::default()),
+        &meta(),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let again = edit(&base, |doc| doc.notes.push(note("two", "")));
+    let line = |files: &(String, String)| files.1.lines().nth(1).unwrap().to_owned();
+    assert_eq!(line(&base), line(&again));
+    assert!(line(&base).contains("\"at\":"));
+}
+
+#[test]
+fn a_note_put_back_in_the_app_is_not_held_back_by_its_removal() {
+    let one = note("one", "");
+    let base = compose(&Doc::new(vec![one.clone()], Position::default()), &meta());
+    let without = edit(&base, |doc| doc.notes.clear());
+    assert!(without.1.contains("\"removed\""));
+    assert!(
+        assemble(Some(&without.0), &without.1)
+            .unwrap()
+            .notes
+            .is_empty()
+    );
+    let back = edit(&without, |doc| doc.notes.push(one.clone()));
+    assert!(!back.1.contains("\"removed\""));
+    assert_eq!(assemble(Some(&back.0), &back.1).unwrap().notes, vec![one]);
+}

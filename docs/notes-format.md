@@ -41,7 +41,7 @@ Rules that follow from this:
 
 ```json
 {"leafdesk":"locators/1","source":"garden.epub","edition":"4be1…"}
-{"position":{"chapter":2,"offset":0.51}}
+{"position":{"chapter":2,"offset":0.51,"at":1766091600000}}
 {"tag":"6f1c2a9e","id":"urn:uuid:6f1c2a9e-…","chapter":"ch02.xhtml","start":1520,"end":1561,"exact":"a garden is a slow argument with the weather","prefix":"She said that ","suffix":" and left."}
 ```
 
@@ -66,7 +66,12 @@ Copy or move the two files together. If the page is lost, the quotations and the
 
 ## Two devices
 
-Both files merge line by line. Left to itself Git would stop with a conflict when two devices have each added notes to the same book, so Leafdesk tells it to keep both sides: the first time it saves notes inside a Git repository it adds a few lines to that repository's `.gitattributes` (`*.notes.md merge=union` and the like). You do not have to do anything, the change shows up in `git status` like any other, and a rule you have already written for notes files is left alone. Notes added on two devices then both survive. If the same comment was edited on both, both wordings are kept under the quotation for you to tidy. If two reading positions arrive, the later line wins. Known flaw, found on 18 December 2026: where the two devices changed nearby lines, union keeps both sides, so a highlight deleted on one device can come back, and a stale reading position can end up as the later line and win. A merge that understands notes is planned (Beads `leaf-42u.1`, [docs/research/iphone-app.md](research/iphone-app.md)).
+Both files merge line by line. Left to itself Git would stop with a conflict when two devices have each added notes to the same book, so Leafdesk tells it to keep both sides: the first time it saves notes inside a Git repository it adds a few lines to that repository's `.gitattributes` (`*.notes.md merge=union` and the like). You do not have to do anything, the change shows up in `git status` like any other, and a rule you have already written for notes files is left alone. Notes added on two devices then both survive. If the same comment was edited on both, both wordings are kept under the quotation for you to tidy. Union has a catch: where the two devices changed nearby lines it keeps both sides, which could bring back a highlight one device had removed, or leave an old reading position as the later line. Since 18 December 2026 Leafdesk reads the merged files with that in mind:
+
+- **A removed highlight stays removed.** Removing a highlight in the app leaves a small line in the locator file, `{"removed":{"id":"urn:uuid:…","tag":"6f1c2a9e","at":1766091600000}}`. If a merge brings the highlight's old line back, this line wins, and the next save cuts the quotation and comment Git put back on the page. Adding the same note again in the app clears it. A highlight you delete by editing the page works as before and leaves no such line.
+- **The newest reading position wins.** The position line carries `at`, the time it was set in milliseconds since 1970, and the time changes only when the position does, so a device that did not read on never outranks one that did. Of two positions without a time (files written earlier), the later line wins. Fields of the position line Leafdesk does not know are kept.
+
+Both are plain lines a Leafdesk from before them keeps without complaint.
 
 ## Earlier formats
 

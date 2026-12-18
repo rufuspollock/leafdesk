@@ -6,7 +6,7 @@ Research and recommendation, 18 December 2026. Question: how would Rufus build a
 
 - **A native iPhone app that reuses the desktop's reading page and its Rust engine.** The desktop already shows books in an Apple web view running its own page script. The phone app wraps that same page in a native SwiftUI shell, and calls the desktop's Rust code (library, notes format, sync) compiled for iOS. Highlights then land in exactly the same place on both devices, and the themes come for free. GPUI, the desktop's interface toolkit, does not run on iOS.
 - **Sync the same two things the desktop uses: the library's Git repository for records and notes, and Google Drive for the book files.** The phone keeps its own copy of the repository. Book files come down when opened and are checked against the fingerprint in each record. No iCloud, no Leafdesk account.
-- **Fix how two devices merge notes first, on the desktop.** Today's rule (Git's "union" merge) can bring back a deleted highlight and can move your place back to a stale position. This already affects two Macs. The fix is a merge that understands notes, written once in the shared Rust code.
+- **How two devices merge notes is fixed first, on the desktop.** Git's "union" merge could bring back a deleted highlight and move your place back to a stale position, between two Macs as much as with a phone. Fixed on 18 December 2026 (`leaf-42u.1`): Leafdesk now reads the merged files with that in mind.
 - **Ship in two steps.** First a read-only phone app in about three weeks: see the library, read, see your highlights, keep your place on the phone. Then writing: highlights and notes that sync both ways. The full first version is more like ten to fourteen weeks for one person working with agents.
 - **It can start before the Apple enrolment lands.** A free Apple ID puts it on Rufus's phone, but the install lapses every 7 days and has to be redone from Xcode on the Mac. TestFlight and longer installs wait for the Datopian enrolment (Beads `leaf-m4n.2`).
 
@@ -50,7 +50,7 @@ A cheaper stopgap already in Beads is to read on the phone with Readest against 
 
 | Option | Keeps plain files | Offline | Two devices editing one book | Works with a Windows desktop later | Needs the paid Apple account |
 | --- | --- | --- | --- | --- | --- |
-| **Git (records and notes)** | Yes: the same repository | Full local copy | A note-aware merge in the shared code (see below) | Yes | No |
+| **Git (records and notes)** | Yes: the same repository | Full local copy | Union merge, read with care by the shared code (see below) | Yes | No |
 | **Google Drive (books)** | Yes: the files already there | App's own cache | Books are not edited | Yes | No |
 | iCloud Drive folder | Yes | Good, but iCloud evicts files | Conflict copies to resolve | Poor | Yes |
 | CloudKit (Apple's database) | No | Good | You write the merge | Only through Apple's web service | Yes |
@@ -67,21 +67,21 @@ A cheaper stopgap already in Beads is to read on the phone with Readest against 
 
 ### Conflicts: the same book annotated on both
 
-**The union rule is not safe enough, and this is a bug today.** Git's union merge keeps every line from both sides wherever the two sides changed nearby lines. Tested on 18 December 2026 in a scratch repository with the library's own `.gitattributes`:
+**The union rule was not safe enough on its own; fixed on 18 December 2026.** Git's union merge keeps every line from both sides wherever the two sides changed nearby lines. Tested on 18 December 2026 in a scratch repository with the library's own `.gitattributes`:
 
 - One device deletes the last highlight while the other adds a new one: the deleted highlight comes back.
 - One device deletes a highlight while the other only moves on in the book: the merged locator file holds both position lines, with the stale one second. The reader takes the later line ([src/notes.rs](../../src/notes.rs), "The later line wins"), so your place jumps back to where the other device was.
 
-So the position line, which changes almost every session, makes collisions routine. The same happens between two Macs today.
+So the position line, which changes almost every session, made collisions routine, between two Macs as much as with a phone.
 
-**The fix: merge notes as notes.** The shared Rust code compares the common ancestor, this device's version and the other device's version note by note (each highlight has an id): a highlight deleted on one side stays deleted unless the other side edited it; a highlight added on either side is kept; a comment edited on both keeps both wordings, as now; the position carries a time and a device name and the newest wins, but the app asks rather than jumping backwards. The desktop's careful line-by-line save of the notes page (`notes::save`) already does most of the work of applying such a result. The union rule stays as the fallback for when Rufus runs Git by hand.
+**The fix, done on 18 December 2026 (Beads `leaf-42u.1`): read the merged files with union in mind.** A first idea was a merge driver that compares the files note by note, but a custom driver needs setting up in each copy of the repository, and without it Git falls back to conflict markers, which is worse than union for a hand-run `git pull`. So union stays, and Leafdesk reads what it produces correctly. Removing a highlight in the app leaves a small "removed" line in the locator file that beats any copy of the highlight a merge brings back, and the next save tidies the page. The reading position carries the time it was set, changed only when the position moves, and the newest wins. Both lines are ones an older Leafdesk keeps without complaint, and libgit2's built-in union driver gives the phone the same result. Tests merge with real Git and reproduce both cases ([docs/notes-format.md](../notes-format.md), Two devices). Still to do on the phone: never jump backwards without asking.
 
 **Other cases the sync must handle**, each a short test:
 
 - An app killed during a merge leaves Git's lock or half-merge files; the app clears them at launch and retries.
 - If the remote history is rewritten, local notes go to a rescue branch and the app takes a fresh copy. It never forces.
 - An interrupted push is safe: Git updates the remote all at once or not at all.
-- A phone offline for weeks merges like any other; the note-aware merge does not care how far apart the two sides are.
+- A phone offline for weeks merges like any other; removal lines and position times do not care how far apart the two sides are.
 - Format changes: an older build reading a newer notes format must leave unknown fields alone, not refuse the file or strip them. Today `notes::compose` rewrites the position line from its own fields, so new position fields would be lost by an old desktop.
 - The desktop's own side: an open book must pick up notes pulled in while it is open, and must not overwrite a pulled position with its next save; automatic commits must cover only notes and records Leafdesk wrote, not half-finished hand edits or imports; and a record renamed on the Mac while the phone adds notes under the old name must not split a book's notes.
 
@@ -111,7 +111,7 @@ So the position line, which changes almost every session, makes collisions routi
 
 **What to share from Rust.** Mozilla's UniFFI generates the Swift side of the bridge; Firefox for iOS and Bitwarden ship with it ([uniffi-rs](https://github.com/mozilla/uniffi-rs); [application-services](https://github.com/mozilla/application-services); [Bitwarden sdk](https://github.com/bitwarden/sdk-internal)).
 
-- Share: reading records and collections, the library index, the notes page and locator file, the note-aware merge, Git sync, fetching files with fingerprint checks, and the chapter HTML the reading page shows.
+- Share: reading records and collections, the library index, the notes page and locator file with their merge rules, Git sync, fetching files with fingerprint checks, and the chapter HTML the reading page shows.
 - Write natively: the shell and its screens, Google sign-in, the keychain, downloads in the background, and the PDF bridge for iOS.
 - Leave out of the phone build: the desktop's GPUI screens, Zotero and Apple Books import, adding books.
 
@@ -135,16 +135,16 @@ So the enrolment does not block building or using the app; it blocks comfortable
 
 | Piece | Rough size |
 | --- | --- |
-| **Step zero, desktop:** note-aware merge and timestamped position in the shared code; automatic sync of the library on the Mac, with its edge cases | 2–3 weeks |
+| **Step zero, desktop:** safe merging of notes (done 18 December 2026); automatic sync of the library on the Mac, with its edge cases | 1–2 weeks left |
 | **Step one, read-only phone:** split out `leafdesk-core`, the Swift bridge, Git copy and pull, Drive sign-in and fetch, Home, the reading page in a native shell, offline books, sync status | about 3 weeks |
 | **Step two, writing:** highlight and note, two-way sync on the phone, position that follows, failure recovery | 3–4 weeks |
 | Living with it, polish, page turns, iPad basics | 2–4 weeks |
 
-Ten to fourteen weeks in all. Step zero is worth doing whatever happens to the phone, because it fixes two Macs. Steps zero and one can partly overlap, since step one writes nothing.
+Ten to fourteen weeks in all. Step zero is worth doing whatever happens to the phone; its merge fix already helps two Macs. Steps zero and one can partly overlap, since step one writes nothing.
 
 The hardest parts, in order:
 
-1. **Never losing or resurrecting a note across devices.** The note-aware merge, its tests, and the desktop picking up changes while a book is open.
+1. **Never losing or resurrecting a note across devices.** The merge rules (done for two Macs), their tests on the phone, and the desktop picking up changes while a book is open.
 2. **Reading that feels good on a phone.** The desktop page must be adapted to touch and small screens; if it feels poor, Readium is the fallback at the cost of translating highlights.
 3. **Git on a phone.** Building it for iOS, secure connections, and an app the system may suspend halfway through a sync.
 4. **Google's permission rules.** A weekly sign-in would be irritating; R2 is the way out.
@@ -155,7 +155,7 @@ The hardest parts, in order:
 - **Where the phone gets the book files.** The real choice is between "keep Drive and risk a weekly Google sign-in" and "move the master copy of the files to R2, with no sign-in on the phone". Recommended: keep Drive and test the sign-in in step one; move to R2 only if it nags.
 - **Identical reading page or a more native one.** Recommended: the desktop's page, so highlights match exactly and the look is the same; accept scrolling first and page turns later. The alternative is Readium's more native page turning, with the risk of highlights landing in slightly the wrong place.
 - **Automatic Git sync on the Mac.** The plan has the desktop commit and push notes on its own, which changes how Rufus uses the library repository today.
-- **When, and whether to start before the enrolment.** The roadmap puts iPhone under Later, after replacing Zotero. Step zero is worth doing now because it fixes a merge bug between two Macs. Starting the phone app on free 7-day installs is possible; it is pleasanter once the Datopian account allows TestFlight.
+- **When, and whether to start before the enrolment.** The roadmap puts iPhone under Later, after replacing Zotero. The merge fix from step zero is done; automatic sync on the Mac is the rest of it. Starting the phone app on free 7-day installs is possible; it is pleasanter once the Datopian account allows TestFlight.
 
 ## Sources not checked first-hand
 
@@ -163,4 +163,4 @@ Apple's documentation pages did not render for the research agents, so some clai
 
 ## Tasks
 
-Beads epic `leaf-42u` holds the plan, in order: the two-device merge bug (`leaf-42u.1`, worth fixing now for two Macs), automatic sync on the desktop (`.2`), splitting out `leafdesk-core` (`.3`), the Swift bridge (`.4`), Git on the phone (`.5`), the reading page in a phone shell (`.6`), PDFKit on iOS (`.7`), books from Drive (`.8`), the read-only app (`.9`), writing on the phone (`.10`) and TestFlight (`.11`, after the Datopian enrolment). It replaces the earlier parked items `leaf-0pk` and `leaf-vg3`.
+Beads epic `leaf-42u` holds the plan, in order: the two-device merge bug (`leaf-42u.1`, fixed 18 December 2026), automatic sync on the desktop (`.2`), splitting out `leafdesk-core` (`.3`), the Swift bridge (`.4`), Git on the phone (`.5`), the reading page in a phone shell (`.6`), PDFKit on iOS (`.7`), books from Drive (`.8`), the read-only app (`.9`), writing on the phone (`.10`) and TestFlight (`.11`, after the Datopian enrolment). It replaces the earlier parked items `leaf-0pk` and `leaf-vg3`.

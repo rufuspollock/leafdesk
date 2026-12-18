@@ -40,7 +40,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 ## Later
 
-- iPhone: read and annotate offline, with notes from both devices kept. Plan and recommendation in [docs/research/iphone-app.md](docs/research/iphone-app.md) (Beads `leaf-42u`); its first step, a safer merge of notes from two devices, also fixes two Macs.
+- iPhone: read and annotate offline, with notes from both devices kept. Plan and recommendation in [docs/research/iphone-app.md](docs/research/iphone-app.md) (Beads `leaf-42u`); its first step, a safer merge of notes from two devices, is done and helps two Macs too.
 - Publish a library, or part of one, as a website.
 - Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).
 - Share a passage with your note attached.

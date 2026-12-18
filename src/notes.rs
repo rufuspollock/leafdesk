@@ -46,6 +46,38 @@ pub struct Doc {
     bare: bool,
     /// Lines in the locator file that are not Leafdesk's. Kept as they are.
     foreign: Vec<String>,
+    /// The reading position as it was read, with when it was set and any fields of it this
+    /// Leafdesk does not know. The time changes only when the position does.
+    read_position: Option<Stamped>,
+    /// Notes removed in the app, so a merge that brings one back cannot revive it.
+    removed: Vec<Removed>,
+}
+
+/// A reading position as written in the locator file.
+#[derive(Clone, Debug, Default)]
+struct Stamped {
+    position: Position,
+    /// Milliseconds since 1970 when the position was set. Missing in files written before
+    /// 18 December 2026, which count as oldest.
+    at: Option<u64>,
+    extra: Map<String, Value>,
+}
+
+/// A note removed in the app: `{"removed":{"id":…,"tag":…,"at":…}}`. Git's union merge
+/// keeps both sides of nearby changes, so a removed note's line can come back when another
+/// device changed the same file; this line says it stays removed. It has no `tag` key, so a
+/// Leafdesk from before it existed keeps it as a line not its own instead of refusing it.
+#[derive(Clone, Debug)]
+struct Removed {
+    id: String,
+    tag: String,
+    line: String,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 impl Doc {
@@ -435,8 +467,16 @@ struct Entry {
     line: String,
 }
 
-fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>, Vec<String>)> {
-    let mut position = Position::default();
+struct Locators {
+    position: Option<Stamped>,
+    entries: Vec<Entry>,
+    removed: Vec<Removed>,
+    other: Vec<String>,
+}
+
+fn parse_locators(source: &str) -> Result<Locators> {
+    let mut position: Option<Stamped> = None;
+    let mut removed: Vec<Removed> = Vec::new();
     let mut other = Vec::new();
     let mut entries: Vec<Entry> = Vec::new();
     for line in clean(source).lines().filter(|l| !blank(l)) {
@@ -448,8 +488,39 @@ fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>, Vec<String>)> {
                 "These notes use format {version}, which this Leafdesk cannot read"
             );
         } else if let Some(value) = map.remove("position") {
-            // A reading position that cannot be read is not worth refusing the notes for.
-            position = serde_json::from_value(value).unwrap_or(position);
+            // After a merge there may be a position from each device: the newest wins, and
+            // of two equally old ones the later line. A reading position that cannot be read
+            // is not worth refusing the notes for.
+            let Value::Object(mut fields) = value else {
+                continue;
+            };
+            let at = fields.remove("at").and_then(|v| v.as_u64());
+            let Ok(found) = serde_json::from_value::<Position>(Value::Object(fields.clone()))
+            else {
+                continue;
+            };
+            fields.remove("chapter");
+            fields.remove("offset");
+            if position.as_ref().is_none_or(|p| at >= p.at) {
+                position = Some(Stamped {
+                    position: found,
+                    at,
+                    extra: fields,
+                });
+            }
+        } else if let Some(Value::Object(gone)) = map.get("removed") {
+            let field = |key: &str| gone.get(key).and_then(Value::as_str).map(str::to_owned);
+            match (field("id"), field("tag")) {
+                (Some(id), Some(tag)) if !removed.iter().any(|r| r.id == id) => {
+                    removed.push(Removed {
+                        id,
+                        tag,
+                        line: line.to_owned(),
+                    })
+                }
+                (Some(_), Some(_)) => {}
+                _ => other.push(line.to_owned()),
+            }
         } else if map.contains_key("tag") {
             let entry = (|| -> Result<Entry> {
                 let tag = text(&mut map, "tag")?.filter(|t| valid_tag(t));
@@ -474,7 +545,14 @@ fn parse_locators(source: &str) -> Result<(Position, Vec<Entry>, Vec<String>)> {
             other.push(line.to_owned());
         }
     }
-    Ok((position, entries, other))
+    // A note removed on any device stays removed, wherever its old line ended up.
+    entries.retain(|e| !removed.iter().any(|r| r.id == e.note.id));
+    Ok(Locators {
+        position,
+        entries,
+        removed,
+        other,
+    })
 }
 
 impl Doc {
@@ -497,9 +575,15 @@ impl Doc {
 /// authority on what a comment says. A locator whose block id is not on the page is not a
 /// note any more, but its line is kept: putting the block id back restores the highlight.
 fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
-    let (position, entries, other) = parse_locators(locators)?;
-    let mut doc = Doc {
+    let Locators {
         position,
+        entries,
+        removed,
+        other,
+    } = parse_locators(locators)?;
+    let mut doc = Doc {
+        position: position.as_ref().map(|p| p.position).unwrap_or_default(),
+        read_position: position,
         ..Doc::default()
     };
     doc.foreign = other;
@@ -509,6 +593,7 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
             let body = entry.body.take().unwrap_or_default();
             doc.keep(entry, body, false);
         }
+        doc.removed = removed;
         return Ok(doc);
     };
     doc.original = Some(page.to_owned());
@@ -528,7 +613,12 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
         }
     }
     let found: Vec<(String, String)> = {
-        let known: HashSet<&str> = by_tag.keys().map(String::as_str).collect();
+        // A removed note's quotation that a merge put back still ends the comment above it.
+        let known: HashSet<&str> = by_tag
+            .keys()
+            .map(String::as_str)
+            .chain(removed.iter().map(|r| r.tag.as_str()))
+            .collect();
         segments(&lines, &known)
             .into_iter()
             .filter_map(|s| match s {
@@ -556,6 +646,7 @@ fn assemble(page: Option<&str>, locators: &str) -> Result<Doc> {
     doc.orphans
         .extend(rest.into_iter().map(|e| (e.tag, e.line)));
     doc.page = Some(page);
+    doc.removed = removed;
     Ok(doc)
 }
 
@@ -600,6 +691,30 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
     let mut tags = doc.tags.clone();
     let mut taken: HashSet<String> = tags.values().cloned().collect();
     taken.extend(doc.orphans.iter().map(|(tag, _)| tag.clone()));
+    taken.extend(doc.removed.iter().map(|r| r.tag.clone()));
+    // Notes read from the files and gone now were removed in the app. A note put back in
+    // the app on purpose is no longer removed.
+    let mut removed = doc.removed.clone();
+    removed.retain(|r| !doc.notes.iter().any(|n| n.id == r.id));
+    let mut gone: Vec<(&String, &String)> = doc
+        .tags
+        .iter()
+        .filter(|(id, _)| !doc.notes.iter().any(|n| &n.id == *id))
+        .filter(|(id, _)| !removed.iter().any(|r| &r.id == *id))
+        .collect();
+    gone.sort();
+    let at = now_ms();
+    for (id, tag) in gone {
+        removed.push(Removed {
+            id: id.clone(),
+            tag: tag.clone(),
+            line: format!(
+                "{{\"removed\":{{\"id\":{},\"tag\":{},\"at\":{at}}}}}",
+                json(id),
+                json(tag)
+            ),
+        });
+    }
     for note in &doc.notes {
         if !tags.contains_key(&note.id) {
             let tag = new_tag(&note.id, &taken, &page);
@@ -608,7 +723,13 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         }
     }
     let lines: Vec<&str> = page.split('\n').collect();
-    let known: HashSet<&str> = tags.values().map(String::as_str).collect();
+    // A removed note's block id counts as known, so its quotation and comment are cut out,
+    // including when a merge has put them back.
+    let known: HashSet<&str> = tags
+        .values()
+        .map(String::as_str)
+        .chain(removed.iter().map(|r| r.tag.as_str()))
+        .collect();
     // Block ids a comment must not appear to carry: every note's, and every kept locator's.
     let mut named = known.clone();
     named.extend(doc.orphans.iter().map(|(tag, _)| tag.as_str()));
@@ -659,12 +780,29 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
     }
     let page = normal(&out.join("\n"));
 
+    // The position keeps the time it was set unless it moved, so a device that did not
+    // read on never outranks one that did.
+    let read = doc.read_position.clone().unwrap_or_default();
+    let at = match &doc.read_position {
+        Some(p) if p.position == doc.position => p.at,
+        _ => Some(now_ms()),
+    };
+    let mut position = match serde_json::to_value(doc.position) {
+        Ok(Value::Object(fields)) => fields,
+        _ => Map::new(),
+    };
+    if let Some(at) = at {
+        position.insert("at".into(), at.into());
+    }
+    for (key, value) in read.extra {
+        position.entry(key).or_insert(value);
+    }
     let mut locators = format!(
         "{{\"leafdesk\":{},\"source\":{},\"edition\":{}}}\n{{\"position\":{}}}\n",
         json(LOCATORS),
         json(&meta.source),
         json(&meta.edition),
-        serde_json::to_string(&doc.position).expect("positions serialize")
+        Value::Object(position)
     );
     for note in &doc.notes {
         locators.push_str(&format!(
@@ -687,7 +825,13 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         }
         locators.push_str("}\n");
     }
-    for line in doc.orphans.iter().map(|(_, line)| line).chain(&doc.foreign) {
+    for line in doc
+        .orphans
+        .iter()
+        .map(|(_, line)| line)
+        .chain(removed.iter().map(|r| &r.line))
+        .chain(&doc.foreign)
+    {
         locators.push_str(line);
         locators.push('\n');
     }
@@ -712,6 +856,8 @@ pub fn load(page: &Path) -> Result<Option<Doc>> {
             if let Some(locators) = locators {
                 let later = assemble(None, &locators)?;
                 doc.position = later.position;
+                doc.read_position = later.read_position;
+                doc.removed = later.removed;
                 for note in later.notes {
                     if !doc.notes.iter().any(|n| n.id == note.id) {
                         doc.notes.push(note);
