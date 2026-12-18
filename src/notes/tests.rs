@@ -909,3 +909,19 @@ fn a_note_put_back_in_the_app_is_not_held_back_by_its_removal() {
     assert!(!back.1.contains("\"removed\""));
     assert_eq!(assemble(Some(&back.0), &back.1).unwrap().notes, vec![one]);
 }
+
+#[test]
+fn a_reading_position_is_written_as_it_reads() {
+    let doc = Doc::new(
+        vec![],
+        Position {
+            chapter: 2,
+            offset: 0.51,
+        },
+    );
+    let (_, locators) = compose(&doc, &meta());
+    assert!(
+        locators.contains("{\"position\":{\"chapter\":2,\"offset\":0.51,\"at\":"),
+        "{locators}"
+    );
+}

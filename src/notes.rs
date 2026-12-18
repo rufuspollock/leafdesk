@@ -787,22 +787,23 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         Some(p) if p.position == doc.position => p.at,
         _ => Some(now_ms()),
     };
-    let mut position = match serde_json::to_value(doc.position) {
-        Ok(Value::Object(fields)) => fields,
-        _ => Map::new(),
-    };
+    // Written as text, not through a JSON value, so the offset keeps its short form.
+    let mut position = serde_json::to_string(&doc.position).expect("positions serialize");
+    position.pop();
     if let Some(at) = at {
-        position.insert("at".into(), at.into());
+        position.push_str(&format!(",\"at\":{at}"));
     }
-    for (key, value) in read.extra {
-        position.entry(key).or_insert(value);
+    for (key, value) in &read.extra {
+        if !matches!(key.as_str(), "chapter" | "offset" | "at") {
+            position.push_str(&format!(",{}:{value}", json(key)));
+        }
     }
+    position.push('}');
     let mut locators = format!(
-        "{{\"leafdesk\":{},\"source\":{},\"edition\":{}}}\n{{\"position\":{}}}\n",
+        "{{\"leafdesk\":{},\"source\":{},\"edition\":{}}}\n{{\"position\":{position}}}\n",
         json(LOCATORS),
         json(&meta.source),
         json(&meta.edition),
-        Value::Object(position)
     );
     for note in &doc.notes {
         locators.push_str(&format!(
