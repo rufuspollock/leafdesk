@@ -4,7 +4,7 @@ use super::{Library, Shelf, capture, parts};
 use crate::ui::{Skin, count, tilde, today};
 use crate::zotero::{self, Counts, Options, Report, Source};
 use gpui::{Context, Div, PathPromptOptions, div, prelude::*, px, rgb};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub(super) struct Sheet {
@@ -73,6 +73,37 @@ impl Library {
             {
                 let _ = this.update(cx, |this, cx| this.count_zotero(path, cx));
             }
+        })
+        .detach();
+    }
+    /// File ▸ Bring Apple Books Highlights Across. No questions: Apple Books is only read, and
+    /// a second run adds only what is new, so it simply runs and says what it did.
+    pub fn bring_apple_books(&mut self, cx: &mut Context<Self>) {
+        let Some(from) = crate::apple_books::default_dir() else { return };
+        if !from.parent().is_some_and(Path::exists) {
+            return self.say("Apple Books has not been used on this Mac.", cx);
+        }
+        self.working("Bringing Apple Books highlights across. You can read while it works.", cx);
+        let work = cx.background_executor().spawn(async move {
+            let root = capture::vault_root()?;
+            let source = crate::apple_books::read(&from)?;
+            let report = crate::apple_books::import(&source, &root)?;
+            anyhow::Ok((root, report))
+        });
+        cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let _ = this.update(cx, |this, cx| match done {
+                Ok((root, report)) => {
+                    this.queue(
+                        crate::library::capture::folder(&root, crate::library::capture::SOURCES),
+                        true,
+                    );
+                    this.advance(cx);
+                    this.read(cx);
+                    this.say(crate::apple_books::summary(&report), cx);
+                }
+                Err(e) => this.say(format!("Apple Books highlights did not come across. {e:#}"), cx),
+            });
         })
         .detach();
     }

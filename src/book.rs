@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 mod epub;
 pub(crate) use epub::cover_metadata;
+pub(crate) use markup::target as member_path;
 mod markdown;
 mod markup;
 #[cfg(target_os = "macos")]

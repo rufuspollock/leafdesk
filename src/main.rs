@@ -1,3 +1,4 @@
+mod apple_books;
 mod book;
 mod cli;
 mod library;
@@ -39,6 +40,7 @@ actions!(
         Find,
         OpenFolderBook,
         BringZotero,
+        BringAppleBooks,
         Sample,
         IncreaseReadingSize,
         DecreaseReadingSize,
@@ -450,6 +452,10 @@ impl Render for Desk {
                     this.home(window, cx);
                     this.library.update(cx, |v, cx| v.bring_zotero(cx));
                 }))
+                .on_action(cx.listener(|this, _: &BringAppleBooks, window, cx| {
+                    this.home(window, cx);
+                    this.library.update(cx, |v, cx| v.bring_apple_books(cx));
+                }))
                 .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| {
                     this.library.update(cx, |library, cx| library.show_list(cx));
                     this.home(w, cx)
@@ -657,6 +663,7 @@ fn main() {
                     MenuItem::action("Read Markdown Folder as Book…", OpenFolderBook),
                     MenuItem::separator(),
                     MenuItem::action("Bring Zotero Across…", BringZotero),
+                    MenuItem::action("Bring Apple Books Highlights Across", BringAppleBooks),
                     MenuItem::separator(),
                     MenuItem::action("Open Sample Book", Sample),
                     MenuItem::action("Close Window", CloseWindow),

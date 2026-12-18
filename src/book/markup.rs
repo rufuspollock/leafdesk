@@ -11,7 +11,7 @@ pub(super) fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-pub(super) fn target(from: &str, href: &str) -> Option<(String, String)> {
+pub(crate) fn target(from: &str, href: &str) -> Option<(String, String)> {
     let (href, anchor) = href.split_once('#').unwrap_or((href, ""));
     let decoded = percent_encoding::percent_decode_str(href)
         .decode_utf8()

@@ -28,6 +28,8 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
                             Copy vault attachments with rclone (Drive, R2 or other remote)
   leafdesk zotero-import [ZOTERO] [--to FOLDER] [--also-in FOLDER] [--dry-run]
                             Import a Zotero data folder (default ~/Zotero) or a BibTeX/CSL JSON export
+  leafdesk apple-books-import [--from FOLDER] [--to FOLDER]
+                            Bring Apple Books highlights and notes across (Apple Books is not changed)
   leafdesk storage [set --rclone NAME:FOLDER | set --r2-account ID --bucket NAME | login]
                             Choose your own bucket for the library's files
   leafdesk files status|push|fetch|evict [RECORD… | --all]
@@ -106,6 +108,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             }
         }
         Some("zotero-import") => crate::zotero::run(&args[1..], &mut output)?,
+        Some("apple-books-import") => crate::apple_books::run(&args[1..], &mut output)?,
         Some(name @ ("storage" | "files")) => crate::storage::run(name, &args[1..], &mut output)?,
         Some("covers") => {
             ensure!(args.len() == 2, "Use leafdesk covers on|off.");
