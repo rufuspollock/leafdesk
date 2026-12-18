@@ -566,6 +566,42 @@ pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
     commit(root, record, Some(doc), None, None)
 }
 
+/// A record an importer names itself, with a fixed id so that every run finds the same record,
+/// the importer's own title and front-matter fields, and the book file when there is one. A
+/// record that exists is kept as it is; one that had no file gets the file when it arrives.
+pub fn capture_as(
+    root: &Path,
+    id: &str,
+    title: &str,
+    source: &str,
+    file: Option<&Path>,
+    extra: std::collections::BTreeMap<String, serde_yaml_ng::Value>,
+) -> Result<Capture> {
+    initialize(root)?;
+    let doc = match file {
+        Some(path) => {
+            let name = path.file_name().context("File name is missing")?.to_string_lossy();
+            let ext = extension(&name).context("Choose an EPUB, PDF or Markdown file")?;
+            ensure!(
+                fs::metadata(path)?.len() <= LIMIT,
+                "Attachment exceeds the 64 MiB limit"
+            );
+            Some(document(&folder(&root, FILES), ext, File::open(path)?)?)
+        }
+        None => None,
+    };
+    let record = Record {
+        kind: TYPE.into(),
+        id: id.into(),
+        title: title.replace(['\n', '\r'], " "),
+        source: source.into(),
+        url: None,
+        attachment: None,
+        extra,
+    };
+    commit(root, record, doc, None, None)
+}
+
 pub(super) fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
     ensure!(
         text.len() as u64 <= LIMIT,

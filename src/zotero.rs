@@ -333,7 +333,7 @@ impl Elsewhere {
 }
 
 /// The text a reader selects from, as the page shows it: text nodes joined with nothing between.
-fn shown_text(markup: &str) -> String {
+pub(crate) fn shown_text(markup: &str) -> String {
     scraper::Html::parse_fragment(markup)
         .root_element()
         .text()
@@ -344,7 +344,7 @@ fn shown_text(markup: &str) -> String {
 /// line ends, ligatures and quote marks, so only letters and digits are compared. A highlight
 /// that runs on to the next page is anchored to the part on this one. Offsets count characters,
 /// as the reader's do.
-fn locate(page: &str, wanted: &str) -> Option<(usize, usize)> {
+pub(crate) fn locate(page: &str, wanted: &str) -> Option<(usize, usize)> {
     let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
     let letters = |text: &str| -> Vec<(usize, char)> {
         text.chars()
