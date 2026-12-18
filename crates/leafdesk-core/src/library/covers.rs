@@ -59,7 +59,7 @@ fn inspect(record: &Path, file: &Path, dir: &Path) -> Option<Cover> {
     })
 }
 
-pub(super) fn indexed(record: &Path, file: &Path) -> Option<PathBuf> {
+pub fn indexed(record: &Path, file: &Path) -> Option<PathBuf> {
     inspect(record, file, &crate::data_dir().join("covers")).map(|c| c.path)
 }
 

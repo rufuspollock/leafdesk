@@ -42,7 +42,7 @@ fn render(id: &str, title: &str, body: &str, root: &Path, images: bool) -> Chapt
     })
 }
 
-pub(super) fn single(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn single(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
     let source = fs::read_to_string(path)?.replace("\r\n", "\n");
     let (meta, body) = frontmatter(&source);
     let id = path.file_name().unwrap_or_default().to_string_lossy();
@@ -151,7 +151,7 @@ fn walk(dir: &Path, files: &mut Vec<(String, PathBuf)>) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn folder(root: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn folder(root: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
     let summary = [root.join("SUMMARY.md"), root.join("src/SUMMARY.md")]
         .into_iter()
         .find(|p| p.is_file());

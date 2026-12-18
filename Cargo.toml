@@ -5,7 +5,11 @@ edition = "2024"
 license = "Apache-2.0"
 description = "A fast desktop reader for books, papers and marginalia"
 
+[workspace]
+members = [".", "crates/leafdesk-core"]
+
 [dependencies]
+leafdesk-core = { path = "crates/leafdesk-core" }
 regex = "1"
 ureq = "3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
@@ -33,6 +37,9 @@ ego-tree = "0.10"
 uuid = {version = "1", features = ["v4"]}
 serde_yaml_ng = "0.10"
 libc = ">=0.2, <0.2.190"
+
+[dev-dependencies]
+leafdesk-core = { path = "crates/leafdesk-core", features = ["test-support"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 wry = "0.58.2"

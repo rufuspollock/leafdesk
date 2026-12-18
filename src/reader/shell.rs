@@ -77,7 +77,7 @@ pub(super) fn page_html() -> &'static str {
             .replace("/* FONT_FACES */", &faces)
             .replace(
                 "/* STYLES */",
-                concat!(include_str!("page.css"), "\n", include_str!("../book/pdf.css")),
+                concat!(include_str!("page.css"), "\n", include_str!("../../crates/leafdesk-core/src/book/pdf.css")),
             )
     })
 }

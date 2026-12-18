@@ -910,7 +910,7 @@ fn a_file_that_cannot_be_fetched_is_reported_and_stays_listed() {
 #[test]
 fn imported_files_can_go_straight_to_storage_and_stay_there() {
     let f = fixture();
-    let (bucket, endpoint) = crate::storage::tests::bucket();
+    let (bucket, endpoint) = crate::storage::testing::bucket();
     fs::create_dir_all(&f.vault).unwrap();
     fs::write(
         f.vault.join("storage.json"),

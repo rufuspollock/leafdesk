@@ -1,15 +1,13 @@
 mod apple_books;
-mod book;
 mod cli;
 mod library;
-mod notes;
 mod reader;
 #[cfg(target_os = "macos")]
 mod remote;
-mod storage;
-mod store;
-mod sync;
 mod theme;
+// The engine lives in its own crate, shared with the phone app; its modules keep their old
+// paths here.
+pub use leafdesk_core::{DATA_DIR, book, data_dir, notes, storage, store, sync};
 mod zotero;
 
 mod ui;
@@ -17,18 +15,7 @@ mod ui;
 use theme::{Look, Mode, ReadingSize};
 
 use gpui::{prelude::*, *};
-use std::{borrow::Cow, path::PathBuf, sync::OnceLock};
-
-static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
-fn data_dir() -> PathBuf {
-    DATA_DIR
-        .get_or_init(|| {
-            dirs::data_dir()
-                .unwrap_or_else(std::env::temp_dir)
-                .join("Leafdesk")
-        })
-        .clone()
-}
+use std::{borrow::Cow, path::PathBuf};
 
 actions!(
     leafdesk,

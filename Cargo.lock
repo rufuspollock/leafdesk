@@ -3532,6 +3532,7 @@ dependencies = [
  "gtk",
  "hmac",
  "image",
+ "leafdesk-core",
  "libc",
  "md-5",
  "open",
@@ -3553,6 +3554,38 @@ dependencies = [
  "uuid",
  "wry",
  "x11rb",
+ "zip",
+]
+
+[[package]]
+name = "leafdesk-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "cc",
+ "dirs 5.0.1",
+ "ego-tree",
+ "fs2",
+ "hmac",
+ "image",
+ "libc",
+ "md-5",
+ "pdf-extract",
+ "percent-encoding",
+ "pulldown-cmark",
+ "regex",
+ "roxmltree",
+ "rusqlite",
+ "scraper",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+ "url",
+ "uuid",
  "zip",
 ]
 

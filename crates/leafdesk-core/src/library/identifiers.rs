@@ -10,7 +10,7 @@ fn strip_label<'a>(input: &'a str, label: &str) -> Option<&'a str> {
     Some(rest.strip_prefix(':').unwrap_or(rest).trim_start())
 }
 
-pub(super) fn isbn(input: &str) -> Option<String> {
+pub fn isbn(input: &str) -> Option<String> {
     let text = input.trim();
     let value = ["ISBN-13", "ISBN-10", "ISBN"]
         .iter()
@@ -78,7 +78,7 @@ fn doi_url(input: &str) -> Option<String> {
     Some(url.into())
 }
 
-pub(crate) fn source_url(input: &str) -> Option<String> {
+pub fn source_url(input: &str) -> Option<String> {
     let text = input.trim();
     super::capture::web_url(text)
         .map(Into::into)
@@ -88,7 +88,7 @@ pub(crate) fn source_url(input: &str) -> Option<String> {
 
 /// Resolver and authentication pages sometimes return their own title. Retain the
 /// identifier when the publisher has not supplied a usable title.
-pub(super) fn landing_title(url: &Url, title: &str) -> String {
+pub fn landing_title(url: &Url, title: &str) -> String {
     let path = url.path().trim_start_matches('/');
     let identifier = match url.host_str() {
         Some("openlibrary.org" | "www.openlibrary.org") => path

@@ -4,14 +4,14 @@ use ego_tree::NodeRef;
 use scraper::{Html, Node, Selector};
 use std::collections::HashSet;
 
-pub(super) fn escape(s: &str) -> String {
+pub fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
 
-pub(crate) fn target(from: &str, href: &str) -> Option<(String, String)> {
+pub fn target(from: &str, href: &str) -> Option<(String, String)> {
     let (href, anchor) = href.split_once('#').unwrap_or((href, ""));
     let decoded = percent_encoding::percent_decode_str(href)
         .decode_utf8()
@@ -41,7 +41,7 @@ pub(crate) fn target(from: &str, href: &str) -> Option<(String, String)> {
     ))
 }
 
-pub(super) fn image_data(path: &str, bytes: Vec<u8>) -> Option<String> {
+pub fn image_data(path: &str, bytes: Vec<u8>) -> Option<String> {
     let mime = match extension(Path::new(path)).as_str() {
         "jpg" | "jpeg" => "jpeg",
         "png" => "png",
@@ -56,7 +56,7 @@ pub(super) fn image_data(path: &str, bytes: Vec<u8>) -> Option<String> {
     ))
 }
 
-pub(super) fn clean(
+pub fn clean(
     id: &str,
     title: &str,
     source: &str,
@@ -252,7 +252,7 @@ fn render(
     }
 }
 
-pub(super) fn markdown_export(ch: &Chapter) -> String {
+pub fn markdown_export(ch: &Chapter) -> String {
     let doc = Html::parse_fragment(&ch.html);
     let mut out = String::new();
     if doc

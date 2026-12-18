@@ -18,7 +18,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 
 const CONFIG: &str = "storage.json";
 const KEY_ID: &str = "LEAFDESK_STORAGE_ACCESS_KEY_ID";
@@ -68,6 +70,7 @@ impl Config {
             None => format!("{}/{}/{}", self.endpoint, self.bucket, self.prefix),
         }
     }
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn keychain_account(&self) -> String {
         format!("{}/{}", self.endpoint, self.bucket)
     }
@@ -83,7 +86,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-pub(crate) fn file_sha(path: &Path) -> Result<String> {
+pub fn file_sha(path: &Path) -> Result<String> {
     let mut digest = Sha256::new();
     std::io::copy(&mut File::open(path)?, &mut digest)?;
     Ok(hex(&digest.finalize()))
@@ -501,7 +504,7 @@ pub static EXPECTED: AtomicU64 = AtomicU64::new(0);
 
 /// Stream to a temporary file beside `target` and move it into place only if it is whole.
 /// Returns the SHA-256.
-pub(crate) fn download(
+pub fn download(
     mut from: impl Read,
     target: &Path,
     expected_sha: Option<&str>,

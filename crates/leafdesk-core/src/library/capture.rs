@@ -193,7 +193,7 @@ fn read_record(path: &Path) -> Result<(Record, BufReader<File>)> {
     ensure!(record.kind == TYPE, "Unsupported source record");
     Ok((record, file))
 }
-pub(super) fn record_isbn(path: &Path) -> Option<String> {
+pub fn record_isbn(path: &Path) -> Option<String> {
     if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {
         return None;
     }
@@ -263,7 +263,7 @@ pub fn reading_path(path: &Path) -> Option<PathBuf> {
 /// True for a record Leafdesk wrote under a library's sources for something that was added, and
 /// that belongs in the list: one with a book file (here or in storage), or one the reader added
 /// by hand. A reference brought in by an import with no file stays in the folder, out of the list.
-pub(crate) fn is_record(path: &Path) -> bool {
+pub fn is_record(path: &Path) -> bool {
     path.parent()
         .and_then(Path::file_name)
         .is_some_and(|n| is_folder(Some(n), SOURCES))
@@ -602,7 +602,7 @@ pub fn capture_as(
     commit(root, record, doc, None, None)
 }
 
-pub(super) fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
+pub fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
     ensure!(
         text.len() as u64 <= LIMIT,
         "Pasted Markdown exceeds the 64 MiB limit"
@@ -742,10 +742,5 @@ mod tests {
         assert!(a.attachment.is_none());
         assert_eq!(capture_markdown(tmp.path(), text).unwrap().record, a.record);
         assert!(fs::read_to_string(&a.record).unwrap().ends_with(text));
-        assert!(matches!(
-            super::super::pasted_text(text).unwrap().as_slice(),
-            [super::super::SourceInput::Markdown(_)]
-        ));
-        assert!(super::super::pasted_text("a collection of books").is_none());
     }
 }

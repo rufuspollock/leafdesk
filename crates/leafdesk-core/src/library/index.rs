@@ -73,7 +73,7 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-pub(super) fn connect() -> Result<Connection> {
+pub fn connect() -> Result<Connection> {
     let dir = crate::data_dir();
     fs::create_dir_all(&dir)?;
     let conn = Connection::open(dir.join("catalog.sqlite3"))?;
@@ -109,7 +109,7 @@ pub fn search(query: &str) -> Result<Vec<SearchHit>> {
     results(&connect()?, query, None, None)
 }
 
-pub(super) fn results(
+pub fn results(
     conn: &Connection,
     query: &str,
     root: Option<&Path>,
@@ -232,7 +232,7 @@ fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
 }
 
 /// The books on one shelf, most recently opened first.
-pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<SearchHit>> {
+pub fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<SearchHit>> {
     let recent =
         "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
     let (filter, order, root) = match shelf {
@@ -272,7 +272,7 @@ pub(super) fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Ve
 }
 
 /// The books opened most recently, newest first: what the home screen offers to keep reading.
-pub(super) fn recent(conn: &Connection, limit: usize) -> Result<Vec<SearchHit>> {
+pub fn recent(conn: &Connection, limit: usize) -> Result<Vec<SearchHit>> {
     let mut statement = conn.prepare(&format!(
         "{COLS} WHERE works.opened IS NOT NULL ORDER BY works.opened DESC LIMIT ?1"
     ))?;
@@ -282,7 +282,7 @@ pub(super) fn recent(conn: &Connection, limit: usize) -> Result<Vec<SearchHit>> 
     Ok(rows.into_iter().map(|(_, hit)| hit).collect())
 }
 
-pub(super) fn tally(conn: &Connection) -> Result<Tally> {
+pub fn tally(conn: &Connection) -> Result<Tally> {
     let one = |sql: &str| -> Result<usize> {
         Ok(conn.query_row(sql, [], |r| r.get::<_, i64>(0))? as usize)
     };
@@ -311,7 +311,7 @@ pub(super) fn tally(conn: &Connection) -> Result<Tally> {
     })
 }
 
-pub(super) fn opened(conn: &Connection, path: &Path) -> Result<()> {
+pub fn opened(conn: &Connection, path: &Path) -> Result<()> {
     let record = super::capture::managed_record(path).unwrap_or_else(|| path.to_owned());
     conn.execute(
         "UPDATE works SET opened=?2 WHERE path=?1",
@@ -321,7 +321,7 @@ pub(super) fn opened(conn: &Connection, path: &Path) -> Result<()> {
 }
 
 /// Stop showing a folder. Its books stay on disk untouched; only the index forgets them.
-pub(super) fn forget_folder(conn: &mut Connection, path: &Path) -> Result<()> {
+pub fn forget_folder(conn: &mut Connection, path: &Path) -> Result<()> {
     let root = path.to_string_lossy();
     let tx = conn.transaction()?;
     let works: Vec<(String, i64)> = tx
@@ -360,7 +360,7 @@ pub fn notes_file(path: &Path) -> PathBuf {
 
 /// Reads every work's notes file that has changed, so the list can show the note count and
 /// the progress line, and the find bar can search the reader's own words.
-pub(super) fn refresh_marks(conn: &Connection) -> Result<()> {
+pub fn refresh_marks(conn: &Connection) -> Result<()> {
     let works: Vec<(i64, String, i64, Option<String>)> = conn
         .prepare("SELECT works.id,works.path,coalesce(json_array_length(spines.starts),1),marks.stamp FROM works LEFT JOIN spines ON spines.work=works.id LEFT JOIN marks ON marks.work=works.id")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
@@ -413,7 +413,7 @@ pub(super) fn refresh_marks(conn: &Connection) -> Result<()> {
 }
 
 /// The reader's own notes that contain every word of the query.
-pub(super) fn note_hits(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+pub fn note_hits(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
     let words: Vec<String> = query
         .split_whitespace()
         .map(str::to_lowercase)
@@ -537,7 +537,7 @@ fn excerpt(body: &str, spine: &str, found: std::ops::Range<usize>) -> Result<Opt
     }))
 }
 
-pub(super) fn roots(conn: &Connection) -> Result<Vec<(PathBuf, bool)>> {
+pub fn roots(conn: &Connection) -> Result<Vec<(PathBuf, bool)>> {
     let mut stmt = conn.prepare("SELECT path,folder FROM roots ORDER BY path COLLATE NOCASE")?;
     Ok(stmt
         .query_map([], |row| {
@@ -711,7 +711,7 @@ fn index(conn: &mut Connection, path: &Path) -> Result<Vec<String>> {
     index_as(conn, path, path.is_dir(), |_, _| {})
 }
 
-pub(super) fn index_as(
+pub fn index_as(
     conn: &mut Connection,
     path: &Path,
     collection: bool,

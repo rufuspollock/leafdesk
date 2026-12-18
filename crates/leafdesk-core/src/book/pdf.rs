@@ -38,7 +38,7 @@ struct PdfPage {
     text: String,
 }
 
-pub(super) fn read(path: &Path, extract_text: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn read(path: &Path, extract_text: bool) -> Result<(String, String, Vec<Chapter>)> {
     let doc: Pdf = request(path, -1, extract_text)?;
     let chapters = doc
         .pages
@@ -92,7 +92,7 @@ struct Word {
     rotation: i32,
 }
 
-pub(super) fn page_html(book: &Book, index: usize) -> Result<String> {
+pub fn page_html(book: &Book, index: usize) -> Result<String> {
     ensure!(
         book.format == "PDF" && index < book.chapters.len(),
         "Invalid PDF page"

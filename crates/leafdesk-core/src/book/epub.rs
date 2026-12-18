@@ -55,7 +55,7 @@ fn package_document(archive: &mut Archive) -> Result<(String, String)> {
 }
 
 /// The package identifies its cover explicitly in EPUB 2 or EPUB 3.
-pub(crate) fn cover_metadata(path: &Path) -> Result<(Option<Vec<u8>>, Vec<String>)> {
+pub fn cover_metadata(path: &Path) -> Result<(Option<Vec<u8>>, Vec<String>)> {
     let mut archive = ZipArchive::new(File::open(path)?)?;
     let (package, opf) = package_document(&mut archive)?;
     let opf = xml(&opf)?;
@@ -82,7 +82,7 @@ pub(crate) fn cover_metadata(path: &Path) -> Result<(Option<Vec<u8>>, Vec<String
         .collect();
     Ok((cover, ids))
 }
-pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
     let mut archive =
         ZipArchive::new(File::open(path)?).context("This file is not a readable EPUB archive")?;
     let (package, opf) = package_document(&mut archive)?;
@@ -179,7 +179,7 @@ pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Cha
 
 /// Classes the book's stylesheet sets in from the left, such as an extract quoted at length
 /// ("p.Block1 { margin-left: 2.5em }"). The page keeps their indent and nothing else.
-pub(super) fn inset_classes(css: &str) -> HashSet<String> {
+pub fn inset_classes(css: &str) -> HashSet<String> {
     let mut found = HashSet::new();
     let css = strip_comments(css);
     for rule in css.split('}') {

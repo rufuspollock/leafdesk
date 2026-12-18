@@ -29,7 +29,7 @@ fn run(tool: &str, args: &[&str], path: &Path, stdout_arg: bool) -> Result<Optio
     Ok(Some(output.stdout))
 }
 
-pub(super) fn read(path: &Path, _extract_text: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn read(path: &Path, _extract_text: bool) -> Result<(String, String, Vec<Chapter>)> {
     let pages = if let Some(output) = run("pdftotext", &["-enc", "UTF-8"], path, true)? {
         let text = String::from_utf8(output)?;
         text.strip_suffix('\x0c')
@@ -73,7 +73,7 @@ fn reflow(chapter: &Chapter) -> Result<String> {
     Ok(chapter.html.clone())
 }
 
-pub(super) fn page_html(book: &Book, index: usize) -> Result<String> {
+pub fn page_html(book: &Book, index: usize) -> Result<String> {
     use std::fmt::Write;
     let chapter = book.chapters.get(index).context("Invalid PDF page")?;
     let page_num = (index + 1).to_string();

@@ -4,13 +4,10 @@
 //! untouched by how this is drawn.
 #[cfg(target_os = "macos")]
 mod browser_drop;
-pub mod capture;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod clipboard_files;
-pub mod covers;
 mod field;
-pub(crate) mod identifiers;
-mod index;
+pub use leafdesk_core::library::{capture, covers, identifiers, index};
 mod parts;
 mod sheet;
 use crate::ui::{Skin, count, hsl, tilde};
@@ -2621,6 +2618,15 @@ impl Render for Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pasted_markdown_is_recognised_and_a_plain_phrase_is_not() {
+        let text = "# A quick note\n\nSome words of my own.\n";
+        assert!(matches!(
+            pasted_text(text).unwrap().as_slice(),
+            [SourceInput::Markdown(_)]
+        ));
+        assert!(pasted_text("a collection of books").is_none());
+    }
     #[test]
     fn a_pasted_line_is_recognised_for_what_it_is() {
         let doi = "10.1126/science.162.3859.1243";
