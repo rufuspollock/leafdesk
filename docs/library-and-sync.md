@@ -25,7 +25,25 @@ The SQLite catalog and device preferences live in the app’s local data directo
 
 ## Git for records, ordinary files for attachments
 
-A Git repository in the vault can track the small Markdown records and notes files under `sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Configure it once and use ordinary Git commits, pulls and pushes. Leafdesk adds a few lines to the repository's `.gitattributes` the first time it saves notes there (`*.notes.md merge=union` and the like), so notes added on two devices merge without a conflict. There is nothing to set up. If both devices edited the same comment, both wordings are kept for you to tidy.
+A Git repository in the vault can track the small Markdown records and notes files under `sources/`. Capturing into a new vault supplies a Git ignore rule for the attachment directory. The choice of private remote is yours. Leafdesk adds a few lines to the repository's `.gitattributes` the first time it saves notes there (`*.notes.md merge=union` and the like), so notes added on two devices merge without a conflict. There is nothing to set up. If both devices edited the same comment, both wordings are kept for you to tidy.
+
+### Leafdesk keeps the repository in step on its own
+
+Since 18 December 2026 the app syncs the library repository itself, so notes written on one Mac reach another without anyone running Git. It syncs when it starts, when you come back to its window (at most once a minute), when you leave it, and ten seconds after you save or remove a note. Each round commits what changed, fetches, merges and pushes.
+
+- **Only what Leafdesk keeps is committed:** `sources/`, `collections/`, `.gitattributes` and `storage.json`. Anything else in the repository, and anything you staged by hand, is left for you. Commits are titled "Notes and records from" and the machine's name.
+- **It uses Git's own sign-in.** The app runs `git`, so the remote's sign-in is whatever Git on the Mac already uses (the keychain for GitHub over HTTPS, an SSH key). Git is never allowed to stop and ask for a password; if it cannot sign in, the app says so.
+- **It never forces.** When something needs you, it stops, says what and where in the library's status line, and loses nothing: changes on both sides that clash (it aborts the merge and keeps your commit), a merge or rebase you left half done, or a history on the remote that was rewritten. In the last case it puts this Mac's work on a branch named `leafdesk-rescue-…` and stops syncing until you run `leafdesk sync resume`. A lock left by a Git that was killed is cleared after ten minutes.
+- **An open book shows notes that arrive** from another device, and keeps your place on this Mac. Records that arrive are indexed again.
+- **Without a remote** it still commits, so the history is kept on this Mac.
+
+```sh
+leafdesk sync          # sync now and say what happened
+leafdesk sync off      # stop the app syncing on this machine (on to start again)
+leafdesk sync resume   # start again after it stopped on a rewritten history
+```
+
+Running Git by hand still works alongside it.
 
 For the attachments, the simplest single-Mac setup is to keep `files/` on disk with your normal backup. For a second desktop, choose a dedicated folder in a configured Google Drive or Cloudflare R2 remote. Leafdesk delegates explicit transfers to rclone. The examples below assume you have already configured a remote named `drive` and selected the intended vault.
 
@@ -42,7 +60,7 @@ leafdesk attachments pull drive:Reading/Files
 leafdesk index /path/to/clone/Sources
 ```
 
-For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, such as `r2:my-private-bucket/Reading/Files`. Each command copies one direction, retains destination-only files and asks rclone to reject modifications to existing files. It can be retried after an interruption. This is manual desktop transfer. Background sync and iPhone conflict resolution are future features. Git LFS is an alternative if you want to maintain large-file hosting and change your vault’s ignore rules.
+For R2 use the name of your S3-compatible rclone remote and a bucket/prefix, such as `r2:my-private-bucket/Reading/Files`. Each command copies one direction, retains destination-only files and asks rclone to reject modifications to existing files. It can be retried after an interruption. This is manual desktop transfer; the records and notes sync on their own (above), the book files do not yet. Git LFS is an alternative if you want to maintain large-file hosting and change your vault’s ignore rules.
 
 ## Your own bucket, with this Mac as a cache
 
