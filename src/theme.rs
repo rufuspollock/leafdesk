@@ -9,6 +9,9 @@ use std::path::Path;
 pub const MARGIN: &str = include_str!("../assets/themes/margin.theme");
 pub const MONO: &str = include_str!("../assets/themes/mono.theme");
 const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
+/// Earlier versions of the built-in themes. A copy on disk that still matches one was never
+/// edited, so it is brought up to date rather than left behind.
+const PREVIOUS: [(&str, &str); 1] = [("margin", include_str!("../assets/themes/previous/margin-1.theme"))];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Colors {
@@ -121,7 +124,7 @@ impl Theme {
             rule: 0xdddddd,
             ink: 0x1f3fa8,
             tick: 0x1f3fa8,
-            wash: 0xdfe6fa,
+            wash: 0xfbd39b,
             wash_soft: 0xeef1fb,
             select: 0xb9c8f5,
             warn: 0x8a5a00,
@@ -236,7 +239,10 @@ impl Look {
         let _ = std::fs::create_dir_all(&folder);
         for (id, source) in BUILT_IN {
             let path = folder.join(format!("{id}.theme"));
-            if !path.exists() {
+            let unedited = std::fs::read_to_string(&path).is_ok_and(|old| {
+                PREVIOUS.iter().any(|(p, s)| *p == id && *s == old)
+            });
+            if !path.exists() || unedited {
                 let _ = std::fs::write(path, source);
             }
         }
@@ -458,6 +464,18 @@ mod tests {
     }
 
     #[test]
+    fn an_unedited_copy_of_an_older_built_in_theme_is_updated() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("themes")).unwrap();
+        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[0].1).unwrap();
+        std::fs::write(dir.path().join("themes/mono.theme"), "name: Mine\n").unwrap();
+        let look = Look::load(dir.path());
+        assert_eq!(look.themes[0].light.wash, 0xfbd39b);
+        // An edited copy is the reader's own and stays as it is.
+        assert_eq!(look.themes[1].name.as_ref(), "Mine");
+    }
+
+    #[test]
     fn a_short_or_broken_theme_file_keeps_margin_values() {
         let theme = Theme::parse(
             "mine",
@@ -465,7 +483,7 @@ mod tests {
         );
         assert_eq!(theme.name.as_ref(), "Mine");
         assert_eq!(theme.light.ink, 0xaa0000);
-        assert_eq!(theme.light.wash, 0xdfe6fa);
+        assert_eq!(theme.light.wash, 0xfbd39b);
         assert_eq!(theme.dark.paper, 0x17181b);
         assert_eq!(theme.read.as_ref(), "Literata");
     }

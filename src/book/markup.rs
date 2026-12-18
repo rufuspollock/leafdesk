@@ -2,6 +2,7 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ego_tree::NodeRef;
 use scraper::{Html, Node, Selector};
+use std::collections::HashSet;
 
 pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -59,6 +60,7 @@ pub(super) fn clean(
     id: &str,
     title: &str,
     source: &str,
+    inset: &HashSet<String>,
     image: &mut dyn FnMut(&str) -> Option<String>,
 ) -> Chapter {
     let dom = Html::parse_document(source);
@@ -80,7 +82,7 @@ pub(super) fn clean(
     let mut html = String::new();
     let mut text = String::new();
     for child in body.children() {
-        render(child, id, image, &mut html, &mut text);
+        render(child, id, inset, image, &mut html, &mut text);
     }
     Chapter {
         id: id.to_owned(),
@@ -93,6 +95,7 @@ pub(super) fn clean(
 fn render(
     node: NodeRef<'_, Node>,
     id: &str,
+    inset: &HashSet<String>,
     image: &mut dyn FnMut(&str) -> Option<String>,
     html: &mut String,
     text: &mut String,
@@ -202,6 +205,10 @@ fn render(
         // and footnotes without the book's styles reaching the page.
         if let Some(value) = el.attr("class") {
             html.push_str(&format!(" data-class=\"{}\"", escape(value)));
+            // The book's stylesheet sets this block in from the left: an extract or a list.
+            if matches!(tag, "p" | "div") && value.split_whitespace().any(|c| inset.contains(c)) {
+                html.push_str(" data-inset=\"\"");
+            }
         }
         let kind = [el.attr("epub:type"), el.attr("role")]
             .into_iter()
@@ -228,7 +235,7 @@ fn render(
         html.push('>');
     }
     for child in node.children() {
-        render(child, id, image, html, text);
+        render(child, id, inset, image, html, text);
     }
     if allow && !matches!(tag, "hr" | "br") {
         html.push_str("</");

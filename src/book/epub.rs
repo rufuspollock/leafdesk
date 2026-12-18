@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
 use zip::ZipArchive;
@@ -115,6 +115,12 @@ pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Cha
         })
         .collect();
     let titles = nav_titles(&mut archive, &items);
+    let mut inset = HashSet::new();
+    for item in items.values().filter(|i| i.kind == "text/css") {
+        if let Ok(data) = bytes(&mut archive, &item.path, ENTRY_LIMIT) {
+            inset.extend(inset_classes(&String::from_utf8_lossy(&data)));
+        }
+    }
     let mut chapters = Vec::new();
     let mut size = 0;
     for spine in opf.descendants().filter(|n| n.has_tag_name("itemref")) {
@@ -143,6 +149,7 @@ pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Cha
                 .map(String::as_str)
                 .unwrap_or_default(),
             &String::from_utf8_lossy(&data),
+            &inset,
             &mut |path| {
                 if !images || size >= BOOK_LIMIT {
                     return None;
@@ -168,6 +175,82 @@ pub(super) fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Cha
         author,
         chapters,
     ))
+}
+
+/// Classes the book's stylesheet sets in from the left, such as an extract quoted at length
+/// ("p.Block1 { margin-left: 2.5em }"). The page keeps their indent and nothing else.
+pub(super) fn inset_classes(css: &str) -> HashSet<String> {
+    let mut found = HashSet::new();
+    let css = strip_comments(css);
+    for rule in css.split('}') {
+        let Some((selectors, body)) = rule.split_once('{') else {
+            continue;
+        };
+        let body = body.to_ascii_lowercase();
+        let declarations: Vec<(&str, &str)> = body
+            .split(';')
+            .filter_map(|d| d.split_once(':'))
+            .map(|(k, v)| (k.trim(), v.trim()))
+            .collect();
+        let value = |key: &str| declarations.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v);
+        if value("text-align").is_some_and(|v| v.starts_with("center") || v.starts_with("right")) {
+            continue;
+        }
+        let left = value("margin-left")
+            .or_else(|| {
+                value("margin").and_then(|m| {
+                    let parts: Vec<&str> = m.split_whitespace().collect();
+                    match parts.len() {
+                        2 | 3 => Some(parts[1]),
+                        4 => Some(parts[3]),
+                        _ => None,
+                    }
+                })
+            })
+            .or_else(|| value("padding-left"));
+        if !left.is_some_and(indents) {
+            continue;
+        }
+        for selector in selectors.split(',') {
+            let selector = selector.trim();
+            let class = selector
+                .strip_prefix('.')
+                .or_else(|| selector.strip_prefix("p.").or_else(|| selector.strip_prefix("div.")));
+            if let Some(class) = class
+                && !class.is_empty()
+                && class.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+            {
+                found.insert(class.to_owned());
+            }
+        }
+    }
+    found
+}
+
+fn strip_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        out.push_str(&rest[..start]);
+        rest = rest[start + 2..].find("*/").map_or("", |end| &rest[start + 2 + end + 2..]);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A left margin wide enough to read as set in: about an em and a half or more.
+fn indents(value: &str) -> bool {
+    let value = value.trim_end_matches("!important").trim();
+    let number: String = value.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    let Ok(n) = number.parse::<f32>() else {
+        return false;
+    };
+    match &value[number.len()..] {
+        "em" | "rem" => n >= 1.2,
+        "px" | "pt" => n >= 18.,
+        "%" => n >= 4.,
+        _ => false,
+    }
 }
 
 fn nav_titles(archive: &mut Archive, items: &HashMap<&str, Item>) -> HashMap<String, String> {

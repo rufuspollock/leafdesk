@@ -10,9 +10,9 @@
   --rule: #e2e1da;
   --ink: #1f3fa8;
   --tick: #1f3fa8;
-  --wash: #dfe6fa;
+  --wash: #fbd39b;
   --wash-soft: #eef1fb;
-  --wash-light: #dfe6fa;
+  --wash-light: #fbd39b;
   --select-light: #b9c8f5;
   --select: #b9c8f5;
   --stop: #a1271a;
@@ -168,6 +168,14 @@ body.narrow #page {
   padding-left: 1em;
   border-left: 1px solid var(--rule);
   color: var(--quiet);
+}
+/* A block the book sets in from the left, such as a long quotation: keep the indent. */
+#text [data-inset] {
+  margin-left: 1.6em;
+  text-indent: 0;
+}
+#text [data-inset] + [data-inset] {
+  margin-top: -0.3em;
 }
 /* An epigraph: set in from the left, smaller and italic, its source on its own line. */
 #text .epigraph,

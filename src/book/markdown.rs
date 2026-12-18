@@ -30,7 +30,7 @@ fn render(id: &str, title: &str, body: &str, root: &Path, images: bool) -> Chapt
         | Options::ENABLE_HEADING_ATTRIBUTES;
     let mut html = String::new();
     pulldown_cmark::html::push_html(&mut html, Parser::new_ext(body, opts));
-    markup::clean(id, title, &html, &mut |path| {
+    markup::clean(id, title, &html, &Default::default(), &mut |path| {
         if !images {
             return None;
         }

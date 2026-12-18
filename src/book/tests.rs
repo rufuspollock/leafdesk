@@ -82,8 +82,21 @@ fn archive_links_keep_the_same_member_id_on_every_os() {
 #[test]
 fn book_classes_and_note_semantics_kept_as_data() {
     let source = r#"<html><body><p class="Chr">A quote</p><p>Text<a epub:type="noteref" role="doc-noteref" href="notes.xhtml#n1" id="r1">1</a></p></body></html>"#;
-    let ch = markup::clean("Book/ch.xhtml", "Ch", source, &mut |_| None);
+    let ch = markup::clean("Book/ch.xhtml", "Ch", source, &Default::default(), &mut |_| None);
     assert!(ch.html.contains(r#"<p data-class="Chr">"#), "{}", ch.html);
     assert!(ch.html.contains(r#"data-type="noteref doc-noteref""#), "{}", ch.html);
     assert!(!ch.html.contains(" class="));
+}
+#[test]
+fn indented_classes_come_from_the_book_stylesheet() {
+    let css = "/* x */ p {margin-left:0}\n.Block1 {font-size:100%; margin-left:2.5em;}\n.Noindent {margin-left:0em}\n.Center {margin-left:3em; text-align:center}\np.calibre9, .ext { margin: 0 0 1em 30px }\n.tiny{margin-left:0.5em}";
+    let found = epub::inset_classes(css);
+    assert!(found.contains("Block1"));
+    assert!(found.contains("calibre9") && found.contains("ext"));
+    assert!(!found.contains("Noindent") && !found.contains("Center") && !found.contains("tiny"));
+    let mut inset = std::collections::HashSet::new();
+    inset.insert("Block1".to_owned());
+    let ch = markup::clean("a.xhtml", "A", r#"<body><p class="Block1">Quoted</p><p>Not</p></body>"#, &inset, &mut |_| None);
+    assert!(ch.html.contains(r#"<p data-class="Block1" data-inset="">Quoted"#), "{}", ch.html);
+    assert!(ch.html.contains("<p>Not"));
 }

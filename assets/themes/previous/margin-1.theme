@@ -1,0 +1,52 @@
+# Margin: a printed page with your notes in blue ink. The default theme.
+# A theme is this list and nothing else. Copy the file, change the name, edit the values.
+# Colours are hex. Typefaces are family names: the bundled ones are Literata,
+# Source Sans 3 and IBM Plex Mono; any typeface installed on this Mac also works.
+name: Margin
+read: Literata
+ui: Source Sans 3
+# The reader's notes: italic or normal, set in the read or the ui typeface.
+note-style: italic
+note-face: read
+# Corners in points: controls, floating things, covers.
+r-control: 2
+r-pop: 4
+r-cover: 1
+# Floating things (find bar, sheets) sit on a shadow or inside an outline.
+float: shadow
+ui-scale: 1
+title-weight: 400
+heading-weight: 500
+
+[light]
+paper: #FBFBF8
+desk: #F4F4F1
+side: #FBFBF8
+print: #16171A
+quiet: #63656B
+faint: #808288
+rule: #E2E1DA
+# The one colour that belongs to the reader: notes, selection, caret, focus.
+ink: #1F3FA8
+tick: #1F3FA8
+wash: #DFE6FA
+wash-soft: #EEF1FB
+select: #B9C8F5
+warn: #8A5A00
+stop: #A1271A
+
+[dark]
+paper: #17181B
+desk: #101114
+side: #17181B
+print: #E9E7E1
+quiet: #A3A5AB
+faint: #6F7178
+rule: #2B2D33
+ink: #9DB2FF
+tick: #9DB2FF
+wash: #27315A
+wash-soft: #1E2540
+select: #3A4A8C
+warn: #D9A441
+stop: #E5766A
