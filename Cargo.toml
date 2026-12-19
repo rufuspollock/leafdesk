@@ -6,7 +6,7 @@ license = "Apache-2.0"
 description = "A fast desktop reader for books, papers and marginalia"
 
 [workspace]
-members = [".", "crates/leafdesk-core"]
+members = [".", "crates/leafdesk-core", "crates/leafdesk-ffi"]
 
 [dependencies]
 leafdesk-core = { path = "crates/leafdesk-core" }

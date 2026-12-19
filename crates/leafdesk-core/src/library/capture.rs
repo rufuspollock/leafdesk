@@ -260,6 +260,15 @@ pub fn reading_path(path: &Path) -> Option<PathBuf> {
     attachment_path(path, &record).filter(|p| p.is_file())
 }
 
+/// True for a record under a library's sources that names a book file, whether or not the file
+/// is on this device: one kept in storage, or not yet fetched to a phone.
+pub fn has_attachment(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .is_some_and(|n| is_folder(Some(n), SOURCES))
+        && read_record(path).is_ok_and(|(record, _)| record.attachment.is_some())
+}
+
 /// True for a record Leafdesk wrote under a library's sources for something that was added, and
 /// that belongs in the list: one with a book file (here or in storage), or one the reader added
 /// by hand. A reference brought in by an import with no file stays in the folder, out of the list.

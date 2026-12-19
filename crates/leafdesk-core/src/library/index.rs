@@ -349,7 +349,16 @@ pub fn notes_file(path: &Path) -> PathBuf {
     if path.is_dir() {
         return path.join(crate::notes::FOLDER_FILE);
     }
-    let file = super::capture::reading_path(path).unwrap_or_else(|| path.to_owned());
+    let Some(file) = super::capture::reading_path(path) else {
+        // A record whose book file is away (in storage, or not yet on this device) keeps its
+        // notes where they are when the file is here: beside the record, named after it.
+        if super::capture::has_attachment(path) {
+            return path.with_extension(&crate::notes::SUFFIX[1..]);
+        }
+        let mut name = path.file_name().unwrap_or_default().to_owned();
+        name.push(crate::notes::SUFFIX);
+        return path.with_file_name(name);
+    };
     if let Some(record) = super::capture::managed_record(&file) {
         return record.with_extension(&crate::notes::SUFFIX[1..]);
     }
@@ -828,6 +837,18 @@ pub fn index_path(path: &Path) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_book_whose_file_is_away_keeps_its_notes_beside_its_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sources = tmp.path().join("sources");
+        fs::create_dir_all(sources.join("../files")).unwrap();
+        let record = sources.join("garden.md");
+        fs::write(&record, "---\ntype: leafdesk-source\nid: g\ntitle: G\nsource: capture\nattachment: ../files/garden.epub\n---\n").unwrap();
+        let beside = sources.join("garden.notes.md");
+        assert_eq!(notes_file(&record), beside, "file away");
+        fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub"), tmp.path().join("files/garden.epub")).unwrap();
+        assert_eq!(notes_file(&record), beside, "file here");
+    }
     /// A one-chapter EPUB, since a folder only gives up EPUBs and PDFs.
     fn epub(path: &Path, title: &str, body: &str) {
         use std::io::Write;

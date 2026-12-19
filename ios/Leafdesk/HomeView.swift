@@ -1,0 +1,79 @@
+import SwiftUI
+
+/// Home, as on the Mac: the book to carry on with, the few last opened, and search. The full
+/// list is one tap away.
+struct HomeView: View {
+    @Environment(LibraryModel.self) private var model
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !query.isEmpty {
+                    Section {
+                        ForEach(model.results) { WorkRow(work: $0) }
+                    }
+                } else {
+                    if let next = model.recent.first {
+                        Section("Carry on reading") { WorkRow(work: next) }
+                    }
+                    if model.recent.count > 1 {
+                        Section("Lately") {
+                            ForEach(model.recent.dropFirst()) { WorkRow(work: $0) }
+                        }
+                    }
+                    if !model.all.isEmpty {
+                        Section {
+                            NavigationLink("All books (\(model.all.count))") { AllView() }
+                        }
+                    }
+                }
+                if let status = model.status {
+                    Section { Text(status).foregroundStyle(.secondary) }
+                }
+            }
+            .overlay { if model.loading { ProgressView() } }
+            .navigationTitle("Leafdesk")
+            .searchable(text: $query, prompt: "Title, author or a remembered phrase")
+            .task(id: query) {
+                try? await Task.sleep(for: .milliseconds(200))
+                await model.search(query)
+            }
+            .navigationDestination(for: String.self) { record in
+                if let work = (model.all + model.results).first(where: { $0.record == record }) {
+                    WorkView(work: work)
+                }
+            }
+            .refreshable { await model.load() }
+        }
+    }
+}
+
+struct AllView: View {
+    @Environment(LibraryModel.self) private var model
+
+    var body: some View {
+        List(model.all) { WorkRow(work: $0) }
+            .navigationTitle("All books")
+    }
+}
+
+struct WorkRow: View {
+    let work: Work
+
+    var body: some View {
+        NavigationLink(value: work.record) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(work.title).font(.body.weight(.medium)).lineLimit(2)
+                HStack(spacing: 6) {
+                    if !work.author.isEmpty { Text(work.author) }
+                    if work.notes > 0 { Text("· \(work.notes) notes") }
+                    if let progress = work.progress { Text("· \(Int(progress * 100))%") }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        }
+    }
+}
