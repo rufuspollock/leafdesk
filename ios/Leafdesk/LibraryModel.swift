@@ -7,6 +7,9 @@ import Observation
 @Observable
 final class LibraryModel {
     var recent: [Work] = []
+    /// False when `recent` is not books opened here but, on a device that has opened nothing
+    /// yet, the books being read or with highlights.
+    var recentOpenedHere = true
     var all: [Work] = []
     var results: [Work] = []
     /// A plain sentence when something needs saying; nil when all is well.
@@ -30,13 +33,15 @@ final class LibraryModel {
         }
         let root = root.path, data = dataDir.path
         do {
-            let (library, unread, recent, all) = try await Task.detached {
+            let (library, unread, opened, recent, all) = try await Task.detached {
                 let library = try Library.open(root: root, dataDir: data)
                 let unread = try library.index()
                 var recent = try library.recent(limit: 6)
-                if recent.isEmpty { recent = try library.reading(limit: 6) }
-                return (library, unread, recent, try library.all(limit: 10_000))
+                let opened = !recent.isEmpty
+                if !opened { recent = try library.reading(limit: 8) }
+                return (library, unread, opened, recent, try library.all(limit: 10_000))
             }.value
+            self.recentOpenedHere = opened
             self.library = library
             self.recent = recent
             self.all = all

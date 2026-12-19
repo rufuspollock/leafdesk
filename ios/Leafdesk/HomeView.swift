@@ -13,6 +13,17 @@ struct HomeView: View {
                     Section {
                         ForEach(model.results) { WorkRow(work: $0) }
                     }
+                } else if !model.recentOpenedHere {
+                    if !model.recent.isEmpty {
+                        Section("With highlights") {
+                            ForEach(model.recent) { WorkRow(work: $0) }
+                        }
+                    }
+                    if !model.all.isEmpty {
+                        Section {
+                            NavigationLink("All books (\(model.all.count))") { AllView() }
+                        }
+                    }
                 } else {
                     if let next = model.recent.first {
                         Section("Carry on reading") { WorkRow(work: next) }
@@ -67,8 +78,10 @@ struct WorkRow: View {
                 Text(work.title).font(.body.weight(.medium)).lineLimit(2)
                 HStack(spacing: 6) {
                     if !work.author.isEmpty { Text(work.author) }
-                    if work.notes > 0 { Text("· \(work.notes) notes") }
-                    if let progress = work.progress { Text("· \(Int(progress * 100))%") }
+                    if work.notes > 0 { Text("· \(work.notes) \(work.notes == 1 ? "note" : "notes")") }
+                    if let progress = work.progress, progress > 0.004 {
+                        Text(progress >= 0.995 ? "· finished" : "· \(Int(progress * 100))%")
+                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
