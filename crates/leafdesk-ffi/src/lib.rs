@@ -98,6 +98,14 @@ impl Library {
     /// Returns how many records could not be read.
     pub fn index(&self) -> Result<u32> {
         let sources = capture::folder(&self.root, capture::SOURCES);
+        // A phone holds one library, but iOS may move the app's folder (on reinstalling, for
+        // one), and the index would keep the books under the old path as well.
+        let sources = sources.canonicalize().unwrap_or(sources);
+        for (root, _) in index::roots(&index::connect()?)? {
+            if root != sources {
+                index::forget_path(&root)?;
+            }
+        }
         let unread = index::index_path(&sources)?.len() as u32;
         // Note counts and how far through each book is, for the list.
         index::refresh_marks(&index::connect()?)?;
@@ -196,9 +204,21 @@ mod tests {
         let garden = all.iter().find(|w| w.title == "The Garden").expect("listed");
         assert_eq!(garden.notes, 1);
         assert_eq!(library.reading(6).unwrap().len(), 1);
+
         let highlights = library.highlights(garden.record.clone()).unwrap();
         assert_eq!(highlights.len(), 1);
         assert_eq!(highlights[0].quote, "a slow argument");
         assert_eq!(highlights[0].comment, "With the weather.");
+
+        // iOS moves the app's folder: the library is now elsewhere, the index the same.
+        let moved = tmp.path().join("moved");
+        std::fs::rename(&root, &moved).unwrap();
+        let library = Library::open(
+            moved.to_string_lossy().into(),
+            tmp.path().join("data").to_string_lossy().into(),
+        )
+        .unwrap();
+        library.index().unwrap();
+        assert_eq!(library.all(50).unwrap().len(), 1);
     }
 }
