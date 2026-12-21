@@ -1293,7 +1293,7 @@
   }
   // The note a link calls, as nodes to show, or null when the target is not a note
   // (an index entry, a cross-reference): those links still turn to their place.
-  function noteNodesFor(a, root) {
+  function noteNodesFor(a, root, index) {
     if (!root) return null;
     const fragment = a.dataset.fragment;
     const target = Array.from(root.querySelectorAll("[id]")).find((n) => n.id === fragment);
@@ -1301,8 +1301,19 @@
     const block = target.closest("p,li,aside,dd,div,blockquote,section,td") || target;
     if (block === root || block.textContent.length > 6000) return null;
     const kind = (block.dataset.type || "") + " " + (target.dataset.type || "");
+    // A note links back to its call. Many books put the place it goes back to beside the call
+    // or on its paragraph, not on the call itself, so any place in that paragraph will do.
+    const from = partOf(a)?.index,
+      around = a.closest("p,li,aside,dd,div,blockquote,section,td") || a;
+    const near = new Set(
+      [around, ...around.querySelectorAll("[id]")].map((n) => n.id).filter(Boolean),
+    );
+    const goesBack = (l) =>
+      near.has(l.dataset.fragment) &&
+      (l.dataset.chapter ? ids.indexOf(l.dataset.chapter) : index) === from;
     const backlink =
-      a.id && Array.from(block.querySelectorAll("a[data-fragment]")).some((l) => l.dataset.fragment === a.id);
+      !target.closest("h1,h2,h3,h4,h5,h6") &&
+      Array.from(block.querySelectorAll("a[data-fragment]")).some(goesBack);
     if (!/footnote|endnote|rearnote|\bnote\b/.test(kind) && !backlink) return null;
     const nodes = [block];
     // A long note runs on in paragraphs of the same kind until the next note starts.
@@ -1317,11 +1328,24 @@
       copy.removeAttribute("class");
       for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");
       for (const link of copy.querySelectorAll("a[data-fragment]"))
-        if (link.dataset.fragment === a.id || /backlink/.test(link.dataset.type || "")) {
+        if (goesBack(link) || /backlink/.test(link.dataset.type || "")) {
+          // An arrow back has nowhere to go from here; a number still says which note it is.
+          if (!/[\p{L}\p{N}*†‡§¶]/u.test(link.textContent)) {
+            link.remove();
+            continue;
+          }
           const mark = element("span", link.textContent.trim(), "fn-mark");
           link.replaceWith(mark);
         }
-      return copy;
+      if (copy.tagName !== "LI") return copy;
+      // Out of its list a note has a bullet for its number: give it the number it was called by.
+      const item = element("div");
+      item.append(...copy.childNodes);
+      const first = item.firstElementChild?.matches("p,div") ? item.firstElementChild : item;
+      const number = a.textContent.trim().replace(/[\[\]().]/g, "");
+      if (n === block && !item.textContent.trim().startsWith(number))
+        first.prepend(element("span", number + ". ", "fn-mark"));
+      return item;
     });
   }
   function placeFootnote(a) {
@@ -1347,7 +1371,7 @@
     const index = id ? ids.indexOf(id) : (partOf(a)?.index ?? chapter);
     if (index < 0) return false;
     footnoteIn = index;
-    const nodes = noteNodesFor(a, await chapterDocument(index));
+    const nodes = noteNodesFor(a, await chapterDocument(index), index);
     if (!nodes) return false;
     footnote.replaceChildren(...nodes);
     footnote.hidden = false;
