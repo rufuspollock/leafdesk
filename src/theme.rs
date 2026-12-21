@@ -327,6 +327,16 @@ impl Look {
             Mode::Dark => true,
         }
     }
+    /// Turns the page to the other of light and dark. When that is what the Mac shows, the
+    /// app goes back to following it, so switching twice never leaves a setting behind.
+    pub fn switch_mode(&mut self) {
+        let dark = !self.dark();
+        self.mode = match (dark == self.system_dark, dark) {
+            (true, _) => Mode::Auto,
+            (false, true) => Mode::Dark,
+            (false, false) => Mode::Light,
+        };
+    }
     pub fn colors(&self) -> Colors {
         if self.dark() {
             self.theme().dark
@@ -401,7 +411,6 @@ impl Look {
             "vars": vars,
             "dark": self.dark(),
             "theme": theme.id,
-            "mode": self.mode,
             "pages": self.pages,
             "themes": self.themes.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name.as_ref()})).collect::<Vec<_>>(),
         })
@@ -537,6 +546,26 @@ mod tests {
         // An older preference file from the prototype falls back to the default.
         std::fs::write(dir.path().join("appearance.json"), b"\"serif\"").unwrap();
         assert_eq!(Look::load(dir.path()).theme().id, "margin");
+    }
+
+    #[test]
+    fn switching_light_and_dark_returns_to_following_the_system() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut look = Look::load(dir.path());
+        for system_dark in [false, true] {
+            look.system_dark = system_dark;
+            look.mode = Mode::Auto;
+            look.switch_mode();
+            assert_eq!(look.dark(), !system_dark);
+            look.switch_mode();
+            assert_eq!(look.mode, Mode::Auto);
+        }
+        // Chosen dark on a light Mac, which has since gone dark by itself.
+        look.mode = Mode::Dark;
+        look.switch_mode();
+        assert_eq!(look.mode, Mode::Light);
+        look.switch_mode();
+        assert_eq!(look.mode, Mode::Auto);
     }
 
     #[test]

@@ -30,7 +30,7 @@ static void receive(void *ctx,const char *raw) {
         step++;
         // Select across inline emphasis and a paragraph break, then ask for a margin note.
         run(@"leafdesk.init({ids:['ch'],titles:['Field notes'],notes:[],size:18,"
-             "look:{vars:{'--wash':'#dfe6fa','--ink':'#1f3fbf','--paper':'#fbfbf8'},dark:false,theme:'margin',mode:'light',themes:[]},"
+             "look:{vars:{'--wash':'#dfe6fa','--ink':'#1f3fbf','--paper':'#fbfbf8'},dark:false,theme:'margin',themes:[]},"
              "page:{index:0,source:'A real test',html:'<p>🙂 A <em>long</em> phrase.</p><p>Another paragraph.</p>'}});"
              "let a=document.querySelector('em').firstChild,b=document.querySelectorAll('p')[1].firstChild,r=new Range();"
              "r.setStart(a,0);r.setEnd(b,7);getSelection().removeAllRanges();getSelection().addRange(r);"
