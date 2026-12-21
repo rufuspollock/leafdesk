@@ -39,11 +39,33 @@
     typeTimer,
     statusTimer,
     restoring = true;
-  let cached = { nodes: [], joined: "", astral: [] };
+  // The chapters on the page, in order. Scrolling, more are added as the reader nears an end;
+  // in pages, there is one, with the files that carry it on.
+  let parts = [],
+    stack = 0, // counts the times the page has been filled afresh
+    turn = 0, // which page the app last sent, so a late word about an older one is ignored
+    stale = false, // the parts were laid out for the other way of reading
+    flow = false, // the reader has chosen pages rather than scrolling
+    paged = false, // and this book can be read so
+    held = null, // a chapter just gone to, which is the current one until the reader scrolls
+    keep = null; // a place to go back to when the page is filled again
+  // Pages: how many columns, their width and gap, the width of a page, and where we are.
+  const sheet = { count: 1, col: 620, gap: 0, x: 0, view: 0, page: 0, pages: 1, at: null };
+  // Room above the first line shown.
+  const LEAD = 26;
+  const partAt = (index) => parts.find((p) => p.index === index);
+  function partOf(node) {
+    const el = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    const section = el?.closest?.(".chapter");
+    return section ? parts.find((p) => p.node === section) : undefined;
+  }
   // Finding words in the book. The matches are worked out in src/reader/find.rs; the page
-  // draws this chapter's and knows the way back.
+  // draws those in the chapters it holds and knows the way back.
   const find = {
-    ranges: [], // this chapter's matches
+    ranges: [], // the matches in the chapters on the page, in order
+    current: null, // the current match: its chapter, and which of that chapter's it is
+    waiting: null, // what was found while a chapter was being set
+    key: "", // tells one search's matches from another's
     now: -1, // which of them is the current one
     jumped: false, // the current match was gone to, so the place shown is a look, not reading
     origin: null, // where the reader was when the bar opened
@@ -69,8 +91,8 @@
   }
 
   // ---- where a passage is: offsets into the chapter's text ----
-  function indexText() {
-    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  function indexText(part) {
+    const walker = document.createTreeWalker(part.body, NodeFilter.SHOW_TEXT);
     const nodes = [],
       parts = [];
     let offset = 0,
@@ -88,9 +110,10 @@
         astral.push(i - astral.length);
         i++;
       }
-    cached = { nodes, joined, astral };
+    part.cached = { nodes, joined, astral };
   }
-  function rangeAt(start, end) {
+  function rangeAt(part, start, end) {
+    const { cached } = part;
     const range = document.createRange();
     function point(offset, isEnd) {
       // A start at a boundary belongs to the next text node. An end stays in the node that
@@ -113,19 +136,24 @@
   function anchorSelection() {
     const sel = getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return null;
-    const r = sel.getRangeAt(0);
+    const r = sel.getRangeAt(0).cloneRange();
     if (!text.contains(r.startContainer) || !text.contains(r.endContainer))
       return null;
+    // A note belongs to one chapter: a selection that runs on into the next stops at its end.
+    const part = partOf(r.startContainer);
+    if (!part) return null;
+    if (!part.body.contains(r.startContainer)) r.setStart(part.body, 0);
+    if (!part.body.contains(r.endContainer)) r.setEnd(part.body, part.body.childNodes.length);
     const head = document.createRange();
-    head.selectNodeContents(text);
+    head.selectNodeContents(part.body);
     head.setEnd(r.startContainer, r.startOffset);
     const before = head.toString(),
       exact = r.toString(),
       start = [...before].length;
     if (!exact.trim()) return null;
-    const after = cached.joined.slice(before.length + exact.length);
+    const after = part.cached.joined.slice(before.length + exact.length);
     return {
-      chapter: ids[chapter],
+      chapter: ids[part.index],
       exact,
       prefix: [...before].slice(-40).join(""),
       suffix: [...after].slice(0, 40).join(""),
@@ -133,7 +161,8 @@
       end: start + [...exact].length,
     };
   }
-  function resolve(note) {
+  function resolve(note, part) {
+    const { cached } = part;
     const content = cached.joined;
     if (!cached.nodes.length || !note.exact) return null;
     let lo = 0,
@@ -149,7 +178,7 @@
       content.slice(0, pos).endsWith(note.prefix) &&
       content.startsWith(note.suffix, pos + note.exact.length)
     )
-      return rangeAt(pos, pos + note.exact.length);
+      return rangeAt(part, pos, pos + note.exact.length);
     // Editions can be edited. Match context, and leave an ambiguous note unattached.
     let index = -1,
       winner = -1,
@@ -178,7 +207,7 @@
     }
     return winner < 0 || tied
       ? null
-      : rangeAt(winner, winner + note.exact.length);
+      : rangeAt(part, winner, winner + note.exact.length);
   }
   // The boxes of the text itself, line by line. Whole element boxes can include margins or
   // the unselected ends of lines when a range crosses paragraphs.
@@ -230,8 +259,10 @@
   }
   function paint() {
     locations.clear();
-    for (const note of notes.filter((n) => n.chapter === ids[chapter])) {
-      const range = resolve(note);
+    const shown = new Map(parts.map((p) => [ids[p.index], p]));
+    for (const note of notes) {
+      const part = shown.get(note.chapter);
+      const range = part && resolve(note, part);
       if (range) locations.set(note.id, range);
     }
     arrange();
@@ -271,7 +302,7 @@
       pad = pdf ? 1 : 2;
     let from = 0,
       to = find.ranges.length;
-    if (to > 400) {
+    if (to > 400 && !paged) {
       // A common word in a long chapter: draw what is near the screen, more as it scrolls.
       const reach = innerHeight * 2;
       const firstBelow = (y) => {
@@ -295,7 +326,7 @@
       if (!boxes.length && now) {
         // In the heading the page sets itself, above the text.
         const title = document.createRange();
-        title.selectNodeContents($("chapterTitle"));
+        title.selectNodeContents(partAt(find.current.chapter).title);
         boxes.push(...lineBoxes(title));
       }
       for (const box of boxes) {
@@ -318,17 +349,22 @@
     const now = find.ranges[find.now];
     if (!find.jumped || !now || !findOpen()) return false;
     const box = now.getBoundingClientRect();
-    if (!box.width && !box.height) return reading.scrollTop < innerHeight;
+    if (!box.width && !box.height) return place().chapter === find.current.chapter;
+    if (paged) return box.left > -innerWidth && box.left < innerWidth * 2;
     return box.bottom > -innerHeight && box.top < innerHeight * 2;
   }
-  // Where the first line on screen is in the chapter's text.
+  function firstCaret() {
+    const view = reading.getBoundingClientRect();
+    const left = paged ? view.left + sheet.x : text.getBoundingClientRect().left;
+    return document.caretRangeFromPoint?.(left + 5, view.top + (paged ? LEAD + 10 : 8));
+  }
+  // Where the first line on screen is: its chapter, and the place in that chapter's text.
   function firstShown() {
-    const at = document.caretRangeFromPoint?.(
-      text.getBoundingClientRect().left + 5,
-      reading.getBoundingClientRect().top + 8,
-    );
-    const entry = at && cached.nodes.find((n) => n.node === at.startContainer);
-    return entry && !pdf ? entry.offset + at.startOffset : 0;
+    const at = firstCaret(),
+      part = at && partOf(at.startContainer),
+      entry = part?.cached.nodes.find((n) => n.node === at.startContainer);
+    if (!entry || pdf) return { chapter, from: 0 };
+    return { chapter: part.index, from: entry.offset + at.startOffset };
   }
   function openFind() {
     clearTimeout(find.leaving);
@@ -338,7 +374,7 @@
     const box = $("find"),
       input = $("findText");
     if (!findOpen()) {
-      find.origin = { chapter, offset: scrollFraction() };
+      find.origin = place();
       find.jumped = false;
       box.classList.remove("left");
       box.hidden = false;
@@ -354,8 +390,10 @@
     const wasOpen = findOpen();
     clearTimeout(find.leaving);
     find.query = "";
-    find.ranges = [];
-    find.now = -1;
+    find.key = "";
+    find.current = null;
+    for (const part of parts) part.finds = [];
+    gatherFinds();
     drawFinds();
     $("findText").blur();
     if (wasOpen) post({ action: "findclose" });
@@ -371,22 +409,68 @@
     $("findBack").hidden = true;
     closeFind();
     if (!origin) return;
-    if (origin.chapter !== chapter)
-      return post({ action: "chapter", index: origin.chapter, offset: origin.offset });
-    reading.scrollTop = origin.offset * (reading.scrollHeight - reading.clientHeight);
+    requestChapter(origin.chapter, { offset: origin.offset });
   }
-  // What was found: how it is said, and this chapter's matches as places in its text.
+  function gatherFinds() {
+    find.ranges = parts.flatMap((p) => p.finds);
+    find.now = -1;
+    if (!find.current) return;
+    let before = 0;
+    for (const part of parts) {
+      if (part.index === find.current.chapter) {
+        if (part.finds[find.current.n]) find.now = before + find.current.n;
+        return;
+      }
+      before += part.finds.length;
+    }
+  }
+  function placeFinds(part, places) {
+    part.finds = places
+      .filter(([, end]) => end <= part.cached.joined.length)
+      .map(([start, end]) => rangeAt(part, start, end));
+  }
+  // Asks for the matches in the chapters whose own are not known yet.
+  function askFinds() {
+    if (!findOpen() || !find.key) return;
+    for (const part of parts)
+      if (part.key !== find.key) {
+        part.key = find.key;
+        part.finds = [];
+        post({ action: "findin", chapter: part.index });
+      }
+  }
+  function setFoundIn(data) {
+    const part = partAt(data.chapter);
+    if (!part || !findOpen()) return;
+    placeFinds(part, data.places);
+    gatherFinds();
+    drawFinds();
+  }
+  // What was found: how it is said, and one chapter's matches as places in its text.
   function setFound(data) {
+    // The chapter is still being set: this is newer than what came with it.
+    if (restoring) {
+      find.waiting = data;
+      return;
+    }
+    find.waiting = null;
     find.said = data.said;
     if (find.query === $("findText").value && find.query) $("findCount").textContent = data.said;
     $("findNote").textContent = data.note;
     $("findNote").hidden = !data.note;
     for (const name of ["findprevious", "findnext"])
       $("find").querySelector('[data-command="' + name + '"]').disabled = !data.total;
-    find.ranges = data.places
-      .filter(([, end]) => end <= cached.joined.length)
-      .map(([start, end]) => rangeAt(start, end));
-    find.now = data.now ?? -1;
+    const key = find.query + "|" + data.total;
+    if (key !== find.key) find.current = null;
+    find.key = key;
+    if (data.now != null) find.current = { chapter: data.chapter, n: data.now };
+    const part = partAt(data.chapter);
+    if (part) {
+      part.key = key;
+      placeFinds(part, data.places);
+    }
+    askFinds();
+    gatherFinds();
     if (find.now >= 0 && data.go) goToFound();
     drawFinds();
   }
@@ -398,24 +482,27 @@
     const box = range.getBoundingClientRect(),
       view = reading.getBoundingClientRect(),
       bar = $("find").getBoundingClientRect();
-    if (!box.width && !box.height) reading.scrollTop = 0;
+    if (!box.width && !box.height) goAlong(span(partAt(find.current.chapter)).start);
     // Already in plain sight: leave the page still.
     else if (
+      box.right < view.left ||
+      box.left > view.right ||
       box.top < view.top + 24 ||
       box.bottom > view.bottom - 48 ||
       (box.top < bar.bottom && box.right > bar.left)
     )
-      reading.scrollTop += box.top - view.top - reading.clientHeight * 0.28;
-    const origin = find.origin;
+      goTo(range);
+    const origin = find.origin,
+      now = place();
     $("findBack").hidden =
-      origin.chapter === chapter && Math.abs(scrollFraction() - origin.offset) < 1e-4;
+      origin.chapter === now.chapter && Math.abs(now.offset - origin.offset) < 1e-4;
   }
   // Nothing is looked for until Return. Return again, on the same words, goes to the next.
   function lookFor() {
     const query = $("findText").value;
     if (query === find.query) return false;
     find.query = query;
-    post({ action: "findtext", query, chapter, from: firstShown() });
+    post({ action: "findtext", query, ...firstShown() });
     return true;
   }
   $("findText").addEventListener("input", () => {
@@ -426,6 +513,9 @@
 
   // ---- the margin: each note level with the first line of its highlight ----
   function geometry() {
+    paged = flow && !pdf;
+    document.body.classList.toggle("paged", paged);
+    if (paged) return pageGeometry();
     let column = pdf ? Math.round((744 * fontSize) / 18) : 620;
     // A PDF page gives up width before its notes give up the margin.
     if (pdf && innerWidth - 292 >= 560) column = Math.min(column, innerWidth - 292);
@@ -436,14 +526,130 @@
     }
     document.body.classList.toggle("narrow", !wide);
   }
+  // Pages: two columns when there is room for two good ones, else one with its margin.
+  function pageGeometry() {
+    const two = innerWidth >= 50 * fontSize + 192;
+    wide = !two && innerWidth >= MARGIN_FROM;
+    sheet.count = two ? 2 : 1;
+    if (two) {
+      sheet.col = Math.floor(Math.min(620, innerWidth / 2 - 88));
+      sheet.gap = Math.floor(Math.min(innerWidth / 2 - sheet.col, 110));
+      sheet.x = sheet.gap / 2;
+    } else {
+      sheet.col = Math.floor(Math.min(620, innerWidth - 48));
+      sheet.gap = innerWidth - sheet.col;
+      sheet.x = wide ? Math.max(12, (sheet.gap - 280) / 1.6) : sheet.gap / 2;
+    }
+    sheet.view = sheet.count * (sheet.col + sheet.gap);
+    for (const [name, value] of [
+      ["--col", sheet.col],
+      ["--gap", sheet.gap],
+      ["--x", sheet.x],
+      ["--view", sheet.view],
+      ["--leaf", sheet.count * sheet.col + (sheet.count - 1) * sheet.gap],
+      ["--tall", Math.max(120, reading.clientHeight - LEAD - 22)],
+    ])
+      root.style.setProperty(name, value + "px");
+    document.body.classList.toggle("narrow", !wide);
+  }
+  // Which column a place on screen is in, counted from the first of the chapter.
+  const columnAt = (x) =>
+    Math.floor((x - text.getBoundingClientRect().left + sheet.gap / 2) / (sheet.col + sheet.gap));
+  // The sides of the text column round a place on screen.
+  function columnBox(x) {
+    const box = text.getBoundingClientRect();
+    if (!paged) return box;
+    const left = box.left + columnAt(x) * (sheet.col + sheet.gap);
+    return { left, right: left + sheet.col, width: sheet.col };
+  }
+  // How far down the text a place on screen is, as if it were all one column.
+  function along(x, y) {
+    if (!paged) return y - reading.getBoundingClientRect().top + reading.scrollTop;
+    const tall = text.clientHeight;
+    return columnAt(x) * tall + Math.max(0, Math.min(tall, y - text.getBoundingClientRect().top));
+  }
+  // Where a chapter begins and ends, measured the same way.
+  function span(part) {
+    const boxes = part.node.getClientRects(),
+      first = boxes[0],
+      last = boxes[boxes.length - 1];
+    if (!first) return { start: 0, end: 1 };
+    const start = along(first.left + 1, first.top);
+    return { start, end: Math.max(start + 1, along(last.left + 1, last.bottom)) };
+  }
+  const here = () =>
+    paged ? sheet.page * sheet.count * text.clientHeight : reading.scrollTop + LEAD;
+  function goAlong(pos, room = 0) {
+    if (paged) turnTo(Math.floor((pos + 2) / (sheet.count * text.clientHeight)));
+    else reading.scrollTop = pos - LEAD - room;
+  }
+  // Brings a passage or an element into view, a little way down the window.
+  function goTo(what, share = 0.28) {
+    const box = what.getClientRects()[0] || what.getBoundingClientRect();
+    goAlong(along(box.left + 1, box.top), share ? reading.clientHeight * share - LEAD : 0);
+  }
+  function goOffset(part, offset) {
+    const { start, end } = span(part);
+    goAlong(offset > 0 ? Math.min(start + offset * (end - start), end - 4) : start);
+  }
+  function countPages() {
+    const last = parts[parts.length - 1];
+    if (!paged || !last) return;
+    sheet.pages = Math.max(
+      1,
+      Math.ceil((span(last).end - 2) / (sheet.count * text.clientHeight)),
+    );
+    // The last page is as wide as the others, so it can be turned to in full.
+    $("tail").style.left = (sheet.pages - 1) * sheet.view + "px";
+  }
+  function turnTo(page) {
+    countPages();
+    sheet.page = Math.max(0, Math.min(sheet.pages - 1, page));
+    reading.scrollLeft = sheet.page * sheet.view;
+    reading.scrollTop = 0;
+    const at = firstCaret();
+    sheet.at = at && text.contains(at.startContainer) ? at : null;
+  }
+  // The window or the type changed: back to the page with the line that was first.
+  function returnToPage() {
+    const at = sheet.at;
+    if (at && text.contains(at.startContainer)) {
+      const box = at.getClientRects()[0] || at.getBoundingClientRect();
+      goAlong(along(box.left + 1, box.top));
+      sheet.at = at;
+    } else turnTo(sheet.page);
+  }
+  // A page on or back; past the end, the next chapter.
+  function turnPage(by) {
+    if (restoring) return;
+    const to = sheet.page + by;
+    hideFootnote();
+    if (to >= sheet.pages) return requestChapter(headAfter(parts[parts.length - 1].index));
+    if (to < 0) return requestChapter(parts[0].index - 1, { offset: 1 });
+    endEdit();
+    held = null;
+    turnTo(to);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => record(), 120);
+  }
+  const headAfter = (index) => {
+    do index++;
+    while (continued[index]);
+    return index;
+  };
+  const headOf = (index) => {
+    while (index > 0 && continued[index]) index--;
+    return index;
+  };
   function blockOf(node) {
     let at = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
     const block = at?.closest(
       "p,li,blockquote,h1,h2,h3,h4,h5,h6,pre,figure,table,dd,dt,.pdf-sheet",
     );
-    if (block && text.contains(block) && block !== text) return block;
-    while (at && at.parentElement !== text) at = at.parentElement;
-    return at || text.lastElementChild;
+    if (block && text.contains(block)) return block;
+    const body = partOf(node)?.body;
+    while (at && at.parentElement !== body) at = at.parentElement;
+    return at || body?.lastElementChild;
   }
   function noteNode(note) {
     let node = noteNodes.get(note.id);
@@ -490,6 +696,7 @@
       scrolled = scroller.scrollTop;
     for (const [block, margin] of folded) block.style.marginBottom = margin;
     folded.clear();
+    for (const room of text.querySelectorAll(".room")) room.remove();
     geometry();
     const listOpen = !$("notesList").hidden;
     layer.style.visibility = listOpen && wide ? "hidden" : "";
@@ -498,9 +705,9 @@
       const range = locations.get(note.id);
       if (!range || (!note.body && editing !== note.id)) continue;
       const first = lineBoxes(range)[0] || range.getBoundingClientRect();
-      shown.push({ note, range, top: first.top, bottom: first.bottom, left: first.left });
+      shown.push({ note, range, at: along(first.left + 1, first.top), top: first.top, bottom: first.bottom, left: first.left });
     }
-    shown.sort((a, b) => a.top - b.top || a.left - b.left);
+    shown.sort((a, b) => a.at - b.at || a.left - b.left);
     const keep = new Set(shown.map((s) => s.note.id));
     for (const [id, node] of noteNodes)
       if (!keep.has(id)) {
@@ -515,12 +722,17 @@
     const origin = layer.getBoundingClientRect(),
       column = leaf.getBoundingClientRect();
     if (wide) {
-      const x = column.right - origin.left + 32,
-        width = Math.max(160, Math.min(240, origin.right - origin.left - x - 12));
-      let floor = -Infinity;
+      const side = column.right - origin.left + 32,
+        x = side,
+        width = Math.max(160, Math.min(240, (paged ? innerWidth : origin.right - origin.left) - x - 12));
+      let floor = -Infinity,
+        page = 0;
       for (const item of shown) {
         const node = item.node;
-        node.style.left = x + "px";
+        const on = paged ? columnAt(item.left + 1) : 0;
+        if (on !== page) floor = -Infinity;
+        page = on;
+        node.style.left = x + page * sheet.view + "px";
         node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
         fitArea(node);
         const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
@@ -546,7 +758,7 @@
         const block = blockOf(item.range.endContainer);
         if (!block) continue;
         item.node.style.left = column.left - origin.left + "px";
-        item.node.style.width = column.width + "px";
+        item.node.style.width = (paged ? sheet.col : column.width) + "px";
         fitArea(item.node);
         item.node.style.top = "0";
         item.node.querySelector(".tick").style.cssText = "";
@@ -555,12 +767,21 @@
       }
       for (const [block, items] of groups) {
         const room = items.reduce((sum, item) => sum + item.node.offsetHeight + 10, 16);
+        if (paged) {
+          // A margin is cut off at the foot of a column; an empty block moves to the next.
+          const space = element("div", undefined, "room");
+          space.style.height = Math.min(room, text.clientHeight) + "px";
+          block.after(space);
+          continue;
+        }
         folded.set(block, block.style.marginBottom);
         block.style.marginBottom = room + "px";
       }
       for (const [block, items] of groups) {
-        let y = block.getBoundingClientRect().bottom - origin.top + 8;
+        const space = paged && block.nextElementSibling.getBoundingClientRect();
+        let y = (space ? space.top : block.getBoundingClientRect().bottom) - origin.top + 8;
         for (const item of items) {
+          if (space) item.node.style.left = columnBox(space.left + 1).left - origin.left + "px";
           item.node.style.top = y + "px";
           y += item.node.offsetHeight + 10;
         }
@@ -578,11 +799,16 @@
   // Everything that depends on where the text has flowed to.
   function arrange() {
     layoutNotes();
+    countPages();
     drawMarks();
     placeList();
   }
   new ResizeObserver(arrange).observe(leaf);
-  addEventListener("resize", arrange);
+  addEventListener("resize", () => {
+    arrange();
+    if (paged && !restoring) returnToPage();
+    fill();
+  });
 
   // ---- writing ----
   function send(note, body) {
@@ -625,7 +851,7 @@
     if (!area) return;
     area.focus({ preventScroll: true });
     area.setSelectionRange(area.value.length, area.value.length);
-    noteNodes.get(id).scrollIntoView({ block: "nearest" });
+    if (!paged) noteNodes.get(id).scrollIntoView({ block: "nearest" });
   }
   function endEdit() {
     if (!editing) return;
@@ -794,8 +1020,7 @@
       item.onclick = () => {
         if (idx === -1) return status("This chapter is missing. Your note is still saved.");
         if (!wide) showPanel(null);
-        if (idx !== chapter) requestChapter(idx, { note: note.id });
-        else visit(note.id);
+        requestChapter(idx, { note: note.id });
       };
       list.append(item);
     }
@@ -806,39 +1031,70 @@
     const range = locations.get(id);
     if (!range)
       return status("The original words have changed. Your note is still saved.");
-    const r = range.getBoundingClientRect();
-    reading.scrollTop +=
-      r.top - reading.getBoundingClientRect().top - reading.clientHeight * 0.28;
+    goTo(range);
   }
 
   // ---- moving through the book ----
-  function scrollFraction() {
-    return (
-      reading.scrollTop /
-      Math.max(1, reading.scrollHeight - reading.clientHeight)
-    );
+  // Where the reader is: the chapter the first line is in, and how far through it.
+  function place() {
+    if (!parts.length) return { chapter, offset: 0 };
+    const line = here(),
+      last = parts[parts.length - 1];
+    let part = parts[0];
+    for (const p of parts) if (span(p).start <= line + 2) part = p;
+    if (held && held.top === reading.scrollTop) part = partAt(held.index) || part;
+    else if (
+      !paged &&
+      last.index === ids.length - 1 &&
+      reading.scrollTop > 0 &&
+      reading.scrollTop >= reading.scrollHeight - reading.clientHeight - 1
+    )
+      return { chapter: last.index, offset: 1 };
+    const { start, end } = span(part);
+    return {
+      chapter: part.index,
+      offset: Math.max(0, Math.min(1, (line - start) / (end - start))),
+    };
   }
   function record(passing = glancing()) {
     if (!ids.length || restoring) return;
+    const now = place();
+    if (now.chapter !== chapter) {
+      chapter = now.chapter;
+      buildToc();
+    }
     // Reading on with the bar open: this is now the place to come back to.
     if (!passing && findOpen()) {
-      find.origin = { chapter, offset: scrollFraction() };
+      find.origin = now;
       $("findBack").hidden = true;
     }
     post({
       action: "position",
       passing,
-      chapter,
-      offset: Math.max(0, Math.min(1, scrollFraction())),
+      turn,
+      ...now,
     });
   }
   function requestChapter(index, destination = {}) {
     if (index < 0 || index >= ids.length) return;
     endEdit();
     record();
+    // Already on the page: go there, with nothing to load.
+    if (!pdf && !stale && partAt(index)) {
+      clearFound();
+      arrive({ index, ...destination });
+      return record(false);
+    }
     post({ action: "chapter", index, ...destination });
   }
-  function showSearch(phrase) {
+  function clearFound() {
+    clearTimeout(foundTimer);
+    if (!found) return;
+    found = null;
+    drawMarks();
+  }
+  function showSearch(phrase, part) {
+    const { cached } = part;
     // Indexing inserts word separators around HTML blocks. Preserve source offsets
     // while comparing folded text so whitespace and inline markup do not break a hit.
     const normalize = (s) => s.toLowerCase().replace(/\s+/gu, "");
@@ -863,11 +1119,8 @@
       status("Opened the matching chapter. The passage has changed.");
       return;
     }
-    found = rangeAt(starts[at], ends[at + query.length - 1]);
-    reading.scrollTop +=
-      found.getBoundingClientRect().top -
-      reading.getBoundingClientRect().top -
-      reading.clientHeight * 0.28;
+    found = rangeAt(part, starts[at], ends[at + query.length - 1]);
+    goTo(found);
     drawMarks();
     foundTimer = setTimeout(() => {
       found = null;
@@ -877,7 +1130,7 @@
 
   // ---- the top of a chapter: the book's own heading and its epigraphs ----
   // The leading blocks of the chapter, looking through wrappers such as <section>.
-  function leadingBlocks(limit) {
+  function leadingBlocks(body, limit) {
     const blocks = [];
     const walk = (node) => {
       for (const child of node.children) {
@@ -890,13 +1143,13 @@
         else blocks.push(child);
       }
     };
-    walk(text);
+    walk(body);
     return blocks;
   }
-  function opening(title) {
+  function opening(body, title) {
     const alnum = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
     const want = alnum(title || "");
-    const blocks = leadingBlocks(14);
+    const blocks = leadingBlocks(body, 14);
     const bare = (b) => !alnum(b.textContent);
     // The chapter title is set once, above the text. When the book's own opening blocks
     // repeat it (a number, a rule, the title), they stay in the text, since offsets
@@ -959,10 +1212,15 @@
   const footnote = $("footnote");
   const pages = new Map(); // chapter index -> parsed document, or a promise of one
   let footnoteFor = null,
+    footnoteIn = 0, // the chapter the note shown is in
     footnotePinned = false,
     footnoteTimer;
   function chapterDocument(index) {
-    if (index === chapter) return Promise.resolve(text);
+    const part = partAt(index);
+    return part ? Promise.resolve(part.body) : peek(index);
+  }
+  // A chapter's text, asked for without turning to it.
+  function peek(index) {
     if (!pages.has(index))
       pages.set(
         index,
@@ -979,6 +1237,7 @@
       typeof data.html === "string"
         ? new DOMParser().parseFromString("<body>" + data.html, "text/html").body
         : null;
+    if (doc) doc.source = data.html;
     const resolve = pages.get("wait" + data.index);
     pages.delete("wait" + data.index);
     pages.set(data.index, doc);
@@ -1039,7 +1298,7 @@
   }
   function placeFootnote(a) {
     const box = a.getBoundingClientRect(),
-      column = text.getBoundingClientRect();
+      column = columnBox(box.left);
     const width = Math.min(460, Math.max(280, column.width));
     footnote.style.width = width + "px";
     // Kept over the text column where it fits, so it reads as part of the page.
@@ -1057,8 +1316,9 @@
   // Resolves to true when the link was a note and is now shown.
   async function showFootnote(a, pinned) {
     const id = a.dataset.chapter;
-    const index = id ? ids.indexOf(id) : chapter;
+    const index = id ? ids.indexOf(id) : (partOf(a)?.index ?? chapter);
     if (index < 0) return false;
+    footnoteIn = index;
     const nodes = noteNodesFor(a, await chapterDocument(index));
     if (!nodes) return false;
     footnote.replaceChildren(...nodes);
@@ -1101,74 +1361,194 @@
     }, 300);
   });
   footnote.addEventListener("mouseenter", () => clearTimeout(footnoteTimer));
+
+  // ---- filling the page ----
+  // A chapter as it stands on the page: its heading, set here, and the book's own text.
+  function build(index, source) {
+    const node = element("section", undefined, "chapter"),
+      head = element("header"),
+      title = element("h1", titles[index], "title"),
+      body = element("div", undefined, "body"),
+      over = eyebrow(index);
+    if (over) head.append(element("div", over, "eyebrow"));
+    head.append(title);
+    head.hidden = !!continued[index];
+    node.classList.toggle("continued", head.hidden);
+    body.innerHTML = source;
+    node.append(head, body);
+    return { index, node, title, body, cached: null, finds: [], key: "" };
+  }
+  // What needs the chapter to be in the page.
+  function finish(part) {
+    if (!pdf && !continued[part.index]) opening(part.body, titles[part.index]);
+    for (const a of part.body.querySelectorAll("a[data-fragment]"))
+      if (maybeNote(a)) a.classList.add("note-call");
+    indexText(part);
+  }
+  // Pictures have no height until they are read, and would push the text about.
+  const pictures = (nodes, wait = 1500) =>
+    Promise.race([
+      Promise.all(
+        nodes.flatMap((node) =>
+          Array.from(node.querySelectorAll("img"), (img) => img.decode().catch(() => {})),
+        ),
+      ),
+      new Promise((resolve) => setTimeout(resolve, wait)),
+    ]);
   function chapterPage(data) {
+    endEdit();
     clearTimeout(saveTimer);
-    clearTimeout(foundTimer);
-    found = null;
-    restoring = true;
+    clearFound();
+    turn = data.turn || 0;
+    find.waiting = null;
     selection = null;
-    editing = null;
     hideTools();
+    hideFootnote();
+    if (!pdf && !stale && !data.error && partAt(data.index)) {
+      // Leave off any filling under way for an earlier request.
+      stack++;
+      filling = false;
+      return arrive(data);
+    }
+    const mine = ++stack;
+    filling = false;
+    restoring = true;
+    const show = (sources) => {
+      if (mine === stack) fillAfresh(data, sources, mine);
+    };
+    // In pages a chapter comes with the files that carry it on.
+    const wanted = [data.index];
+    if (flow && !data.error) {
+      for (let i = data.index; continued[i] && i > 0; ) wanted.unshift(--i);
+      for (let i = data.index + 1; continued[i]; i++) wanted.push(i);
+    }
+    if (wanted.length === 1) return show([[data.index, data.html]]);
+    Promise.all(
+      wanted.map(async (index) => [
+        index,
+        index === data.index ? data.html : (await peek(index))?.source || "",
+      ]),
+    ).then(show);
+  }
+  function fillAfresh(data, sources, mine) {
     for (const node of noteNodes.values()) node.remove();
     noteNodes.clear();
     folded.clear();
+    stale = false;
+    held = null;
     chapter = data.index;
-    $("chapterTitle").textContent = titles[chapter];
-    $("chapterNumber").textContent = eyebrow(chapter);
-    $("chapterNumber").hidden = !$("chapterNumber").textContent || continued[chapter];
-    $("chapterTitle").hidden = !!continued[chapter];
-    if (data.error) text.textContent = data.error;
-    else text.innerHTML = data.html;
-    const sheet = text.querySelector(".pdf-sheet");
-    pdf = !!sheet;
+    parts = sources.map(([index, source]) => build(index, source));
+    if (data.error) partAt(chapter).body.textContent = data.error;
+    text.replaceChildren(...parts.map((p) => p.node));
+    const paper = text.querySelector(".pdf-sheet");
+    pdf = !!paper;
     document.body.classList.toggle("pdf", pdf);
     leaf.classList.toggle("sheet", pdf);
     geometry();
     // Fit Poppler word boxes to their printed widths for exact mouse selection.
-    if (sheet) {
-      const width = sheet.clientWidth;
-      sheet.querySelectorAll(".pdf-word[data-width]").forEach(word => {
+    if (paper) {
+      const width = paper.clientWidth;
+      paper.querySelectorAll(".pdf-word[data-width]").forEach((word) => {
         const natural = word.getBoundingClientRect().width;
-        if (natural > 0) word.style.transform = "scaleX(" + (Number(word.dataset.width) * width / natural) + ")";
+        if (natural > 0)
+          word.style.transform =
+            "scaleX(" + (Number(word.dataset.width) * width) / natural + ")";
       });
     }
-    if (!pdf && !continued[chapter]) opening(titles[chapter]);
-    for (const a of text.querySelectorAll("a[data-fragment]"))
-      if (maybeNote(a)) a.classList.add("note-call");
-    hideFootnote();
-    $("nextChapter").hidden = chapter >= ids.length - 1;
-    $("end").hidden = $("nextChapter").hidden;
+    parts.forEach(finish);
+    // Text runs on into the next chapter; the pages of a paper are turned.
+    $("end").hidden = !pdf || chapter >= ids.length - 1;
     buildToc();
-    indexText();
+    gatherFinds();
     paint();
     updateList();
-    find.ranges = [];
-    find.now = -1;
-    function restore() {
-      if (chapter !== data.index) return;
-      if (data.find && findOpen()) setFound(data.find);
-      if (data.find?.go) {
-        // Finding has already scrolled to its match.
-      } else if (data.search) showSearch(data.search);
-      else if (data.note) visit(data.note);
-      else if (data.fragment) {
-        const target = Array.from(text.querySelectorAll("[id]")).find(
-          (n) => n.id === data.fragment,
-        );
-        if (target) target.scrollIntoView();
-        else reading.scrollTop = 0;
-      } else
-        reading.scrollTop =
-          (data.offset || 0) * (reading.scrollHeight - reading.clientHeight);
-      arrange();
-      restoring = false;
-      // Turned to by hand with the bar open.
-      if (findOpen() && !data.find?.go) record(false);
-    }
     // Await font metrics so position restoration survives the first font swap.
     requestAnimationFrame(() => {
-      document.fonts.ready.then(restore);
+      Promise.all([document.fonts.ready, pictures(parts.map((p) => p.node), 400)]).then(() => {
+        if (mine === stack) arrive(data);
+      });
     });
+  }
+  // Goes to the place asked for, in a chapter that is on the page.
+  function arrive(data) {
+    const part = partAt(data.index);
+    chapter = data.index;
+    held = null;
+    if (paged) arrange();
+    restoring = false;
+    const looked = find.waiting || data.find;
+    if (looked && findOpen()) setFound(looked);
+    if (looked?.go) {
+      // Finding has already gone to its match.
+    } else if (data.search) showSearch(data.search, part);
+    else if (data.note) visit(data.note);
+    else if (data.fragment) {
+      const target = Array.from(part.body.querySelectorAll("[id]")).find(
+        (n) => n.id === data.fragment,
+      );
+      if (target?.getClientRects().length) goTo(target, 0);
+      else goOffset(part, 0);
+    } else if (keep?.chapter === data.index && keep.from)
+      goTo(rangeAt(part, keep.from, keep.from + 1), 0);
+    else goOffset(part, data.offset || 0);
+    keep = null;
+    held = { index: data.index, top: reading.scrollTop };
+    buildToc();
+    arrange();
+    askFinds();
+    // Turned to by hand with the bar open.
+    if (findOpen() && !looked?.go) record(false);
+    fill();
+  }
+  // Scrolling: keeps a few windows of text ready before and after what is shown.
+  let filling = false;
+  async function fill() {
+    if (filling || restoring || paged || pdf || stale || !parts.length) return;
+    filling = true;
+    const mine = stack;
+    for (;;) {
+      const tall = reading.clientHeight,
+        above = reading.scrollTop,
+        below = reading.scrollHeight - tall - above,
+        first = parts[0].index,
+        last = parts[parts.length - 1].index;
+      const index =
+        below < tall * 3 && last + 1 < ids.length
+          ? last + 1
+          : above < tall * 2 && first > 0
+            ? first - 1
+            : -1;
+      if (index < 0) break;
+      const doc = await peek(index);
+      if (mine !== stack) return;
+      pages.delete(index);
+      if (!doc) break;
+      const part = build(index, doc.source);
+      await pictures([part.node]);
+      if (mine !== stack) return;
+      add(part);
+    }
+    filling = false;
+  }
+  function add(part) {
+    const before = part.index < parts[0].index,
+      still = parts[0].node,
+      was = still.getBoundingClientRect().top,
+      atHeld = held && held.top === reading.scrollTop;
+    if (before) {
+      parts.unshift(part);
+      text.prepend(part.node);
+    } else {
+      parts.push(part);
+      text.append(part.node);
+    }
+    finish(part);
+    paint();
+    gatherFinds();
+    // What is being read stays where it is when a chapter is put in above it.
+    if (before) reading.scrollTop += still.getBoundingClientRect().top - was;
+    if (atHeld) held.top = reading.scrollTop;
+    askFinds();
   }
   function command(name) {
     switch (name) {
@@ -1193,10 +1573,10 @@
         findBack();
         break;
       case "next":
-        requestChapter(chapter + 1);
+        requestChapter(pdf ? chapter + 1 : headAfter(chapter));
         break;
       case "previous":
-        requestChapter(chapter - 1);
+        requestChapter(pdf ? chapter - 1 : headOf(headOf(chapter) - 1));
         break;
       case "bigger":
       case "smaller":
@@ -1246,6 +1626,9 @@
       command(cmd.dataset.command);
       return;
     }
+    const way = e.target.closest("[data-flow]");
+    if (way && $("aa").contains(way))
+      return post({ action: "look", pages: way.dataset.flow === "pages" });
     const mode = e.target.closest("[data-mode]");
     if (mode && $("aa").contains(mode)) return post({ action: "look", mode: mode.dataset.mode });
     const theme = e.target.closest("[data-theme-id]");
@@ -1261,7 +1644,7 @@
         if (e.isTrusted) post({ action: "external", url: href });
         return;
       }
-      const idx = inNote.dataset.chapter ? ids.indexOf(inNote.dataset.chapter) : chapter;
+      const idx = inNote.dataset.chapter ? ids.indexOf(inNote.dataset.chapter) : footnoteIn;
       hideFootnote();
       if (idx !== -1) requestChapter(idx, { fragment: inNote.dataset.fragment || "" });
       return;
@@ -1274,7 +1657,9 @@
       showFootnote(a, true).then((shown) => {
         if (shown) return;
         footnotePinned = false;
-        const idx = a.dataset.chapter ? ids.indexOf(a.dataset.chapter) : chapter;
+        const idx = a.dataset.chapter
+          ? ids.indexOf(a.dataset.chapter)
+          : (partOf(a)?.index ?? chapter);
         if (idx !== -1) requestChapter(idx, { fragment: a.dataset.fragment });
       });
       return;
@@ -1287,7 +1672,7 @@
         return;
       }
       const id = a.dataset.chapter;
-      const idx = id ? ids.indexOf(id) : chapter;
+      const idx = id ? ids.indexOf(id) : (partOf(a)?.index ?? chapter);
       if (idx !== -1 && (id || a.hash))
         requestChapter(idx, {
           fragment: a.dataset.fragment || a.hash.slice(1),
@@ -1320,6 +1705,12 @@
       }
   });
   reading.addEventListener("scroll", () => {
+    // In pages only turning moves the page; a selection dragged to the edge does not.
+    if (paged && reading.scrollLeft !== sheet.page * sheet.view) {
+      reading.scrollLeft = sheet.page * sheet.view;
+      return;
+    }
+    fill();
     if (!footnote.hidden && footnoteFor) {
       const box = footnoteFor.getBoundingClientRect();
       if (box.bottom < 0 || box.top > innerHeight) hideFootnote();
@@ -1332,6 +1723,35 @@
     saveTimer = setTimeout(() => record(passing), 120);
     if (find.drawn !== null && Math.abs(reading.scrollTop - find.drawn) > innerHeight) drawFinds();
   });
+  // Pages turn once for each swipe or notch of the wheel, however long it coasts.
+  let swiped = 0,
+    lastWheel = 0,
+    lastSize = 0,
+    resting = true;
+  reading.addEventListener(
+    "wheel",
+    (e) => {
+      if (!paged || e.ctrlKey) return;
+      e.preventDefault();
+      const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY,
+        size = Math.abs(by),
+        now = performance.now();
+      // A new push: after a pause, or one that is stronger than the coasting before it.
+      if (now - lastWheel > 140 || (size > 12 && size > lastSize * 1.6)) {
+        if (now - lastWheel > 140 || !resting) swiped = 0;
+        resting = true;
+      }
+      lastWheel = now;
+      lastSize = size;
+      if (!resting) return;
+      swiped += by;
+      if (Math.abs(swiped) < 24) return;
+      resting = false;
+      turnPage(swiped > 0 ? 1 : -1);
+      swiped = 0;
+    },
+    { passive: false },
+  );
   let lastStir = 0;
   for (const kind of ["mousemove"])
     addEventListener(
@@ -1399,6 +1819,21 @@
       e.preventDefault();
       return command("remove");
     }
+    if (paged && !(key === " " && e.target.closest?.("button"))) {
+      const by = {
+        arrowleft: -1,
+        arrowup: -1,
+        pageup: -1,
+        arrowright: 1,
+        arrowdown: 1,
+        pagedown: 1,
+        " ": e.shiftKey ? -1 : 1,
+      }[key];
+      if (by) {
+        e.preventDefault();
+        return turnPage(by);
+      }
+    }
     const action = {
       arrowleft: "previous",
       arrowright: "next",
@@ -1418,20 +1853,19 @@
   let appearanceRevision = 0;
   function reflow(change) {
     const revision = ++appearanceRevision;
-    const content = text.firstChild;
-    const bounds = text.getBoundingClientRect();
-    const top = reading.getBoundingClientRect().top + 8;
-    const probe = document.caretRangeFromPoint?.(bounds.left + 5, top);
+    const content = stack;
+    const probe = firstCaret();
     const anchor = probe && text.contains(probe.startContainer) ? probe : null;
     const oldY = anchor?.getBoundingClientRect().top;
-    const position = scrollFraction();
-    const scrollTop = reading.scrollTop;
+    const was = parts.length ? place() : null;
     change();
+    if (!parts.length) return;
     const restore = () => {
-      if (revision !== appearanceRevision || text.firstChild !== content) return;
-      if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
-      else if (scrollTop) reading.scrollTop = position * (reading.scrollHeight - reading.clientHeight);
+      if (revision !== appearanceRevision || stack !== content || restoring) return;
       arrange();
+      if (paged) returnToPage();
+      else if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
+      else if (reading.scrollTop && partAt(was.chapter)) goOffset(partAt(was.chapter), was.offset);
     };
     restore();
     const adjusted = reading.scrollTop;
@@ -1443,6 +1877,9 @@
     for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
     root.classList.toggle("dark", !!look.dark);
     root.dataset.theme = look.theme;
+    flow = !!look.pages;
+    for (const button of $("flowChoice").querySelectorAll("button"))
+      button.setAttribute("aria-pressed", String((button.dataset.flow === "pages") === flow));
     for (const button of $("modeChoice").querySelectorAll("button"))
       button.setAttribute("aria-pressed", String(button.dataset.mode === look.mode));
     $("themeChoice").replaceChildren(
@@ -1455,7 +1892,16 @@
     );
   }
   function setLook(look) {
-    reflow(() => applyLook(look));
+    if (!!look.pages === flow || pdf || !parts.length) return reflow(() => applyLook(look));
+    // The other way of reading: fill the page again, at the line that is first now.
+    endEdit();
+    record();
+    const first = firstShown();
+    keep = first.from ? first : null;
+    stale = true;
+    applyLook(look);
+    const now = place();
+    post({ action: "chapter", index: keep ? keep.chapter : now.chapter, offset: now.offset });
   }
   function applySize(size) {
     fontSize = size;
@@ -1495,13 +1941,14 @@
           requestAnimationFrame(probe);
           return;
         }
-        post({action: "painted", title: $("chapterTitle").textContent, text: paragraph.innerText});
+        post({action: "painted", title: partAt(chapter).title.textContent, text: paragraph.innerText});
       };
       document.fonts.ready.then(() => requestAnimationFrame(probe));
     },
     page: chapterPage,
     peeked,
     found: setFound,
+    foundin: setFoundIn,
     command,
     saved(data) {
       // Notes are saved as they are typed, so a save must never disturb the caret.

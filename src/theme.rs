@@ -231,6 +231,8 @@ struct Preference {
     theme: String,
     #[serde(default)]
     mode: Mode,
+    #[serde(default)]
+    pages: bool,
 }
 
 /// The themes on this Mac, which one is chosen, and light or dark.
@@ -240,6 +242,8 @@ pub struct Look {
     pub current: usize,
     pub mode: Mode,
     pub system_dark: bool,
+    /// Books turn page by page instead of scrolling.
+    pub pages: bool,
 }
 
 impl gpui::Global for Look {}
@@ -293,6 +297,7 @@ impl Look {
             themes,
             mode: saved.mode,
             system_dark: false,
+            pages: saved.pages,
         }
     }
 
@@ -303,6 +308,7 @@ impl Look {
             &Preference {
                 theme: self.theme().id.clone(),
                 mode: self.mode,
+                pages: self.pages,
             },
         )
     }
@@ -392,6 +398,7 @@ impl Look {
             "dark": self.dark(),
             "theme": theme.id,
             "mode": self.mode,
+            "pages": self.pages,
             "themes": self.themes.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name.as_ref()})).collect::<Vec<_>>(),
         })
     }
