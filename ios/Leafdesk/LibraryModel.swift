@@ -11,7 +11,8 @@ final class LibraryModel {
     /// yet, the books being read or with highlights.
     var recentOpenedHere = true
     var all: [Work] = []
-    var results: [Work] = []
+    /// What was found, once Search was pressed; nil while words are still being typed.
+    var results: [Work]?
     /// A plain sentence when something needs saying; nil when all is well.
     var status: String?
     var loading = false
@@ -54,7 +55,7 @@ final class LibraryModel {
     func search(_ query: String) async {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let library, !query.isEmpty else {
-            results = []
+            results = nil
             return
         }
         let found = try? await Task.detached { try library.search(query: query) }.value

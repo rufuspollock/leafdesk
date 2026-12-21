@@ -9,9 +9,12 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !query.isEmpty {
+                if let results = model.results {
                     Section {
-                        ForEach(model.results) { WorkRow(work: $0) }
+                        ForEach(results) { WorkRow(work: $0) }
+                        if results.isEmpty {
+                            Text("No title or author matches.").foregroundStyle(.secondary)
+                        }
                     }
                 } else if !model.recentOpenedHere {
                     if !model.recent.isEmpty {
@@ -45,13 +48,12 @@ struct HomeView: View {
             }
             .overlay { if model.loading { ProgressView() } }
             .navigationTitle("Leafdesk")
-            .searchable(text: $query, prompt: "Title, author or a remembered phrase")
-            .task(id: query) {
-                try? await Task.sleep(for: .milliseconds(200))
-                await model.search(query)
-            }
+            .searchable(text: $query, prompt: "Find by title or author")
+            // Nothing is looked for while typing, only when Search is pressed.
+            .onSubmit(of: .search) { Task { await model.search(query) } }
+            .onChange(of: query) { model.results = nil }
             .navigationDestination(for: String.self) { record in
-                if let work = (model.all + model.results).first(where: { $0.record == record }) {
+                if let work = (model.all + (model.results ?? [])).first(where: { $0.record == record }) {
                     WorkView(work: work)
                 }
             }
