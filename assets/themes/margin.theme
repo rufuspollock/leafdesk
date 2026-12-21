@@ -1,4 +1,4 @@
-# Margin: a printed page with your notes in blue ink. The default theme.
+# Margin: a printed page with your notes small in the margin. The default theme.
 # A theme is this list and nothing else. Copy the file, change the name, edit the values.
 # Colours are hex. Typefaces are family names: the bundled ones are Literata,
 # Source Sans 3 and IBM Plex Mono; any typeface installed on this Mac also works.
@@ -26,10 +26,11 @@ print: #16171A
 quiet: #63656B
 faint: #808288
 rule: #E2E1DA
-# The one colour that belongs to the reader: notes, selection, caret, focus.
+# ink is the one colour that belongs to the reader: selection, caret, focus.
+# Notes are set in print, like the book; tick is the dash that joins a note to its line.
 # Highlights are the yellow of Apple Books, like a highlighter pen on paper.
 ink: #1F3FA8
-tick: #1F3FA8
+tick: #808288
 wash: #FADF62
 wash-soft: #EEF1FB
 select: #B9C8F5
@@ -45,7 +46,7 @@ quiet: #A3A5AB
 faint: #6F7178
 rule: #2B2D33
 ink: #9DB2FF
-tick: #9DB2FF
+tick: #6F7178
 wash: #6B5A14
 wash-soft: #1E2540
 select: #3A4A8C

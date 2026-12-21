@@ -125,7 +125,7 @@ impl Skin {
     /// The reader's own words: a note, in the theme's hand.
     pub fn hand(&self, size: f32) -> Div {
         let base = div()
-            .text_color(rgb(self.c.ink))
+            .text_color(rgb(self.c.print))
             .line_height(gpui::relative(1.45));
         let base = if self.note_ui {
             base.font_family(self.ui.clone())

@@ -11,7 +11,7 @@ pub const MONO: &str = include_str!("../assets/themes/mono.theme");
 const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
-const PREVIOUS: [(&str, &str); 4] = [
+const PREVIOUS: [(&str, &str); 5] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-1.theme"),
@@ -27,6 +27,10 @@ const PREVIOUS: [(&str, &str); 4] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-4.theme"),
+    ),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-5.theme"),
     ),
 ];
 
@@ -140,7 +144,7 @@ impl Theme {
             faint: 0x808080,
             rule: 0xdddddd,
             ink: 0x1f3fa8,
-            tick: 0x1f3fa8,
+            tick: 0x808288,
             wash: 0xfadf62,
             wash_soft: 0xeef1fb,
             select: 0xb9c8f5,
@@ -499,11 +503,12 @@ mod tests {
     fn an_unedited_copy_of_an_older_built_in_theme_is_updated() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("themes")).unwrap();
-        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[3].1).unwrap();
+        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[4].1).unwrap();
         std::fs::write(dir.path().join("themes/mono.theme"), "name: Mine\n").unwrap();
         let look = Look::load(dir.path());
         assert_eq!(look.themes[0].light.wash, 0xfadf62);
         assert!(!look.themes[0].note_italic);
+        assert_eq!(look.themes[0].light.tick, 0x808288);
         // An edited copy is the reader's own and stays as it is.
         assert_eq!(look.themes[1].name.as_ref(), "Mine");
     }

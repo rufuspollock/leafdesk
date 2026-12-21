@@ -9,7 +9,7 @@
   --faint: #808288;
   --rule: #e2e1da;
   --ink: #1f3fa8;
-  --tick: #1f3fa8;
+  --tick: #808288;
   --wash: #fadf62;
   --wash-soft: #eef1fb;
   --wash-light: #fadf62;
@@ -489,7 +489,7 @@ body.paged #tail {
   font-style: var(--note-style);
   font-size: var(--note-size);
   line-height: 1.45;
-  color: var(--ink);
+  color: var(--print);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;

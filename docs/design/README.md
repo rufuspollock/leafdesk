@@ -32,9 +32,9 @@ Not: a database with a toolbar, a dark pro tool, a wooden bookshelf, a product l
 
 ## The direction: Margin
 
-**The book is printed in black. Everything you add is in blue ink.**
+**The book is printed in black. What you are doing to it is in blue; your notes sit small in the margin.**
 
-That one rule decides most questions. Text that comes from a book, and every label the app writes, is black or grey. Blue is kept for the reader: highlights, margin notes, the tick beside a book that has notes, the selection, the caret and the focus ring. If something is blue, you did it or you are doing it. The app never uses blue to decorate, and there is no second accent colour.
+That one rule decides most questions. Text that comes from a book, and every label the app writes, is black or grey. Blue is kept for the reader: the note count beside a book, the selection, the caret and the focus ring. If something is blue, you did it or you are doing it. The app never uses blue to decorate, and there is no second accent colour. Margin notes were blue until 21 December 2026, when Rufus chose black, as in Tufte’s books: size and place already set a note apart. Highlights are yellow.
 
 Two things are borrowed from the other directions: the cover wall as a second view of the library (from Shelf) and the open-anything bar with the file path under each result (from Ink).
 
@@ -96,7 +96,7 @@ Two families, both under the SIL Open Font Licence, both bundled with the app.
 | --- | --- | --- | --- |
 | Book text | Literata Regular | 18 / 29 | Default. The reader changes it under Aa: 15 to 24. Column 620 pt, about 68 characters |
 | Chapter title | Literata Medium | 30 / 35 | |
-| Margin note | Literata Regular, in `--ink` | 12.5 / 18 | Column 240 pt |
+| Margin note | Literata Regular, in `--print` | 12.5 / 18 | Column 240 pt |
 | Screen title (All books, a folder name) | Literata Medium | 22 / 28 | |
 | Book title in a list | Literata Regular | 16.5 / 21 | One line, cut with an ellipsis |
 | Label | Source Sans 3 Regular | 14 / 20 | Sidebar items, buttons (Medium), bars |
@@ -121,10 +121,10 @@ A theme is the token list and nothing else: colours, the two typefaces, the thre
 
 | | Margin (default) | Mono |
 | --- | --- | --- |
-| Idea | A printed page with your notes in blue ink | Clean and computery: white, black, square |
+| Idea | A printed page with your notes small in the margin | Clean and computery: white, black, square |
 | Book text | Literata | Source Sans 3 |
 | Labels | Source Sans 3 | IBM Plex Mono (open licence, bundled) |
-| Your mark | Blue wash `#DFE6FA`, notes in small blue type | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
+| Your mark | Blue wash `#DFE6FA`, notes in small black type | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
 | Paper | `#FBFBF8` | `#FFFFFF` |
 | Corners | 2 and 4 pt | 0 |
 | Floating things | One soft shadow | A 1 px black outline, no shadow |
@@ -159,7 +159,7 @@ No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothi
 - **Cover.** Real cover art where the file has it. Otherwise a set title page: title in Literata on paper, author and year at the foot. Never a grey box.
 - **Book margin.** The right-hand column of the library: cover, the one button, the file's path, your latest notes. It is also where an import leaves its receipt.
 - **Highlight.** `--wash` behind the text. One colour.
-- **Margin note.** Small upright serif in blue (italic until 21 December 2026; Rufus asked for something more discreet), level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a blue rule on its left.
+- **Margin note.** Small upright serif in the text colour (blue italic until 21 December 2026), level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a grey rule on its left.
 - **Selection popover.** Three words on a dark bar: Highlight, Note, Copy. Keys H and N.
 - **Status line.** One line at the foot of the library, only while something is happening and for five seconds after. Plain sentences: "Found 134 books so far in library. Nothing is moved or renamed."
 - **Sheet.** Used once, for the Zotero question. Everything else happens in place.

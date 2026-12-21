@@ -4,9 +4,9 @@ Leafdesk is a free desktop app for people who read with a pencil in hand. Open a
 
 ## The reading desk
 
-Imagine reading an essay that turns on the word *perhaps*. You can mark the word alone, select the whole argument across two paragraphs, or write a question beside it. The book's text is black and everything you add is in blue ink: a highlight is a wash behind the words, and a note sits in the margin level with the line it is about. Change the type size or the window and the note follows its line; in a narrow window it folds in under the paragraph. Open **Notes** to see every note in the book. Quit for the day and the reader remembers your place.
+Imagine reading an essay that turns on the word *perhaps*. You can mark the word alone, select the whole argument across two paragraphs, or write a question beside it. A highlight is a yellow wash behind the words, and a note sits small in the margin, level with the line it is about. Change the type size or the window and the note follows its line; in a narrow window it folds in under the paragraph. Open **Notes** to see every note in the book. Quit for the day and the reader remembers your place.
 
-Under **Aa** choose the type size and a theme. Light or dark follows your Mac; **View ▸ Switch Light or Dark** (⇧⌘D) changes it for Leafdesk alone. **Margin** is a printed page with your notes in small blue type. **Mono** is white, black and square, with a yellow marker and notes in monospace. A theme is a small text file you can copy and edit.
+Under **Aa** choose the type size and a theme. Light or dark follows your Mac; **View ▸ Switch Light or Dark** (⇧⌘D) changes it for Leafdesk alone. **Margin** is a printed page with your notes small in the margin. **Mono** is white, black and square, with a yellow marker and notes in monospace. A theme is a small text file you can copy and edit.
 
 The desktop prototype opens from Finder, a file drop or the terminal. DRM-free EPUBs get a reflowable reading column with chapter navigation, images and internal links. PDFs keep the printed page layout, including figures and columns. A scanned page can be displayed, while selection and text search require a text layer. Markdown files open directly. For a folder of chapters, Leafdesk follows a Markdown book’s `SUMMARY.md` or reads the files in name order.
 
