@@ -74,7 +74,7 @@ Deliberately: the same word he gives for why he went to the woods.</pre></div>
 </section>
 <section class="ld-stand">
 <h2>Where it stands</h2>
-<div><h3>Works today, on a Mac</h3><ul><li>Opens EPUB, PDF and Markdown books in place</li><li>Highlights and margin notes saved as Markdown beside the book</li><li>Finds a book by a remembered phrase</li><li>Adds a paper from a file or a DOI</li></ul></div>
+<div><h3>Works today, on a Mac</h3><ul><li>Opens EPUB, PDF and Markdown books in place</li><li>Highlights and margin notes saved as Markdown beside the book</li><li>Finds a book by title or author</li><li>Adds a paper from a file or a DOI</li></ul></div>
 <div><h3>Not yet</h3><ul><li>Importing a whole Zotero library in one go (tried on a test copy so far)</li><li>Finding every book on the machine and spotting duplicates</li></ul></div>
 </section>
 <section class="ld-build" id="download">

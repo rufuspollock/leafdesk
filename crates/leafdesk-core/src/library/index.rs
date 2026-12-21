@@ -30,8 +30,6 @@ pub struct SearchHit {
     /// How far through, from 0 to 1, once the book has been started.
     pub progress: Option<f32>,
     pub chapters: usize,
-    /// Set when the match is in the reader's own note, with the note's words.
-    pub note: Option<String>,
 }
 
 /// Which books the library list shows.
@@ -63,7 +61,7 @@ pub struct Tally {
 const LATELY: i64 = 14 * 24 * 60 * 60;
 /// A managed record with no author whose title is still a file name, such as `2008ar.pdf`:
 /// an attachment that came across from Zotero without a parent item.
-const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.author IN ('','Unknown')
+pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.author IN ('','Unknown')
     AND (catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]' OR catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]'))";
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
@@ -199,13 +197,13 @@ pub fn results(
     Ok(hits)
 }
 
-const COLS: &str = "SELECT works.id,catalog.title,catalog.author,works.path,works.format,covers.path,
+pub(super) const COLS: &str = "SELECT works.id,catalog.title,catalog.author,works.path,works.format,covers.path,
     (SELECT members.root FROM members JOIN roots ON roots.path=members.root WHERE members.work=works.id AND roots.folder=1 ORDER BY length(members.root) DESC LIMIT 1),
     coalesce(marks.notes,0),marks.progress,coalesce(json_array_length(spines.starts),0)
     FROM catalog JOIN works ON works.id=catalog.rowid LEFT JOIN covers ON covers.work=works.id
     LEFT JOIN marks ON marks.work=works.id LEFT JOIN spines ON spines.work=works.id ";
 
-fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
+pub(super) fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
     let path = PathBuf::from(row.get::<_, String>(3)?);
     let reading_path = super::capture::reading_path(&path).unwrap_or_else(|| path.clone());
     Ok((
@@ -226,7 +224,6 @@ fn hit(row: &rusqlite::Row) -> rusqlite::Result<(i64, SearchHit)> {
             chapters: row.get::<_, i64>(9)? as usize,
             snippet: String::new(),
             passage: None,
-            note: None,
         },
     ))
 }
@@ -419,50 +416,6 @@ pub fn refresh_marks(conn: &Connection) -> Result<()> {
     }
     tx.commit()?;
     Ok(())
-}
-
-/// The reader's own notes that contain every word of the query.
-pub fn note_hits(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
-    let words: Vec<String> = query
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .collect();
-    if words.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut statement = conn.prepare(&format!(
-        "{COLS} JOIN (SELECT work AS noted,text FROM marks WHERE notes > 0) ON noted=works.id"
-    ))?;
-    let texts: Vec<String> = conn
-        .prepare("SELECT marks.text FROM catalog JOIN works ON works.id=catalog.rowid JOIN marks ON marks.work=works.id WHERE marks.notes > 0 ORDER BY works.id")?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut rows = statement
-        .query_map([], hit)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.sort_by_key(|(id, _)| *id);
-    let mut hits = Vec::new();
-    for ((_, mut hit), text) in rows.into_iter().zip(texts) {
-        let notes: Vec<(String, String, String)> = serde_json::from_str(&text).unwrap_or_default();
-        for (chapter, exact, body) in notes {
-            let folded = body.to_lowercase();
-            if words.iter().all(|w| folded.contains(w.as_str())) {
-                hit.note = Some(body.split_whitespace().collect::<Vec<_>>().join(" "));
-                hit.snippet = exact.split_whitespace().collect::<Vec<_>>().join(" ");
-                hit.passage = Some(Passage {
-                    chapter,
-                    quote: exact,
-                });
-                hits.push(hit);
-                break;
-            }
-        }
-        if hits.len() >= limit {
-            break;
-        }
-    }
-    Ok(hits)
 }
 
 /// The latest notes written in a work, newest first, as (passage, note).
@@ -1011,18 +964,11 @@ mod tests {
         let again = recent(&db, 5).unwrap();
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].title, "The Gift");
-        // The reader's own words are searchable and open at the passage.
-        let mine = note_hits(&db, "ostrom sentence", 5).unwrap();
-        assert_eq!(mine.len(), 1);
-        assert_eq!(
-            mine[0].note.as_deref(),
-            Some("Ostrom answers this sentence.")
-        );
-        assert_eq!(
-            mine[0].passage.as_ref().unwrap().quote,
-            "A pasture open to all"
-        );
-        assert!(note_hits(&db, "nothing here", 5).unwrap().is_empty());
+        // Finding by title and author never looks inside a book.
+        let (found, total) = super::super::titles::find(&db, "gift", 10).unwrap();
+        assert_eq!((found[0].title.as_str(), total), ("The Gift", 1));
+        assert!(found[0].passage.is_none());
+        assert_eq!(super::super::titles::find(&db, "pasture", 10).unwrap().1, 0);
         assert_eq!(latest_notes(&folder.join("commons.epub"), 3).len(), 1);
         // Deleting the notes page and its locator file clears the marks; forgetting the
         // folder leaves the files.

@@ -51,7 +51,7 @@ Simple before complete (Rufus, 13 December 2026, after watching Readest): Reades
 - Paste and go. From Home, a single paste should recognize a copied book, file path, document link, bibliographic identifier, clearly structured Markdown text or ordinary web page and add the appropriate item. Never require a capture form or manual metadata entry. Plain search terms should remain searchable.
 - Show a book’s own cover when available. Prefer its embedded cover, then a reliable edition match from a catalog such as Open Library. Keep the book readable immediately if the cover is unavailable or the device is offline.
 - (Superseded by the vision: saving ordinary web pages is parked.) Capture ordinary web URLs as durable source records. Capture supported document links with their attachment when possible. A failed transfer should leave enough information to retry.
-- Search across titles, authors and document text. Open a search match at the relevant passage. Support quick capture and retrieval from the terminal as well as the window.
+- The main search, on Home, finds works in the library by title and author, and does that well (Rufus, 21 December 2026). It does not search phrases in the text: doing that properly across a whole library is a large undertaking and is not wanted now. Words inside a book are found with that book open. Both searches run on Return, never while typing. Support quick capture and retrieval from the terminal as well as the window.
 - Use the existing private Life Itself library as the real-world corpus. For redistributable examples, use openly available books and a small original fixture. Keep private book text outside the application repository.
 
 ## Files, ownership and device sync

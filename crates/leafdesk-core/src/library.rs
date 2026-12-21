@@ -1,6 +1,7 @@
-//! The library as files: records captured into a library folder, covers, identifiers, and
-//! the search index over everything indexed.
+//! The library as files: records captured into a library folder, covers, identifiers, the
+//! index over everything added, and finding a work by title and author.
 pub mod capture;
 pub mod covers;
 pub mod identifiers;
 pub mod index;
+pub mod titles;
