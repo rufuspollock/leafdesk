@@ -1246,8 +1246,6 @@
       command(cmd.dataset.command);
       return;
     }
-    const mode = e.target.closest("[data-mode]");
-    if (mode && $("aa").contains(mode)) return post({ action: "look", mode: mode.dataset.mode });
     const theme = e.target.closest("[data-theme-id]");
     if (theme && $("aa").contains(theme))
       return post({ action: "look", theme: theme.dataset.themeId });
@@ -1443,8 +1441,6 @@
     for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
     root.classList.toggle("dark", !!look.dark);
     root.dataset.theme = look.theme;
-    for (const button of $("modeChoice").querySelectorAll("button"))
-      button.setAttribute("aria-pressed", String(button.dataset.mode === look.mode));
     $("themeChoice").replaceChildren(
       ...look.themes.map((theme) => {
         const button = element("button", theme.name);

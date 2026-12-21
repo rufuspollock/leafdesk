@@ -186,10 +186,11 @@ The app was built to this design in phase 3 by improving the prototype in place.
 **Parts that were named but not drawn**
 
 - **Contents** is a panel that drops from its word in the top line: the chapters in label type, the current one underlined, hairline and one soft shadow. No blue.
-- **Aa** is the same kind of panel: type size (A−, the number, A+), page (Auto, Light, Dark), and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
+- **Aa** is the same kind of panel: type size (A−, the number, A+) and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
 - **Notes** lists every note in the book in the margin column, in the note style, each with its passage; choosing one goes to it. While the list is open the margin notes step aside.
 - **Mono in dark** as described under Themes.
-- **Switching themes** is in the Aa panel and in the View menu (Switch Theme ⇧⌘T, Switch Light or Dark ⇧⌘D). Both themes switch while a book is open.
+- **Switching themes** is in the Aa panel and in the View menu (Switch Theme ⇧⌘T). Both themes switch while a book is open.
+- **Light or dark** follows the Mac and takes no room on screen (Rufus, 21 December 2026). The one switch is in the View menu (Switch Light or Dark ⇧⌘D): it turns the page to the other, and switching back returns to following the Mac.
 - **Theme files** are plain `name: value` text files in the app's settings folder under `themes`. Margin and Mono are written there on first run; copy one, change the values and it appears in Aa. A theme can set colours for light and dark, the two faces, the radii, the note style and face, and whether floating things get a shadow or an outline.
 - **A book with no cover** gets its title set in the reading face on paper, never a grey box.
 

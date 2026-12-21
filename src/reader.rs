@@ -22,8 +22,7 @@ pub enum ReaderEvent {
     Library,
     Find,
     Look {
-        theme: Option<String>,
-        mode: Option<crate::theme::Mode>,
+        theme: String,
     },
     /// A note was added, changed or removed, so the library has something to send.
     NotesChanged,
@@ -92,8 +91,7 @@ enum Message {
         id: String,
     },
     Look {
-        theme: Option<String>,
-        mode: Option<crate::theme::Mode>,
+        theme: String,
     },
     Copy {
         text: String,
@@ -359,7 +357,7 @@ impl Reader {
             }
             Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
             Message::Find => cx.emit(ReaderEvent::Find),
-            Message::Look { theme, mode } => cx.emit(ReaderEvent::Look { theme, mode }),
+            Message::Look { theme } => cx.emit(ReaderEvent::Look { theme }),
             Message::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Message::Activity => self.stir(cx),
             Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),

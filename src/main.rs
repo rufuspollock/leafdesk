@@ -12,7 +12,7 @@ mod zotero;
 
 mod ui;
 
-use theme::{Look, Mode, ReadingSize};
+use theme::{Look, ReadingSize};
 
 use gpui::{prelude::*, *};
 use std::{borrow::Cow, path::PathBuf};
@@ -451,16 +451,13 @@ impl Desk {
                                     });
                                 }
                                 reader::ReaderEvent::NotesChanged => this.notes_saved(cx),
-                                reader::ReaderEvent::Look { theme, mode } => {
-                                    let (theme, mode) = (theme.clone(), *mode);
+                                reader::ReaderEvent::Look { theme } => {
+                                    let theme = theme.clone();
                                     this.change_look(cx, |look| {
-                                        if let Some(at) = theme.and_then(|id| {
-                                            look.themes.iter().position(|t| t.id == id)
-                                        }) {
+                                        if let Some(at) =
+                                            look.themes.iter().position(|t| t.id == theme)
+                                        {
                                             look.current = at;
-                                        }
-                                        if let Some(mode) = mode {
-                                            look.mode = mode;
                                         }
                                     })
                                 }
@@ -600,13 +597,7 @@ impl Render for Desk {
                     })
                 }))
                 .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {
-                    this.change_look(cx, |look| {
-                        look.mode = match look.mode {
-                            Mode::Auto => Mode::Light,
-                            Mode::Light => Mode::Dark,
-                            Mode::Dark => Mode::Auto,
-                        }
-                    })
+                    this.change_look(cx, |look| look.switch_mode())
                 }))
                 .on_action(cx.listener(|_, _: &ShowThemes, _, cx| {
                     cx.open_with_system(&data_dir().join("themes"))
