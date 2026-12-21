@@ -451,16 +451,13 @@ impl Desk {
                                     });
                                 }
                                 reader::ReaderEvent::NotesChanged => this.notes_saved(cx),
-                                reader::ReaderEvent::Look { theme, pages } => {
-                                    let (theme, pages) = (theme.clone(), *pages);
+                                reader::ReaderEvent::Look { theme } => {
+                                    let theme = theme.clone();
                                     this.change_look(cx, |look| {
-                                        if let Some(at) = theme.and_then(|id| {
-                                            look.themes.iter().position(|t| t.id == id)
-                                        }) {
+                                        if let Some(at) =
+                                            look.themes.iter().position(|t| t.id == theme)
+                                        {
                                             look.current = at;
-                                        }
-                                        if let Some(pages) = pages {
-                                            look.pages = pages;
                                         }
                                     })
                                 }

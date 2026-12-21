@@ -39,18 +39,11 @@
     typeTimer,
     statusTimer,
     restoring = true;
-  // The chapters on the page, in order. Scrolling, more are added as the reader nears an end;
-  // in pages, there is one, with the files that carry it on.
+  // The chapters on the page, in order. More are added as the reader nears an end.
   let parts = [],
     stack = 0, // counts the times the page has been filled afresh
     turn = 0, // which page the app last sent, so a late word about an older one is ignored
-    stale = false, // the parts were laid out for the other way of reading
-    flow = false, // the reader has chosen pages rather than scrolling
-    paged = false, // and this book can be read so
-    held = null, // a chapter just gone to, which is the current one until the reader scrolls
-    keep = null; // a place to go back to when the page is filled again
-  // Pages: how many columns, their width and gap, the width of a page, and where we are.
-  const sheet = { count: 1, col: 620, gap: 0, x: 0, view: 0, page: 0, pages: 1, at: null };
+    held = null; // a chapter just gone to, which is the current one until the reader scrolls
   // Room above the first line shown.
   const LEAD = 26;
   const partAt = (index) => parts.find((p) => p.index === index);
@@ -306,7 +299,7 @@
       pad = pdf ? 1 : 2;
     let from = 0,
       to = find.ranges.length;
-    if (to > 400 && !paged) {
+    if (to > 400) {
       // A common word in a long chapter: draw what is near the screen, more as it scrolls.
       const reach = innerHeight * 2;
       const firstBelow = (y) => {
@@ -354,13 +347,11 @@
     if (!find.jumped || !now || !findOpen()) return false;
     const box = now.getBoundingClientRect();
     if (!box.width && !box.height) return place().chapter === find.current.chapter;
-    if (paged) return box.left > -innerWidth && box.left < innerWidth * 2;
     return box.bottom > -innerHeight && box.top < innerHeight * 2;
   }
   function firstCaret() {
     const view = reading.getBoundingClientRect();
-    const left = paged ? view.left + sheet.x : text.getBoundingClientRect().left;
-    return document.caretRangeFromPoint?.(left + 5, view.top + (paged ? LEAD + 10 : 8));
+    return document.caretRangeFromPoint?.(text.getBoundingClientRect().left + 5, view.top + 8);
   }
   // Where the first line on screen is: its chapter, and the place in that chapter's text.
   function firstShown() {
@@ -517,9 +508,6 @@
 
   // ---- the margin: each note level with the first line of its highlight ----
   function geometry() {
-    paged = flow && !pdf;
-    document.body.classList.toggle("paged", paged);
-    if (paged) return pageGeometry();
     let column = pdf ? Math.round((744 * fontSize) / 18) : 620;
     // A PDF page gives up width before its notes give up the margin.
     if (pdf && innerWidth - 292 >= 560) column = Math.min(column, innerWidth - 292);
@@ -530,113 +518,26 @@
     }
     document.body.classList.toggle("narrow", !wide);
   }
-  // Pages: two columns when there is room for two good ones, else one with its margin.
-  function pageGeometry() {
-    const two = innerWidth >= 50 * fontSize + 192;
-    wide = !two && innerWidth >= MARGIN_FROM;
-    sheet.count = two ? 2 : 1;
-    if (two) {
-      sheet.col = Math.floor(Math.min(620, innerWidth / 2 - 88));
-      sheet.gap = Math.floor(Math.min(innerWidth / 2 - sheet.col, 110));
-      sheet.x = sheet.gap / 2;
-    } else {
-      sheet.col = Math.floor(Math.min(620, innerWidth - 48));
-      sheet.gap = innerWidth - sheet.col;
-      sheet.x = wide ? Math.max(12, (sheet.gap - 280) / 1.6) : sheet.gap / 2;
-    }
-    sheet.view = sheet.count * (sheet.col + sheet.gap);
-    for (const [name, value] of [
-      ["--col", sheet.col],
-      ["--gap", sheet.gap],
-      ["--x", sheet.x],
-      ["--view", sheet.view],
-      ["--leaf", sheet.count * sheet.col + (sheet.count - 1) * sheet.gap],
-      ["--tall", Math.max(120, reading.clientHeight - LEAD - 22)],
-    ])
-      root.style.setProperty(name, value + "px");
-    document.body.classList.toggle("narrow", !wide);
-  }
-  // Which column a place on screen is in, counted from the first of the chapter.
-  const columnAt = (x) =>
-    Math.floor((x - text.getBoundingClientRect().left + sheet.gap / 2) / (sheet.col + sheet.gap));
-  // The sides of the text column round a place on screen.
-  function columnBox(x) {
-    const box = text.getBoundingClientRect();
-    if (!paged) return box;
-    const left = box.left + columnAt(x) * (sheet.col + sheet.gap);
-    return { left, right: left + sheet.col, width: sheet.col };
-  }
-  // How far down the text a place on screen is, as if it were all one column.
-  function along(x, y) {
-    if (!paged) return y - reading.getBoundingClientRect().top + reading.scrollTop;
-    const tall = text.clientHeight;
-    return columnAt(x) * tall + Math.max(0, Math.min(tall, y - text.getBoundingClientRect().top));
-  }
+  // How far down the text a place on screen is.
+  const along = (y) => y - reading.getBoundingClientRect().top + reading.scrollTop;
   // Where a chapter begins and ends, measured the same way.
   function span(part) {
-    const boxes = part.node.getClientRects(),
-      first = boxes[0],
-      last = boxes[boxes.length - 1];
-    if (!first) return { start: 0, end: 1 };
-    const start = along(first.left + 1, first.top);
-    return { start, end: Math.max(start + 1, along(last.left + 1, last.bottom)) };
+    const box = part.node.getBoundingClientRect(),
+      start = along(box.top);
+    return { start, end: Math.max(start + 1, along(box.bottom)) };
   }
-  const here = () =>
-    paged ? sheet.page * sheet.count * text.clientHeight : reading.scrollTop + LEAD;
+  const here = () => reading.scrollTop + LEAD;
   function goAlong(pos, room = 0) {
-    if (paged) turnTo(Math.floor((pos + 2) / (sheet.count * text.clientHeight)));
-    else reading.scrollTop = pos - LEAD - room;
+    reading.scrollTop = pos - LEAD - room;
   }
   // Brings a passage or an element into view, a little way down the window.
   function goTo(what, share = 0.28) {
     const box = what.getClientRects()[0] || what.getBoundingClientRect();
-    goAlong(along(box.left + 1, box.top), share ? reading.clientHeight * share - LEAD : 0);
+    goAlong(along(box.top), share ? reading.clientHeight * share - LEAD : 0);
   }
   function goOffset(part, offset) {
     const { start, end } = span(part);
     goAlong(offset > 0 ? Math.min(start + offset * (end - start), end - 4) : start);
-  }
-  function countPages() {
-    const last = parts[parts.length - 1];
-    if (!paged || !last) return;
-    sheet.pages = Math.max(
-      1,
-      Math.ceil((span(last).end - 2) / (sheet.count * text.clientHeight)),
-    );
-    // The last page is as wide as the others, so it can be turned to in full.
-    $("tail").style.left = (sheet.pages - 1) * sheet.view + "px";
-  }
-  function turnTo(page) {
-    countPages();
-    const was = sheet.page;
-    sheet.page = Math.max(0, Math.min(sheet.pages - 1, page));
-    if (sheet.page !== was) held = null;
-    reading.scrollLeft = sheet.page * sheet.view;
-    reading.scrollTop = 0;
-    const at = firstCaret();
-    sheet.at = at && text.contains(at.startContainer) ? at : null;
-  }
-  // The window or the type changed: back to the page with the line that was first.
-  function returnToPage() {
-    const at = sheet.at;
-    if (at && text.contains(at.startContainer)) {
-      const box = at.getClientRects()[0] || at.getBoundingClientRect();
-      goAlong(along(box.left + 1, box.top));
-      sheet.at = at;
-    } else turnTo(sheet.page);
-  }
-  // A page on or back; past the end, the next chapter.
-  function turnPage(by) {
-    if (restoring) return;
-    const to = sheet.page + by;
-    hideFootnote();
-    if (to >= sheet.pages) return requestChapter(headAfter(parts[parts.length - 1].index));
-    if (to < 0) return requestChapter(parts[0].index - 1, { offset: 1 });
-    endEdit();
-    held = null;
-    turnTo(to);
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => record(), 120);
   }
   const headAfter = (index) => {
     do index++;
@@ -694,26 +595,6 @@
     area.style.height = "auto";
     area.style.height = area.scrollHeight + "px";
   }
-  // The open note sits under its passage, or above it when there is no room below, on the
-  // page being read when the passage runs over from another.
-  function placeOpenNote({ range, node }, origin) {
-    const view = reading.getBoundingClientRect(),
-      lines = lineBoxes(range),
-      seen = lines.filter((b) => b.left >= view.left && b.left < view.right),
-      first = seen[0] || lines[0] || range.getBoundingClientRect(),
-      column = columnBox(first.left + 1),
-      same = (seen.length ? seen : lines).filter((b) => b.left >= column.left - 1 && b.left < column.right),
-      last = same[same.length - 1] || first,
-      page = text.getBoundingClientRect();
-    node.style.left = column.left - origin.left + "px";
-    node.style.width = column.width + "px";
-    fitArea(node);
-    const tall = node.offsetHeight;
-    let y = last.bottom + 8;
-    if (y + tall > page.bottom) y = first.top - 8 - tall;
-    if (y < page.top) y = page.bottom - tall;
-    node.style.top = y - origin.top + "px";
-  }
   function layoutNotes() {
     const layer = $("notes");
     // Taking the folded notes' room away can shorten the page under the reader; put the
@@ -730,9 +611,9 @@
       const range = locations.get(note.id);
       if (!range || (!note.body && editing !== note.id)) continue;
       const first = lineBoxes(range)[0] || range.getBoundingClientRect();
-      shown.push({ note, range, at: along(first.left + 1, first.top), top: first.top, bottom: first.bottom, left: first.left });
+      shown.push({ note, range, top: first.top, bottom: first.bottom, left: first.left });
     }
-    shown.sort((a, b) => a.at - b.at || a.left - b.left);
+    shown.sort((a, b) => a.top - b.top || a.left - b.left);
     const keep = new Set(shown.map((s) => s.note.id));
     for (const [id, node] of noteNodes)
       if (!keep.has(id)) {
@@ -741,27 +622,18 @@
       }
     for (const item of shown) {
       item.node = noteNode(item.note);
-      // Pages with no margin: the note is a mark, and opens over the page when clicked.
-      const open = item.node.dataset.edit === "1";
-      item.node.classList.toggle("fold", !wide && !paged);
-      item.node.classList.toggle("mark", !wide && paged && !open);
-      item.node.classList.toggle("pop", !wide && paged && open);
+      item.node.classList.toggle("fold", !wide);
       if (!item.node.isConnected) layer.append(item.node);
     }
     const origin = layer.getBoundingClientRect(),
       column = leaf.getBoundingClientRect();
     if (wide) {
-      const side = column.right - origin.left + 32,
-        x = side,
-        width = Math.max(160, Math.min(240, (paged ? innerWidth : origin.right - origin.left) - x - 12));
-      let floor = -Infinity,
-        page = 0;
+      const x = column.right - origin.left + 32,
+        width = Math.max(160, Math.min(240, origin.right - origin.left - x - 12));
+      let floor = -Infinity;
       for (const item of shown) {
         const node = item.node;
-        const on = paged ? columnAt(item.left + 1) : 0;
-        if (on !== page) floor = -Infinity;
-        page = item.page = on;
-        node.style.left = x + page * sheet.view + "px";
+        node.style.left = x + "px";
         node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
         fitArea(node);
         const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
@@ -769,17 +641,6 @@
         item.level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
         item.y = Math.max(item.level, floor);
         floor = item.y + node.offsetHeight + 10;
-      }
-      // A page has a foot, and nothing below it can be scrolled to: notes there move up.
-      if (paged) {
-        const foot = text.getBoundingClientRect().bottom - origin.top + 12;
-        let limit = foot;
-        for (let i = shown.length - 1; i >= 0; i--) {
-          const item = shown[i];
-          if (shown[i + 1]?.page !== item.page) limit = foot;
-          item.y = Math.max(4, Math.min(item.y, limit - item.node.offsetHeight));
-          limit = item.y - 10;
-        }
       }
       for (const { node, y, level } of shown) {
         node.style.top = y + "px";
@@ -792,24 +653,6 @@
           tick.style.left = -8 - length + "px";
           tick.style.transform = "rotate(" + Math.atan2(drop, 10) + "rad)";
         } else tick.style.cssText = "";
-      }
-    } else if (paged) {
-      let last = null;
-      for (const item of shown) {
-        const node = item.node;
-        node.querySelector(".tick").style.cssText = "";
-        if (node.dataset.edit === "1") {
-          placeOpenNote(item, origin);
-          continue;
-        }
-        const side = columnBox(item.left + 1).right - origin.left + 2;
-        let y = (item.top + item.bottom) / 2 - origin.top - 11;
-        // Two notes that start on one line, or nearly, sit one under the other.
-        if (last && last.side === side && y < last.y + 16) y = last.y + 16;
-        last = { side, y };
-        node.style.width = "";
-        node.style.left = side + "px";
-        node.style.top = y + "px";
       }
     } else {
       // Folded: each note sits under the paragraph its passage ends in, with room made for it.
@@ -843,14 +686,13 @@
   function placeList() {
     const list = $("notesList");
     if (list.hidden || !wide) return;
-    const left = leaf.getBoundingClientRect().right + (paged ? reading.scrollLeft : 0) + 32;
+    const left = leaf.getBoundingClientRect().right + 32;
     list.style.left = left + "px";
     list.style.width = Math.max(200, Math.min(300, innerWidth - left - 16)) + "px";
   }
   // Everything that depends on where the text has flowed to.
   function arrange() {
     layoutNotes();
-    countPages();
     drawMarks();
     placeList();
   }
@@ -858,8 +700,7 @@
   addEventListener("resize", () => {
     arrange();
     if (restoring) return;
-    if (paged) returnToPage();
-    else holdLine();
+    holdLine();
     fill();
   });
 
@@ -903,11 +744,8 @@
     const area = noteNodes.get(id)?.querySelector("textarea");
     if (!area) return;
     area.focus({ preventScroll: true });
-    // Ready to write on, unless the note is too long for its panel: then from the top, to read.
-    const at = area.scrollHeight > area.clientHeight + 1 ? 0 : area.value.length;
-    area.setSelectionRange(at, at);
-    if (paged) goTo(noteNodes.get(id), 0);
-    else noteNodes.get(id).scrollIntoView({ block: "nearest" });
+    area.setSelectionRange(area.value.length, area.value.length);
+    noteNodes.get(id).scrollIntoView({ block: "nearest" });
   }
   function endEdit() {
     if (!editing) return;
@@ -921,8 +759,6 @@
   $("notes").addEventListener("input", (e) => {
     if (!e.target.matches("textarea")) return;
     arrange();
-    // A note that grows can move to the next page.
-    if (paged && noteNodes.has(editing)) goTo(noteNodes.get(editing), 0);
     clearTimeout(typeTimer);
     typeTimer = setTimeout(flush, 600);
   });
@@ -1104,9 +940,7 @@
       part = partAt(held.index) || part;
       // The place gone to, even where there is not yet text enough below to scroll to it.
       if (held.offset !== undefined) return { chapter: part.index, offset: held.offset };
-    }
-    else if (
-      !paged &&
+    } else if (
       last.index === ids.length - 1 &&
       reading.scrollTop > 0 &&
       reading.scrollTop >= reading.scrollHeight - reading.clientHeight - 1
@@ -1142,7 +976,7 @@
     endEdit();
     record();
     // Already on the page: go there, with nothing to load.
-    if (!pdf && !stale && partAt(index)) {
+    if (!pdf && partAt(index)) {
       clearFound();
       arrive({ index, ...destination });
       return record(false);
@@ -1384,7 +1218,7 @@
   }
   function placeFootnote(a) {
     const box = a.getBoundingClientRect(),
-      column = columnBox(box.left);
+      column = text.getBoundingClientRect();
     const width = Math.min(460, Math.max(280, column.width));
     footnote.style.width = width + "px";
     // Kept over the text column where it fits, so it reads as part of the page.
@@ -1476,7 +1310,7 @@
   // width of the window, does not move it.
   let steady = null;
   function rememberLine() {
-    const at = !paged && !pdf && firstCaret();
+    const at = !pdf && firstCaret();
     steady =
       at && text.contains(at.startContainer)
         ? { at, y: at.getBoundingClientRect().top, scroll: reading.scrollTop }
@@ -1493,9 +1327,7 @@
   function repaint() {
     rememberLine();
     paint();
-    if (paged) {
-      if (!editing) returnToPage();
-    } else holdLine();
+    holdLine();
   }
   const pictures = (nodes, wait = 1500) =>
     Promise.race([
@@ -1515,7 +1347,7 @@
     selection = null;
     hideTools();
     hideFootnote();
-    if (!pdf && !stale && !data.error && partAt(data.index)) {
+    if (!pdf && !data.error && partAt(data.index)) {
       // Leave off any filling under way for an earlier request.
       stack++;
       filling = false;
@@ -1524,33 +1356,12 @@
     const mine = ++stack;
     filling = false;
     restoring = true;
-    const show = (sources) => {
-      if (mine === stack) fillAfresh(data, sources, mine);
-    };
-    // In pages a chapter comes with the files that carry it on.
-    const wanted = [data.index];
-    if (flow && !data.error) {
-      for (let i = data.index; continued[i] && i > 0; ) wanted.unshift(--i);
-      for (let i = data.index + 1; continued[i]; i++) wanted.push(i);
-    }
-    if (wanted.length === 1) return show([[data.index, data.html]]);
-    Promise.all(
-      wanted.map(async (index) => [
-        index,
-        index === data.index ? data.html : (await peek(index))?.source || "",
-      ]),
-    ).then(show);
-  }
-  function fillAfresh(data, sources, mine) {
-    // A note may have been opened on the old page while the new one was fetched.
-    endEdit();
     for (const node of noteNodes.values()) node.remove();
     noteNodes.clear();
     folded.clear();
-    stale = false;
     held = null;
     chapter = data.index;
-    parts = sources.map(([index, source]) => build(index, source));
+    parts = [build(data.index, data.html)];
     if (data.error) partAt(chapter).body.textContent = data.error;
     text.replaceChildren(...parts.map((p) => p.node));
     const paper = text.querySelector(".pdf-sheet");
@@ -1589,7 +1400,6 @@
       offset;
     chapter = data.index;
     held = null;
-    if (paged) arrange();
     restoring = false;
     const looked = find.waiting || data.find;
     if (looked && findOpen()) setFound(looked);
@@ -1603,13 +1413,9 @@
       );
       if (target?.getClientRects().length) go = () => goTo(target, 0);
       else offset = 0;
-    } else if (keep?.chapter === data.index && keep.from) {
-      const line = rangeAt(part, keep.from, keep.from + 1);
-      go = () => goTo(line, 0);
     } else offset = data.offset || 0;
     if (offset !== undefined) go = () => goOffset(part, offset);
     go?.();
-    keep = null;
     held = { index: data.index, top: reading.scrollTop, offset, go };
     buildToc();
     arrange();
@@ -1622,7 +1428,7 @@
   // Scrolling: keeps a few windows of text ready before and after what is shown.
   let filling = false;
   async function fill() {
-    if (filling || restoring || paged || pdf || stale || !parts.length) return;
+    if (filling || restoring || pdf || !parts.length) return;
     filling = true;
     const mine = stack;
     for (;;) {
@@ -1750,9 +1556,6 @@
       command(cmd.dataset.command);
       return;
     }
-    const way = e.target.closest("[data-flow]");
-    if (way && $("aa").contains(way))
-      return post({ action: "look", pages: way.dataset.flow === "pages" });
     const theme = e.target.closest("[data-theme-id]");
     if (theme && $("aa").contains(theme))
       return post({ action: "look", theme: theme.dataset.themeId });
@@ -1827,12 +1630,6 @@
       }
   });
   reading.addEventListener("scroll", () => {
-    // In pages only turning moves the page; a selection dragged to the edge does not.
-    if (paged && (reading.scrollLeft !== sheet.page * sheet.view || reading.scrollTop)) {
-      reading.scrollLeft = sheet.page * sheet.view;
-      reading.scrollTop = 0;
-      return;
-    }
     if (held && held.top !== reading.scrollTop) held = null;
     if (steady && steady.scroll !== reading.scrollTop) steady = null;
     fill();
@@ -1851,38 +1648,6 @@
     }, 120);
     if (find.drawn !== null && Math.abs(reading.scrollTop - find.drawn) > innerHeight) drawFinds();
   });
-  // Pages turn once for each swipe or notch of the wheel, however long it coasts.
-  let swiped = 0,
-    lastWheel = 0,
-    lastSize = 0,
-    resting = true;
-  reading.addEventListener(
-    "wheel",
-    (e) => {
-      if (!paged || e.ctrlKey) return;
-      // A long note open over the page scrolls itself.
-      const area = e.target.closest?.(".mnote.pop textarea");
-      if (area && area.scrollHeight > area.clientHeight) return;
-      e.preventDefault();
-      const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY,
-        size = Math.abs(by),
-        now = performance.now();
-      // A new push: after a pause, or one that is stronger than the coasting before it.
-      if (now - lastWheel > 140 || (size > 12 && size > lastSize * 1.6)) {
-        if (now - lastWheel > 140 || !resting) swiped = 0;
-        resting = true;
-      }
-      lastWheel = now;
-      lastSize = size;
-      if (!resting) return;
-      swiped += by;
-      if (Math.abs(swiped) < 24) return;
-      resting = false;
-      turnPage(swiped > 0 ? 1 : -1);
-      swiped = 0;
-    },
-    { passive: false },
-  );
   let lastStir = 0;
   for (const kind of ["mousemove"])
     addEventListener(
@@ -1950,21 +1715,6 @@
       e.preventDefault();
       return command("remove");
     }
-    if (paged && !(key === " " && e.target.closest?.("button"))) {
-      const by = {
-        arrowleft: -1,
-        arrowup: -1,
-        pageup: -1,
-        arrowright: 1,
-        arrowdown: 1,
-        pagedown: 1,
-        " ": e.shiftKey ? -1 : 1,
-      }[key];
-      if (by) {
-        e.preventDefault();
-        return turnPage(by);
-      }
-    }
     const action = {
       arrowleft: "previous",
       arrowright: "next",
@@ -1994,8 +1744,7 @@
     const restore = () => {
       if (revision !== appearanceRevision || stack !== content || restoring) return;
       arrange();
-      if (paged) returnToPage();
-      else if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
+      if (anchor) reading.scrollTop += anchor.getBoundingClientRect().top - oldY;
       else if (reading.scrollTop && partAt(was.chapter)) goOffset(partAt(was.chapter), was.offset);
     };
     restore();
@@ -2008,9 +1757,6 @@
     for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
     root.classList.toggle("dark", !!look.dark);
     root.dataset.theme = look.theme;
-    flow = !!look.pages;
-    for (const button of $("flowChoice").querySelectorAll("button"))
-      button.setAttribute("aria-pressed", String((button.dataset.flow === "pages") === flow));
     $("themeChoice").replaceChildren(
       ...look.themes.map((theme) => {
         const button = element("button", theme.name);
@@ -2020,18 +1766,7 @@
       }),
     );
   }
-  function setLook(look) {
-    if (!!look.pages === flow || pdf || !parts.length) return reflow(() => applyLook(look));
-    // The other way of reading: fill the page again, at the line that is first now.
-    endEdit();
-    record();
-    const first = firstShown();
-    keep = first.from ? first : null;
-    stale = true;
-    applyLook(look);
-    const now = place();
-    post({ action: "chapter", index: keep ? keep.chapter : now.chapter, offset: now.offset });
-  }
+  const setLook = (look) => reflow(() => applyLook(look));
   function applySize(size) {
     fontSize = size;
     root.style.setProperty("--type", size + "px");
