@@ -455,6 +455,11 @@ fn locator(map: &mut Map<String, Value>) -> Result<(Note, Option<String>, Option
         suffix: text(map, "suffix")?.unwrap_or_default(),
         exact: String::new(),
         body: String::new(),
+        // A date in some other form is left with the keys Leafdesk does not know.
+        created: match map.get("created") {
+            Some(Value::String(_)) => text(map, "created")?,
+            _ => None,
+        },
     };
     Ok((note, exact, body))
 }
@@ -821,6 +826,9 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         if on_page[note.id.as_str()] != note.body {
             locators.push_str(&format!(",\"body\":{}", json(&note.body)));
         }
+        if let Some(created) = &note.created {
+            locators.push_str(&format!(",\"created\":{}", json(created)));
+        }
         for (key, value) in doc.extra.get(&note.id).into_iter().flatten() {
             locators.push_str(&format!(",{}:{value}", json(key)));
         }
@@ -893,7 +901,30 @@ pub fn is_bare(doc: &Doc, page: &Path) -> bool {
     doc.bare && doc.notes.is_empty() && !locator_path(page).exists()
 }
 
-fn replace(path: &Path, text: &str) -> Result<()> {
+/// A locator file's text with a date added to each note that has none and is named in `dates`,
+/// and how many were. Every other line stays as it is.
+pub(crate) fn with_dates(source: &str, dates: &HashMap<String, String>) -> (String, usize) {
+    let mut count = 0;
+    let lines: Vec<String> = source
+        .split('\n')
+        .map(|line| {
+            let date = serde_json::from_str::<Map<String, Value>>(line)
+                .ok()
+                .filter(|map| map.contains_key("tag") && !map.contains_key("created"))
+                .and_then(|map| dates.get(map.get("id")?.as_str()?));
+            match (date, line.trim_end().strip_suffix('}')) {
+                (Some(date), Some(open)) => {
+                    count += 1;
+                    format!("{open},\"created\":{}}}", json(date))
+                }
+                _ => line.to_owned(),
+            }
+        })
+        .collect();
+    (lines.join("\n"), count)
+}
+
+pub(crate) fn replace(path: &Path, text: &str) -> Result<()> {
     if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
         return Ok(());
     }

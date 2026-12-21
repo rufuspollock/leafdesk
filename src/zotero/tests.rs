@@ -637,7 +637,7 @@ fn a_later_run_adds_what_is_new_and_restores_nothing_the_reader_removed() {
     // Meanwhile a note and a highlight with no place in the file are added in Zotero.
     let conn = rusqlite::Connection::open(f.zotero.join("zotero.sqlite")).unwrap();
     conn.execute_batch(
-        "INSERT INTO items VALUES (30, 4, 1, 'NOTELATE'), (31, 5, 1, 'ANNOLATE');
+        "INSERT INTO items (itemID, itemTypeID, libraryID, key) VALUES (30, 4, 1, 'NOTELATE'), (31, 5, 1, 'ANNOLATE');
          INSERT INTO itemNotes VALUES (30, 1, '<p>Read it again in spring.</p>', '');
          INSERT INTO itemAnnotations (itemID, parentItemID, type, text, comment, pageLabel, sortIndex, position)
            VALUES (31, 2, 1, 'a passage that is not in this book', '', '', '00001|00000000', '{}');",

@@ -28,6 +28,8 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 mod tests;
 
+/// Apple counts seconds from the start of 2001.
+const APPLE_EPOCH: i64 = 978_307_200;
 const LEDGER: &str = "apple-books-import.json";
 const HEADING: &str = "## Highlights from Apple Books";
 /// The front-matter field that ties a record to a book in Apple Books.
@@ -42,6 +44,8 @@ pub struct Highlight {
     /// The sentence or so around the highlight, which tells a repeated phrase apart.
     pub context: String,
     pub note: String,
+    /// When it was made, as `2026-11-22T22:57:40Z`.
+    pub created: Option<String>,
 }
 
 /// One book in Apple Books that has highlights.
@@ -70,6 +74,8 @@ impl Source {
 
 #[derive(Debug, Default)]
 pub struct Report {
+    /// Highlights from earlier runs that were given their date this time.
+    pub dated: usize,
     pub books: usize,
     pub highlights: usize,
     /// Books that went to a work already in the library.
@@ -144,7 +150,8 @@ pub fn read(dir: &Path) -> Result<Source> {
     let mut statement = annotations
         .prepare(
             "SELECT ZANNOTATIONASSETID, ZANNOTATIONUUID, ZANNOTATIONLOCATION,
-                    ZANNOTATIONSELECTEDTEXT, ZANNOTATIONREPRESENTATIVETEXT, ZANNOTATIONNOTE
+                    ZANNOTATIONSELECTEDTEXT, ZANNOTATIONREPRESENTATIVETEXT, ZANNOTATIONNOTE,
+                    ZANNOTATIONCREATIONDATE
              FROM ZAEANNOTATION
              WHERE ZANNOTATIONDELETED = 0 AND ZANNOTATIONTYPE = 2
                AND ZANNOTATIONASSETID IS NOT NULL AND ZANNOTATIONUUID IS NOT NULL
@@ -161,6 +168,9 @@ pub fn read(dir: &Path) -> Result<Source> {
                 text: text(r, 3)?.trim().to_owned(),
                 context: text(r, 4)?.trim().to_owned(),
                 note: text(r, 5)?.trim().to_owned(),
+                created: r
+                    .get::<_, Option<f64>>(6)?
+                    .map(|at| crate::store::utc(at as i64 + APPLE_EPOCH)),
             },
         ))
     })? {
@@ -715,6 +725,7 @@ fn place<'a>(
                     start,
                     end,
                     body: h.note.clone(),
+                    created: h.created.clone(),
                 },
             )),
             None => loose.push(*h),
@@ -806,6 +817,17 @@ pub fn import(source: &Source, root: &Path) -> Result<Report> {
         }
     }
     write_ledger(&ledger_path, &ledger)?;
+    // Highlights brought across before Leafdesk kept dates get theirs now.
+    let dates = source
+        .works
+        .iter()
+        .flat_map(|w| &w.highlights)
+        .filter_map(|h| Some((note_id(&h.uuid), h.created.clone()?)))
+        .collect();
+    let sources = capture::folder(root, SOURCES);
+    if sources.is_dir() {
+        report.dated = crate::store::date_notes(&sources, &dates)?;
+    }
     Ok(report)
 }
 
@@ -958,6 +980,12 @@ pub fn summary(report: &Report) -> String {
             report.matched,
             report.added,
             report.without_file.len()
+        ));
+    }
+    if report.dated > 0 {
+        out.push_str(&format!(
+            " {} brought across before now have the date they were made.",
+            report.dated
         ));
     }
     if report.orphans > 0 {

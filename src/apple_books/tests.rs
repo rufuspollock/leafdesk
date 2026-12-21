@@ -48,8 +48,8 @@ impl Apple {
                 "INSERT INTO ZAEANNOTATION (ZANNOTATIONDELETED, ZANNOTATIONSTYLE, ZANNOTATIONTYPE,
                     ZPLLOCATIONRANGESTART, ZANNOTATIONASSETID, ZANNOTATIONLOCATION,
                     ZANNOTATIONNOTE, ZANNOTATIONSELECTEDTEXT, ZANNOTATIONREPRESENTATIVETEXT,
-                    ZANNOTATIONUUID)
-                 VALUES (?1, 3, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    ZANNOTATIONUUID, ZANNOTATIONCREATIONDATE)
+                 VALUES (?1, 3, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8, 817081060.25)",
                 rusqlite::params![deleted as i64, kind, asset, cfi, note, text, context, uuid],
             )
             .unwrap();
@@ -290,6 +290,15 @@ fn a_book_the_library_lacks_comes_in_with_its_highlights_once() {
     assert_eq!((again.placed, again.quoted, again.added, again.earlier), (0, 0, 0, 3));
     assert_eq!(before, snapshot(&s.root));
     assert_eq!(apple_before, snapshot(&s.apple.dir));
+
+    // Highlights that came across before dates were kept are given theirs, and only that.
+    let path = record.with_extension("notes.jsonl");
+    let dated = fs::read_to_string(&path).unwrap();
+    let date = ",\"created\":\"2026-11-22T22:57:40Z\"";
+    assert_eq!(dated.matches(date).count(), 2, "{dated}");
+    fs::write(&path, dated.replace(date, "")).unwrap();
+    assert_eq!(run_import(&s).dated, 2);
+    assert_eq!(before, snapshot(&s.root));
 
     // Without the ledger the record is found again by its id, and nothing is doubled.
     fs::remove_file(s.root.join(LEDGER)).unwrap();
