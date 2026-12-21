@@ -1,7 +1,7 @@
 //! The phone app's door into the engine. Swift calls these through bindings UniFFI writes
 //! (see scripts/build-ios-core.sh); everything they do is in leafdesk-core, so the phone
 //! reads the library and its notes with the same code as the desktop.
-use leafdesk_core::library::{capture, index};
+use leafdesk_core::library::{capture, index, titles};
 use leafdesk_core::notes;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -142,9 +142,10 @@ impl Library {
             .collect())
     }
 
-    /// Works matching a remembered phrase: title, author or text.
+    /// Works whose title and authors answer `query`, best first, as Home on the Mac finds them.
     pub fn search(&self, query: String) -> Result<Vec<Work>> {
-        Ok(index::search(&query)?.into_iter().map(Work::from).collect())
+        let (hits, _) = titles::find(&index::connect()?, &query, 100)?;
+        Ok(hits.into_iter().map(Work::from).collect())
     }
 
     /// A work's highlights and comments, from the same notes files the desktop writes.
@@ -208,6 +209,10 @@ mod tests {
             .expect("listed");
         assert_eq!(garden.notes, 1);
         assert_eq!(library.reading(6).unwrap().len(), 1);
+        // Search looks at titles and authors, not inside the books.
+        assert_eq!(library.search("gardener garden".into()).unwrap().len(), 1);
+        assert_eq!(index::search("moths").unwrap().len(), 1);
+        assert!(library.search("moths".into()).unwrap().is_empty());
 
         let highlights = library.highlights(garden.record.clone()).unwrap();
         assert_eq!(highlights.len(), 1);
