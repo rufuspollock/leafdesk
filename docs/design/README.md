@@ -159,7 +159,7 @@ No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothi
 - **Cover.** Real cover art where the file has it. Otherwise a set title page: title in Literata on paper, author and year at the foot. Never a grey box.
 - **Book margin.** The right-hand column of the library: cover, the one button, the file's path, your latest notes. It is also where an import leaves its receipt.
 - **Highlight.** `--wash` behind the text. One colour.
-- **Margin note.** Small upright serif in the text colour (blue italic until 21 December 2026), level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a grey rule on its left.
+- **Margin note.** Small upright serif in the text colour (blue italic until 21 December 2026), level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a grey rule on its left (in Pages it becomes a mark that opens on click).
 - **Selection popover.** Three words on a dark bar: Highlight, Note, Copy. Keys H and N.
 - **Status line.** One line at the foot of the library, only while something is happening and for five seconds after. Plain sentences: "Found 134 books so far in library. Nothing is moved or renamed."
 - **Sheet.** Used once, for the Zotero question. Everything else happens in place.
@@ -187,7 +187,7 @@ The app was built to this design in phase 3 by improving the prototype in place.
 
 - **Contents** is a panel that drops from its word in the top line: the chapters in label type, the current one underlined, hairline and one soft shadow. No blue.
 - **Aa** is the same kind of panel: type size (A−, the number, A+), layout (Scroll, Pages), and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
-- **Scroll**, the default, runs through the whole EPUB without a stop between chapters. **Pages** turns a page at a time: two columns once each can hold about 45 characters, else one with its margin. With two columns there is no margin, so notes fold under their paragraph. A PDF still shows a page at a time.
+- **Scroll**, the default, runs through the whole EPUB without a stop between chapters. **Pages** turns a page at a time: two columns once each can hold about 45 characters, else one with its margin. With two columns, or a narrow window, there is no margin, so a note is a small mark beside the first line of its highlight; clicking it opens the note over the page, and the text never moves. A PDF still shows a page at a time.
 - **Contents** is the book's own, nested as the book has it. We number chapters only when a book has no contents.
 - **Notes** is set like the list in Apple Books (Rufus, December 2026): the passage in the highlighter's colour, the note in bold, then the date, with a rule between. Choosing one goes to it. While the list is open the margin notes step aside.
 - **Mono in dark** as described under Themes.
@@ -202,7 +202,7 @@ The app was built to this design in phase 3 by improving the prototype in place.
 - Rows show folder and kind but not the year, and duplicates are not counted in the status line; the index does not hold either yet.
 - The Zotero sheet does not offer "leave the files in Zotero's folder": the import engine always copies files that live in Zotero's own storage and links the ones already elsewhere on disk. The sheet says so.
 - A PDF page is drawn wider than the 620 pt text column (about 744 pt at the default size) so a printed page stays readable; it narrows to keep its margin notes before they fold under the page.
-- In a window narrower than about 912 pt notes fold in under their paragraph, as drawn. Under 1000 pt the library drops the book margin and a single click opens a book; under 720 pt it drops the sidebar.
+- In a window narrower than about 912 pt notes fold in under their paragraph, as drawn, except in Pages, where they are marks. Under 1000 pt the library drops the book margin and a single click opens a book; under 720 pt it drops the sidebar.
 - Motion is not built: panels and the selection bar appear at once.
 
 **Building notes**

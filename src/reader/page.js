@@ -694,6 +694,26 @@
     area.style.height = "auto";
     area.style.height = area.scrollHeight + "px";
   }
+  // The open note sits under its passage, or above it when there is no room below, on the
+  // page being read when the passage runs over from another.
+  function placeOpenNote({ range, node }, origin) {
+    const view = reading.getBoundingClientRect(),
+      lines = lineBoxes(range),
+      seen = lines.filter((b) => b.left >= view.left && b.left < view.right),
+      first = seen[0] || lines[0] || range.getBoundingClientRect(),
+      column = columnBox(first.left + 1),
+      same = (seen.length ? seen : lines).filter((b) => b.left >= column.left - 1 && b.left < column.right),
+      last = same[same.length - 1] || first,
+      page = text.getBoundingClientRect();
+    node.style.left = column.left - origin.left + "px";
+    node.style.width = column.width + "px";
+    fitArea(node);
+    const tall = node.offsetHeight;
+    let y = last.bottom + 8;
+    if (y + tall > page.bottom) y = first.top - 8 - tall;
+    if (y < page.top) y = page.bottom - tall;
+    node.style.top = y - origin.top + "px";
+  }
   function layoutNotes() {
     const layer = $("notes");
     // Taking the folded notes' room away can shorten the page under the reader; put the
@@ -702,7 +722,6 @@
       scrolled = scroller.scrollTop;
     for (const [block, margin] of folded) block.style.marginBottom = margin;
     folded.clear();
-    for (const room of text.querySelectorAll(".room")) room.remove();
     geometry();
     const listOpen = !$("notesList").hidden;
     layer.style.visibility = listOpen && wide ? "hidden" : "";
@@ -722,7 +741,11 @@
       }
     for (const item of shown) {
       item.node = noteNode(item.note);
-      item.node.classList.toggle("fold", !wide);
+      // Pages with no margin: the note is a mark, and opens over the page when clicked.
+      const open = item.node.dataset.edit === "1";
+      item.node.classList.toggle("fold", !wide && !paged);
+      item.node.classList.toggle("mark", !wide && paged && !open);
+      item.node.classList.toggle("pop", !wide && paged && open);
       if (!item.node.isConnected) layer.append(item.node);
     }
     const origin = layer.getBoundingClientRect(),
@@ -770,6 +793,24 @@
           tick.style.transform = "rotate(" + Math.atan2(drop, 10) + "rad)";
         } else tick.style.cssText = "";
       }
+    } else if (paged) {
+      let last = null;
+      for (const item of shown) {
+        const node = item.node;
+        node.querySelector(".tick").style.cssText = "";
+        if (node.dataset.edit === "1") {
+          placeOpenNote(item, origin);
+          continue;
+        }
+        const side = columnBox(item.left + 1).right - origin.left + 2;
+        let y = (item.top + item.bottom) / 2 - origin.top - 11;
+        // Two notes that start on one line, or nearly, sit one under the other.
+        if (last && last.side === side && y < last.y + 16) y = last.y + 16;
+        last = { side, y };
+        node.style.width = "";
+        node.style.left = side + "px";
+        node.style.top = y + "px";
+      }
     } else {
       // Folded: each note sits under the paragraph its passage ends in, with room made for it.
       const groups = new Map();
@@ -777,7 +818,7 @@
         const block = blockOf(item.range.endContainer);
         if (!block) continue;
         item.node.style.left = column.left - origin.left + "px";
-        item.node.style.width = (paged ? sheet.col : column.width) + "px";
+        item.node.style.width = column.width + "px";
         fitArea(item.node);
         item.node.style.top = "0";
         item.node.querySelector(".tick").style.cssText = "";
@@ -786,21 +827,12 @@
       }
       for (const [block, items] of groups) {
         const room = items.reduce((sum, item) => sum + item.node.offsetHeight + 10, 16);
-        if (paged) {
-          // A margin is cut off at the foot of a column; an empty block moves to the next.
-          const space = element("div", undefined, "room");
-          space.style.height = Math.min(room, text.clientHeight) + "px";
-          block.after(space);
-          continue;
-        }
         folded.set(block, block.style.marginBottom);
         block.style.marginBottom = room + "px";
       }
       for (const [block, items] of groups) {
-        const space = paged && block.nextElementSibling.getBoundingClientRect();
-        let y = (space ? space.top : block.getBoundingClientRect().bottom) - origin.top + 8;
+        let y = block.getBoundingClientRect().bottom - origin.top + 8;
         for (const item of items) {
-          if (space) item.node.style.left = columnBox(space.left + 1).left - origin.left + "px";
           item.node.style.top = y + "px";
           y += item.node.offsetHeight + 10;
         }
@@ -871,7 +903,9 @@
     const area = noteNodes.get(id)?.querySelector("textarea");
     if (!area) return;
     area.focus({ preventScroll: true });
-    area.setSelectionRange(area.value.length, area.value.length);
+    // Ready to write on, unless the note is too long for its panel: then from the top, to read.
+    const at = area.scrollHeight > area.clientHeight + 1 ? 0 : area.value.length;
+    area.setSelectionRange(at, at);
     if (paged) goTo(noteNodes.get(id), 0);
     else noteNodes.get(id).scrollIntoView({ block: "nearest" });
   }
@@ -1826,6 +1860,9 @@
     "wheel",
     (e) => {
       if (!paged || e.ctrlKey) return;
+      // A long note open over the page scrolls itself.
+      const area = e.target.closest?.(".mnote.pop textarea");
+      if (area && area.scrollHeight > area.clientHeight) return;
       e.preventDefault();
       const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY,
         size = Math.abs(by),

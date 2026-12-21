@@ -189,7 +189,7 @@ body.paged #text {
 body.paged #text :is(header, h1, h2, h3, h4) {
   break-after: avoid;
 }
-body.paged #text :is(img, figure, .room) {
+body.paged #text :is(img, figure) {
   break-inside: avoid;
 }
 body.paged #text img {
@@ -524,6 +524,39 @@ body.paged #tail {
 .mnote.edit.fold {
   border-left: 0;
   margin: 0;
+}
+/* Pages with no margin: a mark beside the first line, and the note over the page when open. */
+.mnote.mark {
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+}
+.mnote.mark > * {
+  display: none;
+}
+.mnote.mark::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 2px;
+  background: var(--tick);
+}
+.mnote.mark:hover::after {
+  inset: 5px;
+}
+.mnote.edit.pop {
+  z-index: 3;
+  margin: 0;
+  box-shadow:
+    0 0 0 1px var(--ink),
+    var(--lift);
+}
+.mnote.pop .tick {
+  display: none;
+}
+.mnote.pop textarea {
+  max-height: calc(var(--tall) * 0.5);
+  overflow: auto;
 }
 .mnote.edit .tick {
   left: -18px;
