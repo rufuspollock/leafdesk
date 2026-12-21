@@ -1,6 +1,6 @@
 # The library on disk
 
-Use **Library Home** to browse the books you already own. Indexing an existing folder leaves the works in place. Paste or drop directly on Home to keep a managed copy of a book or save a source URL for later. A copied file, file path, document link, ISBN or DOI is enough. An ordinary phrase pasted into search finds matching works. The same operations are available in the terminal.
+Use **Library Home** to browse the books you already own. Indexing an existing folder leaves the works in place. Paste or drop directly on Home to keep a managed copy of a book or save a source URL for later. A copied file, file path, document link, ISBN or DOI is enough. Ordinary words pasted into search are looked for among titles and authors when you press Return. The same operations are available in the terminal.
 
 ```sh
 leafdesk vault

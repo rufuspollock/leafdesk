@@ -6,7 +6,7 @@ name: Margin
 read: Literata
 ui: Source Sans 3
 # The reader's notes: italic or normal, set in the read or the ui typeface.
-note-style: italic
+note-style: normal
 note-face: read
 # Corners in points: controls, floating things, covers.
 r-control: 2

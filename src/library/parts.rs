@@ -1,9 +1,7 @@
 //! The small shapes the library is built from: covers, buttons, the note count, washed matches.
 use super::index::SearchHit;
 use crate::ui::{Skin, hsl};
-use gpui::{
-    Div, FontWeight, HighlightStyle, ObjectFit, Stateful, StyledText, div, img, prelude::*, px, rgb,
-};
+use gpui::{Div, FontWeight, ObjectFit, Stateful, div, img, prelude::*, px, rgb};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -140,47 +138,6 @@ pub fn note_count(n: usize, skin: &Skin) -> Div {
         })
 }
 
-/// Where the words asked for sit in `text`. The index marks its own matches with
-/// control characters; anything else is matched word by word.
-fn matches(text: &str, query: &str) -> (String, Vec<std::ops::Range<usize>>) {
-    if text.contains('\u{2}') {
-        let (mut clean, mut found, mut open) = (String::new(), Vec::new(), None);
-        for c in text.chars() {
-            match c {
-                '\u{2}' => open = Some(clean.len()),
-                '\u{3}' => {
-                    if let Some(start) = open.take() {
-                        found.push(start..clean.len());
-                    }
-                }
-                c => clean.push(c),
-            }
-        }
-        return (clean, found);
-    }
-    let words: Vec<String> = query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 2)
-        .map(regex::escape)
-        .collect();
-    let mut found = Vec::new();
-    if !words.is_empty()
-        && let Ok(any) = regex::Regex::new(&format!("(?i){}", words.join("|")))
-    {
-        found.extend(any.find_iter(text).map(|m| m.range()));
-    }
-    (text.to_owned(), found)
-}
-pub fn marked(text: &str, query: &str, skin: &Skin) -> StyledText {
-    let (clean, found) = matches(text, query);
-    let wash = HighlightStyle {
-        background_color: Some(hsl(skin.c.wash)),
-        color: Some(hsl(skin.c.print)),
-        ..Default::default()
-    };
-    StyledText::new(clean).with_highlights(found.into_iter().map(|range| (range, wash)))
-}
-
 /// Shown over the library while something is dragged in.
 pub fn drop_zone(inbox: String, skin: &Skin) -> Div {
     div()
@@ -205,19 +162,4 @@ pub fn drop_zone(inbox: String, skin: &Skin) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(format!("Drop to add to Inbox · {inbox}")),
         )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn matches_come_from_the_index_marks_or_from_the_words() {
-        let (clean, found) = matches("the \u{2}commons\u{3} is a …", "commons");
-        assert_eq!(clean, "the commons is a …");
-        assert_eq!(&clean[found[0].clone()], "commons");
-        let (clean, found) = matches("Café society and the Commons", "commons café");
-        assert_eq!(found.len(), 2);
-        assert_eq!(&clean[found[0].clone()], "Café");
-        assert_eq!(&clean[found[1].clone()], "Commons");
-    }
 }

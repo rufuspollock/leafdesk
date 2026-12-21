@@ -123,6 +123,11 @@ impl Folded {
     }
 }
 
+/// Text as finding compares it: lower case, without accents, with plain quotes and hyphens.
+pub fn fold(text: &str) -> String {
+    Folded::new(text).text
+}
+
 /// The spellings to look for, or none when nothing is typed. A hyphen that ended a line was
 /// taken out of the text, so a hyphenated word is looked for with each hyphen and without it.
 fn wanted(query: &str) -> Vec<String> {

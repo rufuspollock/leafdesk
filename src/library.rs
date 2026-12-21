@@ -7,15 +7,17 @@ mod browser_drop;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod clipboard_files;
 mod field;
-pub use leafdesk_core::library::{capture, covers, identifiers, index};
+pub use leafdesk_core::library::{capture, covers, identifiers, index, titles};
 mod parts;
 mod sheet;
+use crate::book;
 use crate::ui::{Skin, count, hsl, tilde};
 use field::{QueryEvent, QueryField};
 use gpui::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
-    FontWeight, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Stateful, Task,
-    UniformListScrollHandle, Window, actions, div, prelude::*, px, relative, rgb, uniform_list,
+    FontWeight, KeyBinding, PathPromptOptions, ScrollHandle, ScrollStrategy, SharedString,
+    Stateful, Task, UniformListScrollHandle, Window, actions, div, point, prelude::*, px, relative,
+    rgb, uniform_list,
 };
 use index::SearchHit;
 pub use index::{Passage, Shelf, Tally, forget_path, index_path, search};
@@ -171,14 +173,22 @@ struct Collection {
     works: Vec<PathBuf>,
 }
 
+/// How many matches the find bar lists; more than this, and the words need to say more.
+const FOUND_AT_MOST: usize = 100;
+
 /// What the find bar is showing.
 #[derive(Default)]
 struct Find {
     query: String,
+    /// The words were looked for: Return was pressed on them as they stand.
+    asked: bool,
     /// Collections whose names match, by their place in `Library::collections`. Listed first.
     sets: Vec<usize>,
     hits: Vec<SearchHit>,
+    /// How many works match, when that is more than are listed.
+    total: usize,
     picked: usize,
+    scroll: ScrollHandle,
     took: Option<Duration>,
     /// The query is something to add, not something to look for.
     offer: Option<(SourceInput, &'static str, &'static str)>,
@@ -322,9 +332,9 @@ fn read_collections(root: &Path) -> Vec<Collection> {
 
 impl Library {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| QueryField::new("Find a book, an author or a phrase", cx));
+        let field = cx.new(|cx| QueryField::new("Find by title or author", cx));
         cx.subscribe(&field, |this, _, event, cx| match event {
-            QueryEvent::Change(query) => this.look_for(query.clone(), cx),
+            QueryEvent::Change(query) => this.typed(query.clone(), cx),
             QueryEvent::Capture(inputs) => {
                 this.rest_find(cx);
                 cx.emit(FindClosed);
@@ -567,6 +577,7 @@ impl Library {
         if let Some(find) = self.find.as_mut() {
             let last = (find.sets.len() + find.hits.len()).saturating_sub(1);
             find.picked = find.picked.saturating_add_signed(by).min(last);
+            find.scroll.scroll_to_item(find.picked);
             return cx.notify();
         }
         if self.hits.is_empty() {
@@ -623,34 +634,39 @@ impl Library {
         }
         cx.notify();
     }
-    fn look_for(&mut self, query: String, cx: &mut Context<Self>) {
+    /// The words in the box changed. Nothing is looked for until Return, but something to add
+    /// (a link, a file, an ISBN) is recognised at once.
+    fn typed(&mut self, query: String, cx: &mut Context<Self>) {
         let Some(find) = self.find.as_mut() else {
             return;
         };
-        find.query = query.clone();
+        find.asked = false;
         find.picked = 0;
-        find.offer = None;
         find.sets.clear();
-        if query.trim().is_empty() {
-            find.hits.clear();
-            find.took = None;
-            self.find_task = None;
-            return cx.notify();
-        }
-        if let Some(input) = source_input(&query) {
+        find.hits.clear();
+        find.took = None;
+        find.offer = source_input(&query).map(|input| {
             let (what, action) = kind_of(&query, &input);
-            find.hits.clear();
-            find.took = None;
-            find.offer = Some((input, what, action));
-            self.find_task = None;
-            return cx.notify();
-        }
-        let wanted = query.trim().to_lowercase();
+            (input, what, action)
+        });
+        find.query = query;
+        self.find_task = None;
+        cx.notify();
+    }
+    /// Looks for the words in the box among the titles, authors and collections.
+    fn look(&mut self, cx: &mut Context<Self>) {
+        let Some(find) = self.find.as_mut() else {
+            return;
+        };
+        find.asked = true;
+        find.scroll.set_offset(point(px(0.), px(0.)));
+        let query = find.query.clone();
+        let wanted = book::find::fold(query.trim());
         find.sets = self
             .collections
             .iter()
             .enumerate()
-            .filter(|(_, c)| c.name.to_lowercase().contains(&wanted))
+            .filter(|(_, c)| book::find::fold(&c.name).contains(&wanted))
             .map(|(i, _)| i)
             .take(3)
             .collect();
@@ -658,11 +674,8 @@ impl Library {
         let work = cx.background_executor().spawn(async move {
             let started = Instant::now();
             let conn = index::connect()?;
-            let mut hits = index::results(&conn, &query, None, Some(7))?;
-            let mine = index::note_hits(&conn, &query, 3)?;
-            hits.truncate(if mine.is_empty() { 7 } else { 5 });
-            hits.extend(mine);
-            anyhow::Ok((hits, started.elapsed()))
+            let (hits, total) = titles::find(&conn, &query, FOUND_AT_MOST)?;
+            anyhow::Ok((hits, total, started.elapsed()))
         });
         self.find_task = Some(cx.spawn(async move |this, cx| {
             let found = work.await;
@@ -674,8 +687,9 @@ impl Library {
                     return;
                 }
                 match found {
-                    Ok((hits, took)) => {
+                    Ok((hits, total, took)) => {
                         find.hits = hits;
+                        find.total = total;
                         find.took = Some(took);
                     }
                     Err(_) => find.hits.clear(),
@@ -684,7 +698,8 @@ impl Library {
             });
         }));
     }
-    /// Return in the find bar: open the picked result, or add what was pasted.
+    /// Return in the find bar: look for the words, then open the picked result; or add what
+    /// was pasted.
     fn accept(&mut self, reveal: bool, cx: &mut Context<Self>) {
         let Some(find) = self.find.as_ref() else {
             return;
@@ -697,6 +712,9 @@ impl Library {
         }
         if let Some(at) = find.sets.get(find.picked).copied() {
             return self.open_collection(at, cx);
+        }
+        if !find.query.trim().is_empty() && !find.asked {
+            return self.look(cx);
         }
         // Return with nothing typed carries on with the book last read.
         let hit = if find.query.trim().is_empty() && self.home {
@@ -1392,7 +1410,7 @@ impl Library {
                     .text_color(rgb(skin.c.faint))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, window, cx| this.open_find(window, cx)))
-                    .child(div().truncate().child("Find a book, an author or a phrase"))
+                    .child(div().truncate().child("Find by title or author"))
                     .child(parts::key("⌘K", skin)),
             )
             .child(
@@ -1822,13 +1840,20 @@ impl Library {
         order
     }
     /// `inline` is the home screen's own box: always there, and nothing to close.
-    fn find_bar(&self, find: &Find, inline: bool, skin: &Skin, cx: &mut Context<Self>) -> Div {
+    fn find_bar(
+        &self,
+        find: &Find,
+        inline: bool,
+        height: f32,
+        skin: &Skin,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let right = if let Some((_, what, _)) = &find.offer {
             (*what).to_owned()
         } else if let Some(took) = find.took {
             format!(
                 "{} of {} · {} ms",
-                count(find.hits.len()),
+                count(find.total),
                 count(self.tally.all + self.tally.unsorted),
                 took.as_millis().max(1)
             )
@@ -1871,6 +1896,7 @@ impl Library {
                 .px(px(18.))
                 .py(px(10.))
                 .flex()
+                .flex_none()
                 .flex_col()
                 .gap(px(1.))
                 .border_t_1()
@@ -1926,11 +1952,19 @@ impl Library {
             );
             hint.insert(0, "↵ Add");
         } else {
+            // As many as match, scrolled within the window.
+            let mut results = div()
+                .id("found-list")
+                .flex()
+                .flex_col()
+                .max_h(px((height - if inline { 250. } else { 220. }).max(180.)))
+                .overflow_y_scroll()
+                .track_scroll(&find.scroll);
             for (n, at) in find.sets.iter().copied().enumerate() {
                 let Some(c) = self.collections.get(at) else {
                     continue;
                 };
-                bar = bar.child(
+                results = results.child(
                     result(n == find.picked)
                         .id(("found-set", n))
                         .cursor_pointer()
@@ -1964,28 +1998,18 @@ impl Library {
                     .child(
                         div()
                             .flex()
-                            .justify_between()
+                            .items_baseline()
                             .gap(px(12.))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_baseline()
-                                    .gap(px(8.))
+                                    .flex_1()
                                     .min_w_0()
-                                    .child(title(
-                                        hit.title.clone(),
-                                        584. - if hit.author.is_empty() { 0. } else { 212. }
-                                            - if hit.note.is_some() { 78. } else { 0. },
-                                    ))
-                                    .when(hit.note.is_some(), |d| {
-                                        d.child(
-                                            div()
-                                                .flex_none()
-                                                .text_size(skin.label(12.))
-                                                .text_color(rgb(skin.c.ink))
-                                                .child("your note"),
-                                        )
-                                    }),
+                                    .truncate()
+                                    .font_family(skin.read.clone())
+                                    .font_weight(skin.title_weight)
+                                    .text_size(px(16.))
+                                    .line_height(px(21.))
+                                    .child(hit.title.clone()),
                             )
                             .child(
                                 div()
@@ -1997,48 +2021,32 @@ impl Library {
                                     .child(hit.author.clone()),
                             ),
                     );
-                if let Some(note) = &hit.note {
-                    row = row.child(skin.hand(14.).line_clamp(2).child(parts::marked(
-                        note,
-                        &find.query,
-                        skin,
-                    )));
-                } else if !hit.snippet.is_empty() && !hit.snippet.ends_with("Open attachment") {
-                    // A record with no text of its own matches only on its title: say nothing more.
-                    row = row.child(
-                        div()
-                            .font_family(skin.read.clone())
-                            .text_size(px(14.))
-                            .line_height(px(20.))
-                            .text_color(rgb(skin.c.quiet))
-                            .line_clamp(2)
-                            .child(parts::marked(&hit.snippet, &find.query, skin)),
-                    );
-                }
                 // Which folder and what kind. The file itself is one ⌘↵ away.
-                let place = if hit.note.is_some() {
-                    leaf_name(&index::notes_file(&hit.path))
-                } else {
-                    self.where_line(hit)
-                };
-                row = row.child(small(place));
-                bar = bar.child(row.on_click(cx.listener(move |this, _, _, cx| {
+                row = row.child(small(self.where_line(hit)));
+                results = results.child(row.on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(find) = this.find.as_mut() {
                         find.picked = i + sets;
                     }
                     this.accept(false, cx)
                 })));
             }
+            if !find.hits.is_empty() || !find.sets.is_empty() {
+                bar = bar.child(results);
+            }
             if find.hits.is_empty() && find.sets.is_empty() && find.took.is_some() {
                 bar = bar.child(result(false).child(
                     div()
                         .text_size(skin.label(14.))
                         .text_color(rgb(skin.c.quiet))
-                        .child("Nothing found. Try a title, an author, or a few words you remember."),
+                        .child("No title or author matches. To find words inside a book, open it and press ⌘F."),
                 ));
             }
             if !find.hits.is_empty() || !find.sets.is_empty() {
                 hint = vec!["↵ Open", "⌘↵ Show in Finder", "esc Close"];
+            } else if !find.query.trim().is_empty() {
+                if !find.asked {
+                    hint.insert(0, "↵ Search");
+                }
             } else if find.query.is_empty() && inline {
                 if !self.recent.is_empty() {
                     hint.push("↵ Carry on reading");
@@ -2057,14 +2065,15 @@ impl Library {
             .border_color(rgb(skin.c.rule))
             .text_size(skin.label(12.5))
             .text_color(rgb(skin.c.faint));
+        let empty = hint.is_empty();
         for text in hint {
             hints = hints.child(text);
         }
-        bar.child(hints)
+        if empty { bar } else { bar.child(hints) }
     }
     /// The home screen: a search box, the books being read, the collections kept at hand.
     /// The whole library is one link away and never in the way.
-    fn home_page(&self, side: bool, skin: &Skin, cx: &mut Context<Self>) -> Div {
+    fn home_page(&self, side: bool, height: f32, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let print = skin.c.print;
         let soft = skin.c.wash_soft;
         let heading = |text: &'static str| {
@@ -2115,9 +2124,9 @@ impl Library {
             .pt(px(36.))
             .pb(px(48.));
         if let Some(find) = &self.find {
-            column = column.child(self.find_bar(find, true, skin, cx));
+            column = column.child(self.find_bar(find, true, height, skin, cx));
         }
-        let searching = self.find.as_ref().is_some_and(|f| !f.query.is_empty());
+        let searching = self.find.as_ref().is_some_and(|f| f.asked);
         let nothing = self.tally.all + self.tally.unsorted == 0
             && self.collections.is_empty()
             && !self.initial_load
@@ -2395,6 +2404,7 @@ impl Render for Library {
             .detach();
         }
         let width = f32::from(window.viewport_size().width);
+        let height = f32::from(window.viewport_size().height);
         let side = width >= 720. && self.side_open;
         self.column = ((width - if side { SIDEBAR } else { 0. }) * 0.66).clamp(COLUMN, COLUMN_MAX);
         let chosen = self.chosen_hit().cloned();
@@ -2510,7 +2520,7 @@ impl Render for Library {
             );
         }
         let mut main = if self.home {
-            self.home_page(side, &skin, cx)
+            self.home_page(side, height, &skin, cx)
         } else {
             div()
                 .flex_1()
@@ -2594,7 +2604,7 @@ impl Render for Library {
                     .items_start()
                     .pt(px(70.))
                     .on_click(cx.listener(|this, _, _, cx| this.close_find(cx)))
-                    .child(self.find_bar(find, false, &skin, cx)),
+                    .child(self.find_bar(find, false, height, &skin, cx)),
             );
         }
         if let Some(sheet) = &self.sheet {
