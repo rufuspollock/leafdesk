@@ -44,6 +44,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 - Publish a library, or part of one, as a website.
 - Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).
 - Share a passage with your note attached.
+- Read along: share your annotated copy of a book with friends and family (Beads `leaf-6n7`, to investigate).
 - Spaced repetition from questions written in the margin (a basic Anki export exists).
 
 ## Parked or dropped from the prototype
