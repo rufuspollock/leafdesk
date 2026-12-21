@@ -765,8 +765,7 @@
     const list = $("notesList");
     if (list.hidden) return;
     list.replaceChildren(
-      element("h2", notes.length === 1 ? "1 note" : notes.length + " notes"),
-      element("div", savedWhere, "where"),
+      element("h2", "Highlights & Notes"),
     );
     if (!notes.length)
       list.append(
@@ -800,6 +799,7 @@
       };
       list.append(item);
     }
+    list.append(element("div", savedWhere, "where"));
   }
   let savedWhere = "";
   function visit(id) {

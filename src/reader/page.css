@@ -659,40 +659,44 @@ body.narrow #notesList {
     0 0 0 1px var(--rule),
     var(--lift);
 }
+/* Set like the list in Apple Books: the marked quotation, the note in bold, then its date. */
 #notesList h2 {
-  font-family: var(--read);
-  font-weight: var(--heading-weight);
-  font-size: 22px;
-  line-height: 28px;
-  margin: 0 0 2px;
+  font-size: calc(13.5px * var(--ui-scale));
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  color: var(--quiet);
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
 }
 #notesList .where {
   font-size: calc(12px * var(--ui-scale));
   color: var(--faint);
-  margin-bottom: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
   overflow-wrap: anywhere;
 }
 #notesList .item {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 10px 0;
+  padding: 8px 0 7px;
+}
+#notesList .item + .item,
+#notesList .item + .chapter {
   border-top: 1px solid var(--rule);
 }
 #notesList .chapter {
-  font-size: calc(13px * var(--ui-scale));
-  font-weight: 600;
+  font-size: calc(12.5px * var(--ui-scale));
   line-height: 1.35;
-  color: var(--quiet);
-  margin: 22px 0 8px;
-}
-#notesList .where + .chapter {
-  margin-top: 0;
+  color: var(--faint);
+  padding-top: 12px;
 }
 #notesList .quote {
   font-family: var(--read);
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.5;
   color: var(--print);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -704,11 +708,11 @@ body.narrow #notesList {
   background: var(--wash);
 }
 #notesList .hand {
-  font-size: calc(14.5px * var(--ui-scale));
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--print);
-  margin-top: 7px;
+  margin-top: 8px;
   white-space: pre-line;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -717,9 +721,14 @@ body.narrow #notesList {
   overflow: hidden;
 }
 #notesList .date {
-  font-size: calc(12.5px * var(--ui-scale));
-  color: var(--faint);
-  margin-top: 6px;
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--quiet);
+  margin-top: 4px;
+}
+#notesList .quote + .date {
+  margin-top: 8px;
 }
 #notesList .empty {
   color: var(--quiet);
