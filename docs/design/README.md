@@ -146,7 +146,7 @@ Calm and short. Motion says where something came from; it never makes you wait.
 | File name turning into a title | Cross-fade, 200 ms |
 | Reader top and bottom lines | Fade out 400 ms after 2 s without pointer movement; back in 120 ms |
 | Opening a book | None. The page is simply there, inside half a second |
-| Turning or scrolling pages | The system's own scrolling. No page-curl, no slide |
+| Turning or scrolling pages | The system's own scrolling. In Pages, the next page is simply there. No page-curl, no slide |
 
 No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothing.
 
@@ -186,8 +186,10 @@ The app was built to this design in phase 3 by improving the prototype in place.
 **Parts that were named but not drawn**
 
 - **Contents** is a panel that drops from its word in the top line: the chapters in label type, the current one underlined, hairline and one soft shadow. No blue.
-- **Aa** is the same kind of panel: type size (A−, the number, A+), page (Auto, Light, Dark), and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
-- **Notes** lists every note in the book in the margin column, in the note style, each with its passage; choosing one goes to it. While the list is open the margin notes step aside.
+- **Aa** is the same kind of panel: type size (A−, the number, A+), layout (Scroll, Pages), page (Auto, Light, Dark), and the theme, with "Show the themes folder" beneath. There is no typeface choice, since the typeface belongs to the theme, and no column-width control yet.
+- **Scroll**, the default, runs through the whole EPUB without a stop between chapters. **Pages** turns a page at a time: two columns once each can hold about 45 characters, else one with its margin. With two columns there is no margin, so notes fold under their paragraph. A PDF still shows a page at a time.
+- **Contents** is the book's own, nested as the book has it. We number chapters only when a book has no contents.
+- **Notes** is set like the list in Apple Books (Rufus, December 2026): the passage in the highlighter's colour, the note in bold, then the date, with a rule between. Choosing one goes to it. While the list is open the margin notes step aside.
 - **Mono in dark** as described under Themes.
 - **Switching themes** is in the Aa panel and in the View menu (Switch Theme ⇧⌘T, Switch Light or Dark ⇧⌘D). Both themes switch while a book is open.
 - **Theme files** are plain `name: value` text files in the app's settings folder under `themes`. Margin and Mono are written there on first run; copy one, change the values and it appears in Aa. A theme can set colours for light and dark, the two faces, the radii, the note style and face, and whether floating things get a shadow or an outline.
