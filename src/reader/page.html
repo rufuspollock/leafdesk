@@ -17,6 +17,7 @@
       <div id="page">
         <div id="leaf">
           <div id="highlights" aria-hidden="true"></div>
+          <div id="finds" aria-hidden="true"></div>
           <header>
             <div id="chapterNumber"></div>
             <h1 id="chapterTitle"></h1>
@@ -56,6 +57,16 @@
         A theme is a small text file you can copy and edit.
         <button data-command="themes">Show the themes folder</button>
       </p>
+    </div>
+    <div id="find" role="search" aria-label="Find in this book" hidden>
+      <div class="find-row">
+        <input id="findText" type="text" placeholder="Find in this book" aria-label="Find in this book" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+        <span id="findCount" role="status"></span>
+        <button data-command="findprevious" aria-label="Previous match" title="Previous match (⇧↩)">‹</button>
+        <button data-command="findnext" aria-label="Next match" title="Next match (↩)">›</button>
+      </div>
+      <p id="findNote" hidden></p>
+      <button id="findBack" data-command="findback" hidden>↩ Back to where I was reading</button>
     </div>
     <div id="footnote" class="panel" role="note" aria-label="Footnote" hidden></div>
     <div id="selectionTools" role="toolbar" aria-label="Passage actions" hidden></div>

@@ -57,6 +57,19 @@ void ld_remote_click(double x, double y, int count) {
     }
 }
 
+// Real key presses, sent to whatever has the keyboard in this window: letters as typed,
+// \r for Return, \e for Escape.
+void ld_remote_press(const char *text) {
+    NSWindow *window = mainWindow();
+    NSString *keys = [NSString stringWithUTF8String:text];
+    for (NSUInteger i = 0; i < keys.length; i++) {
+        NSString *key = [keys substringWithRange:NSMakeRange(i, 1)];
+        unichar c = [key characterAtIndex:0];
+        for (NSNumber *type in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)])
+            [window sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:c == '\r' ? 36 : c == 27 ? 53 : 0]];
+    }
+}
+
 static WKWebView *page(NSView *view) {
     if ([view isKindOfClass:WKWebView.class] && !view.hidden) return (WKWebView *)view;
     for (NSView *child in view.subviews) {

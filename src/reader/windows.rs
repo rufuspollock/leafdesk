@@ -50,6 +50,7 @@ enum Command {
     Initialize,
     Resize(Rect),
     Visible(bool),
+    Focus,
     Evaluate(String),
 }
 
@@ -90,6 +91,7 @@ impl View {
                     }
                     Command::Resize(rect) => web.set_bounds(rect),
                     Command::Visible(visible) => web.set_visible(visible),
+                    Command::Focus => web.focus(),
                     Command::Evaluate(script) => web.evaluate_script(&script),
                 };
             }
@@ -106,6 +108,12 @@ impl View {
     pub(super) fn set_visible(&self, visible: bool) -> Result<()> {
         self.0
             .try_send(Command::Visible(visible))
+            .map_err(|_| anyhow::anyhow!("Reader closed"))
+    }
+
+    pub(super) fn focus(&self) -> Result<()> {
+        self.0
+            .try_send(Command::Focus)
             .map_err(|_| anyhow::anyhow!("Reader closed"))
     }
 

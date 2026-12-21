@@ -26,6 +26,9 @@ actions!(
         ShowHome,
         ToggleSidebar,
         Find,
+        FindInBook,
+        FindNext,
+        FindPrevious,
         OpenFolderBook,
         BringZotero,
         BringAppleBooks,
@@ -280,6 +283,16 @@ impl Desk {
         }
         self.library
             .update(cx, |library, cx| library.open_find(window, cx));
+    }
+    /// Finds words in the book being read; with no book on screen, looks through the library.
+    fn find_in_book(&mut self, command: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match &self.reader {
+            Some(reader) if !self.show_library && self.opening.is_none() => {
+                reader.update(cx, |reader, _| reader.find_command(command))
+            }
+            _ if command == "find" => self.find(window, cx),
+            _ => {}
+        }
     }
     fn back_to_book(&mut self, cx: &mut Context<Self>) {
         if let Some(reader) = &self.reader {
@@ -561,6 +574,15 @@ impl Render for Desk {
                     this.home(w, cx)
                 }))
                 .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
+                .on_action(cx.listener(|this, _: &FindInBook, w, cx| {
+                    this.find_in_book("find", w, cx)
+                }))
+                .on_action(cx.listener(|this, _: &FindNext, w, cx| {
+                    this.find_in_book("findnext", w, cx)
+                }))
+                .on_action(cx.listener(|this, _: &FindPrevious, w, cx| {
+                    this.find_in_book("findprevious", w, cx)
+                }))
                 .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
                 .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
                 .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
@@ -728,6 +750,9 @@ fn main() {
             KeyBinding::new("secondary-shift-h", ShowHome, None),
             KeyBinding::new("secondary-\\", ToggleSidebar, None),
             KeyBinding::new("secondary-k", Find, None),
+            KeyBinding::new("secondary-f", FindInBook, None),
+            KeyBinding::new("secondary-g", FindNext, None),
+            KeyBinding::new("secondary-shift-g", FindPrevious, None),
             KeyBinding::new("secondary-shift-t", SwitchTheme, None),
             KeyBinding::new("secondary-shift-d", SwitchMode, None),
             KeyBinding::new("secondary-=", IncreaseReadingSize, None),
@@ -767,7 +792,10 @@ fn main() {
                     MenuItem::action("Home", ShowHome),
                     MenuItem::action("Library", ShowLibrary),
                     MenuItem::action("Show or Hide Sidebar", ToggleSidebar),
-                    MenuItem::action("Find…", Find),
+                    MenuItem::action("Find a Book…", Find),
+                    MenuItem::action("Find in This Book…", FindInBook),
+                    MenuItem::action("Find Next", FindNext),
+                    MenuItem::action("Find Previous", FindPrevious),
                     MenuItem::separator(),
                     MenuItem::action("Bigger Text", IncreaseReadingSize),
                     MenuItem::action("Smaller Text", DecreaseReadingSize),

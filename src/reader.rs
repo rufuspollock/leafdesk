@@ -11,6 +11,7 @@ mod native;
 #[cfg(not(target_os = "macos"))]
 #[path = "reader/platform.rs"]
 mod native;
+mod find;
 mod shell;
 use native::Surface;
 pub(crate) use shell::FACES;
@@ -51,9 +52,25 @@ enum Message {
     Position {
         chapter: usize,
         offset: f32,
+        /// Only a look at a match that was found, so the saved place stays where it was.
+        #[serde(default)]
+        passing: bool,
     },
+    FindOpen,
+    /// Words to look for, from the first line on screen.
+    FindText {
+        query: String,
+        chapter: usize,
+        from: u32,
+    },
+    FindStep {
+        back: bool,
+    },
+    FindClose,
     Chapter {
         index: usize,
+        /// Where in the chapter to go, for the way back from finding.
+        offset: Option<f32>,
         note: Option<String>,
         fragment: Option<String>,
     },
@@ -108,6 +125,7 @@ pub struct Reader {
     chapter: usize,
     offset: f32,
     search_quote: Option<String>,
+    find: find::Find,
     rails: Rails,
     ready: bool,
     /// The top and bottom lines fade after two seconds without pointer movement.
@@ -149,6 +167,7 @@ impl Reader {
             chapter,
             offset,
             search_quote: None,
+            find: Default::default(),
             rails: Rails::default(),
             ready: false,
             resting: false,
@@ -226,7 +245,8 @@ impl Reader {
             self.offset = 0.;
             self.search_quote = Some(quote.to_owned());
             if self.ready {
-                self.eval("page", self.page(0., None, None));
+                let page = self.page(0., None, None);
+                self.eval("page", page);
                 self.search_quote = None;
             }
         }
@@ -263,7 +283,7 @@ impl Reader {
             view.eval(name, &arg)
         }
     }
-    fn page(&self, offset: f32, note: Option<String>, fragment: Option<String>) -> Value {
+    fn page(&mut self, offset: f32, note: Option<String>, fragment: Option<String>) -> Value {
         let chapter = &self.book.chapters[self.chapter];
         let page = if self.is_paper() {
             crate::book::pdf_page_html(&self.book, self.chapter).map(std::borrow::Cow::Owned)
@@ -277,7 +297,8 @@ impl Reader {
                 Some(format!("Couldn’t render this page. {error:#}")),
             ),
         };
-        json!({"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote})
+        let find = self.find.shown(self.chapter, self.is_paper().then_some(&html));
+        json!({"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote,"find":find})
     }
     /// How far through the book, by length of text, and the minutes left in this chapter.
     fn progress(&self) -> (f32, usize) {
@@ -342,6 +363,8 @@ impl Reader {
             Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),
             Message::Ready => {
                 self.ready = true;
+                self.find.close();
+                let page = self.page(self.offset, None, None);
                 let ids = self.book.chapters.iter().map(|c| &c.id).collect::<Vec<_>>();
                 let titles = self
                     .book
@@ -351,7 +374,7 @@ impl Reader {
                     .collect::<Vec<_>>();
                 let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
                 let (saved_line, saved_where) = self.saved_to();
-                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":self.page(self.offset,None,None),"ids":ids,"titles":titles,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }
@@ -370,16 +393,31 @@ impl Reader {
                 self.stir(cx);
                 cx.notify();
             }
-            Message::Position { chapter, offset } => {
+            Message::FindOpen => self.find_open(cx),
+            Message::FindText {
+                query,
+                chapter,
+                from,
+            } => self.find_text(query, (chapter, from), cx),
+            Message::FindStep { back } => self.find_step(back, cx),
+            Message::FindClose => self.find.close(),
+            Message::Position {
+                chapter,
+                offset,
+                passing,
+            } => {
                 if chapter != self.chapter || !offset.is_finite() {
                     return;
                 }
                 self.offset = offset.clamp(0., 1.);
-                self.save_position();
+                if !passing {
+                    self.save_position();
+                }
                 cx.notify();
             }
             Message::Chapter {
                 index,
+                offset,
                 note,
                 fragment,
             } => {
@@ -387,9 +425,10 @@ impl Reader {
                     return;
                 }
                 self.chapter = index;
-                self.offset = 0.;
+                self.offset = offset.filter(|o| o.is_finite()).unwrap_or(0.).clamp(0., 1.);
                 self.save_position();
-                self.eval("page", self.page(0., note, fragment));
+                let page = self.page(self.offset, note, fragment);
+                self.eval("page", page);
                 cx.notify();
             }
             Message::Save {
