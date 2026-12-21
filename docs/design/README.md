@@ -60,7 +60,7 @@ Rufus approved the design on 11 December 2026 after the changes above: "ok this 
 | Direction | Margin, with the cover wall and the open-anything bar | The only direction built around notes, which is where the time goes; one rule makes each screen easy to decide; type and hairlines suit GPUI. Chosen by the design session, then liked by Rufus on first look the same day. | Say "Shelf" or "Ink" (both are on the brief page), or name the part to swap. |
 | Accent | Blue ink `#1F3FA8` | Reads as a pen, not a brand colour. Far from the DataDeck orange and from the cream-and-terracotta look. | Change `--ink`, `--wash` and `--wash-soft` in the tokens file. |
 | Highlight colours | One | A second colour needs a meaning, and nobody remembers what green meant. | Add tokens, and a way to choose, only if Rufus misses them after two weeks of use. |
-| Reading face | Literata | Made for long reading on screens, has a real italic for notes, open licence, and it is not the Source Serif of the old theme. | Change `--read`. |
+| Reading face | Literata | Made for long reading on screens, open licence, and it is not the Source Serif of the old theme. | Change `--read`. |
 | Interface face | Source Sans 3, bundled | Quiet beside Literata, open licence, the same on every platform. Rufus: "really clean. I love that." | Change `--ui`. |
 | Corners | Nearly square: 2 pt controls, 4 pt floating things | Rufus was not sure about rounded corners. | `--r-control`, `--r-pop`, `--r-cover`. |
 | Grey surfaces | None, except behind a PDF page | Rufus was not convinced by the grey sidebar. A hairline separates it instead. | `--side`, `--desk`. |
@@ -96,7 +96,7 @@ Two families, both under the SIL Open Font Licence, both bundled with the app.
 | --- | --- | --- | --- |
 | Book text | Literata Regular | 18 / 29 | Default. The reader changes it under Aa: 15 to 24. Column 620 pt, about 68 characters |
 | Chapter title | Literata Medium | 30 / 35 | |
-| Margin note | Literata Italic, in `--ink` | 14.5 / 21 | Column 240 pt |
+| Margin note | Literata Regular, in `--ink` | 12.5 / 18 | Column 240 pt |
 | Screen title (All books, a folder name) | Literata Medium | 22 / 28 | |
 | Book title in a list | Literata Regular | 16.5 / 21 | One line, cut with an ellipsis |
 | Label | Source Sans 3 Regular | 14 / 20 | Sidebar items, buttons (Medium), bars |
@@ -124,7 +124,7 @@ A theme is the token list and nothing else: colours, the two typefaces, the thre
 | Idea | A printed page with your notes in blue ink | Clean and computery: white, black, square |
 | Book text | Literata | Source Sans 3 |
 | Labels | Source Sans 3 | IBM Plex Mono (open licence, bundled) |
-| Your mark | Blue wash `#DFE6FA`, notes in blue italic | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
+| Your mark | Blue wash `#DFE6FA`, notes in small blue type | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
 | Paper | `#FBFBF8` | `#FFFFFF` |
 | Corners | 2 and 4 pt | 0 |
 | Floating things | One soft shadow | A 1 px black outline, no shadow |
@@ -159,7 +159,7 @@ No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothi
 - **Cover.** Real cover art where the file has it. Otherwise a set title page: title in Literata on paper, author and year at the foot. Never a grey box.
 - **Book margin.** The right-hand column of the library: cover, the one button, the file's path, your latest notes. It is also where an import leaves its receipt.
 - **Highlight.** `--wash` behind the text. One colour.
-- **Margin note.** Blue italic, level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a blue rule on its left.
+- **Margin note.** Small upright serif in blue (italic until 21 December 2026; Rufus asked for something more discreet), level with the first line of its highlight, joined by a 10 pt tick. Under 900 pt of window width it folds under the paragraph with a blue rule on its left.
 - **Selection popover.** Three words on a dark bar: Highlight, Note, Copy. Keys H and N.
 - **Status line.** One line at the foot of the library, only while something is happening and for five seconds after. Plain sentences: "Found 134 books so far in library. Nothing is moved or renamed."
 - **Sheet.** Used once, for the Zotero question. Everything else happens in place.
