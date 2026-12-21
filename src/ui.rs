@@ -131,7 +131,7 @@ impl Skin {
             base.font_family(self.ui.clone())
                 .text_size(px((size - 2.5) * self.scale))
         } else {
-            base.font_family(self.read.clone()).text_size(px(size))
+            base.font_family(self.read.clone()).text_size(px(size - 2.))
         };
         if self.note_italic {
             base.italic()

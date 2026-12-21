@@ -11,7 +11,7 @@ pub const MONO: &str = include_str!("../assets/themes/mono.theme");
 const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
-const PREVIOUS: [(&str, &str); 3] = [
+const PREVIOUS: [(&str, &str); 4] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-1.theme"),
@@ -23,6 +23,10 @@ const PREVIOUS: [(&str, &str); 3] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-3.theme"),
+    ),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-4.theme"),
     ),
 ];
 
@@ -148,7 +152,7 @@ impl Theme {
             name: id.to_owned().into(),
             read: "Literata".into(),
             ui: "Source Sans 3".into(),
-            note_italic: true,
+            note_italic: false,
             note_ui: false,
             r_control: 2.,
             r_pop: 4.,
@@ -358,7 +362,7 @@ impl Look {
         );
         vars.insert(
             "--note-size".into(),
-            if theme.note_ui { "12px" } else { "14.5px" }.into(),
+            if theme.note_ui { "12px" } else { "12.5px" }.into(),
         );
         // A theme that outlines instead of shading draws the reader's tick solid too.
         vars.insert(
@@ -463,7 +467,7 @@ mod tests {
             (margin.r_control, margin.r_pop, margin.r_cover),
             (2., 4., 1.)
         );
-        assert!(margin.note_italic && margin.shadow && !margin.note_ui);
+        assert!(!margin.note_italic && margin.shadow && !margin.note_ui);
         let mono = Theme::parse("mono", MONO);
         assert_eq!(mono.ui.as_ref(), "IBM Plex Mono");
         assert_eq!(mono.read.as_ref(), "Source Sans 3");
@@ -479,10 +483,11 @@ mod tests {
     fn an_unedited_copy_of_an_older_built_in_theme_is_updated() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("themes")).unwrap();
-        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[2].1).unwrap();
+        std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[3].1).unwrap();
         std::fs::write(dir.path().join("themes/mono.theme"), "name: Mine\n").unwrap();
         let look = Look::load(dir.path());
         assert_eq!(look.themes[0].light.wash, 0xfadf62);
+        assert!(!look.themes[0].note_italic);
         // An edited copy is the reader's own and stays as it is.
         assert_eq!(look.themes[1].name.as_ref(), "Mine");
     }
@@ -533,7 +538,8 @@ mod tests {
         let mut look = Look::load(dir.path());
         let page = look.page();
         assert_eq!(page["vars"]["--paper"], "#fbfbf8");
-        assert_eq!(page["vars"]["--note-style"], "italic");
+        assert_eq!(page["vars"]["--note-style"], "normal");
+        assert_eq!(page["vars"]["--note-size"], "12.5px");
         assert_eq!(page["dark"], false);
         look.current = 1;
         let page = look.page();

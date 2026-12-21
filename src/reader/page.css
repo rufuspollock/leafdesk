@@ -19,8 +19,8 @@
   --read: "Literata", Georgia, serif;
   --ui: "Source Sans 3", -apple-system, sans-serif;
   --note-face: var(--read);
-  --note-style: italic;
-  --note-size: 14.5px;
+  --note-style: normal;
+  --note-size: 12.5px;
   --r-control: 2px;
   --r-pop: 4px;
   --ui-scale: 1;
