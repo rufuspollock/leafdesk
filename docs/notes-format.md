@@ -42,10 +42,10 @@ Rules that follow from this:
 ```json
 {"leafdesk":"locators/1","source":"garden.epub","edition":"4be1…"}
 {"position":{"chapter":2,"offset":0.51,"at":1766091600000}}
-{"tag":"6f1c2a9e","id":"urn:uuid:6f1c2a9e-…","chapter":"ch02.xhtml","start":1520,"end":1561,"exact":"a garden is a slow argument with the weather","prefix":"She said that ","suffix":" and left."}
+{"tag":"6f1c2a9e","id":"urn:uuid:6f1c2a9e-…","chapter":"ch02.xhtml","start":1520,"end":1561,"exact":"a garden is a slow argument with the weather","prefix":"She said that ","suffix":" and left.","created":"2026-12-10T09:30:00Z"}
 ```
 
-Each note line carries the fields of the W3C Web Annotation `TextQuoteSelector` (`exact`, `prefix`, `suffix`) and `TextPositionSelector` (`start`, `end`), with their W3C names, plus the chapter. Keys Leafdesk does not know are kept, so other tools can add their own (a colour, a page number). One object per line, so that Git can merge it line by line.
+Each note line carries the fields of the W3C Web Annotation `TextQuoteSelector` (`exact`, `prefix`, `suffix`) and `TextPositionSelector` (`start`, `end`), with their W3C names, plus the chapter and `created`, when the highlight was made (UTC; missing on highlights made in Leafdesk before 21 December 2026). Keys Leafdesk does not know are kept, so other tools can add their own (a colour, a page number). One object per line, so that Git can merge it line by line.
 
 A comment that Markdown cannot carry exactly (one that ends with a blank line, say, or contains a line that looks like a heading, which is shown escaped as `\# …`) is also stored on its note's line as `body`. The app uses that copy only while the page still shows the same comment; once you edit the comment on the page, the page wins and the stored copy is dropped. It exists so that nothing is lost in conversion.
 

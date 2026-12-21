@@ -235,9 +235,13 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
 
     let mut annotations: HashMap<i64, Vec<Annotation>> = HashMap::new();
     if has_table(conn, "itemAnnotations") {
-        for (id, parent, text, comment, label, position) in rows(
+        // Zotero writes dates as "2026-11-22 22:57:40", in UTC.
+        for (id, parent, text, comment, label, position, added) in rows(
             conn,
-            "SELECT itemID, parentItemID, text, comment, pageLabel, position FROM itemAnnotations ORDER BY parentItemID, sortIndex, itemID",
+            "SELECT a.itemID, a.parentItemID, a.text, a.comment, a.pageLabel, a.position,
+                    strftime('%Y-%m-%dT%H:%M:%SZ', i.dateAdded)
+             FROM itemAnnotations a LEFT JOIN items i ON i.itemID = a.itemID
+             ORDER BY a.parentItemID, a.sortIndex, a.itemID",
             |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
@@ -246,6 +250,7 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
                     r.get::<_, Text>(3)?,
                     r.get::<_, Text>(4)?,
                     r.get::<_, Text>(5)?,
+                    r.get::<_, Text>(6)?,
                 ))
             },
         )? {
@@ -270,6 +275,7 @@ pub(super) fn read(dir: &Path, options: &Options) -> Result<Source> {
                 comment: comment.unwrap_or_default(),
                 page_label: label.unwrap_or_default(),
                 page_index,
+                created: added,
             });
         }
     }

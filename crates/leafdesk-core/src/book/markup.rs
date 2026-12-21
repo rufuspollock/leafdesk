@@ -74,8 +74,10 @@ pub fn clean(
             .map(|h| h.text().collect::<String>().trim().to_owned())
             .find(|s| !s.is_empty())
     };
+    // With no heading either, the title is left empty for the caller, who knows the chapters
+    // around this one.
     let title = if title.is_empty() {
-        fallback().unwrap_or_else(|| file_title(Path::new(id)))
+        fallback().unwrap_or_default()
     } else {
         title.to_owned()
     };

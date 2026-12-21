@@ -5,6 +5,9 @@ use std::io::Read;
 use zip::ZipArchive;
 
 type Archive = ZipArchive<File>;
+/// Ends the title of a file that carries on the chapter before it. The reading page
+/// (src/reader/page.js) takes it off to list a chapter's notes together.
+const CONTINUED: &str = " (continued)";
 const ENTRY_LIMIT: u64 = 32 * 1024 * 1024;
 const BOOK_LIMIT: usize = 256 * 1024 * 1024;
 
@@ -161,6 +164,7 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)>
         );
         chapters.push(chapter);
     }
+    name_untitled(&mut chapters, !titles.is_empty(), &title);
     // A package can begin with blank separators or non-text cover markup. Keep these out
     // of the opening spread, while retaining actual illustrations when available.
     if images {
@@ -175,6 +179,25 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)>
         author,
         chapters,
     ))
+}
+
+/// Names the chapters that have neither an entry in the book's contents nor a heading. Tools
+/// such as calibre cut a long chapter into several files and list only the first, so a file
+/// after a named one continues it; one before them all is the book's front matter. The file's
+/// own name ("index split 048") is the last resort, for a book with no contents at all.
+fn name_untitled(chapters: &mut [Chapter], has_contents: bool, book: &str) {
+    let mut current: Option<String> = None;
+    for chapter in chapters {
+        if !chapter.title.is_empty() {
+            current = Some(chapter.title.clone());
+            continue;
+        }
+        chapter.title = match &current {
+            Some(title) if has_contents => format!("{title}{CONTINUED}"),
+            None if has_contents && !book.is_empty() => book.to_owned(),
+            _ => file_title(Path::new(&chapter.id)),
+        };
+    }
 }
 
 /// Classes the book's stylesheet sets in from the left, such as an extract quoted at length

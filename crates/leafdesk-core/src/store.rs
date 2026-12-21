@@ -22,7 +22,39 @@ pub struct Note {
     pub start: usize,
     pub end: usize,
     pub body: String,
+    /// When the highlight was made, as `2026-11-22T22:57:40Z`. Missing for notes written
+    /// before 21 December 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
 }
+
+/// A moment, given in seconds since 1970, as `2026-11-22T22:57:40Z`.
+pub fn utc(seconds: i64) -> String {
+    let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // Days to a calendar date, counting years from 1 March so a leap day comes last.
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_from_march = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+    let month = (month_from_march + 2) % 12 + 1;
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        time / 3_600,
+        time / 60 % 60,
+        time % 60
+    )
+}
+
+fn now() -> String {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    utc(since.map_or(0, |d| d.as_secs() as i64))
+}
+
 impl Note {
     pub fn new(
         chapter: String,
@@ -42,6 +74,7 @@ impl Note {
             start,
             end,
             body,
+            created: Some(now()),
         }
     }
 }
@@ -82,6 +115,8 @@ struct Annotation {
     #[serde(rename = "type")]
     kind: String,
     motivation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    created: Option<String>,
     body: Body,
     target: Target,
 }
@@ -250,6 +285,7 @@ fn snapshot(path: &Path) -> Result<Snapshot> {
             start,
             end,
             body: a.body.value,
+            created: a.created,
         });
     }
     Ok(Snapshot {
@@ -294,6 +330,7 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
                     "commenting"
                 }
                 .into(),
+                created: n.created.clone(),
                 body: Body {
                     kind: "TextualBody".into(),
                     value: n.body.clone(),
@@ -328,6 +365,54 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
     }
 }
 
+/// Holds a notes page and its locators against other writers until the file is dropped.
+fn lock(page: &Path) -> Result<File> {
+    // The lock keeps the name it had for JSON sidecars, which libraries already ignore.
+    let name = page.file_name().unwrap_or_default().to_string_lossy();
+    let stem = name.strip_suffix(crate::notes::SUFFIX).unwrap_or(
+        if name == crate::notes::FOLDER_FILE {
+            ""
+        } else {
+            &name
+        },
+    );
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(page.with_file_name(format!(".{stem}{LEGACY_SUFFIX}.lock")))?;
+    lock.lock_exclusive()?;
+    Ok(lock)
+}
+
+/// Gives the notes in a folder that have no date the one named here by note id, for highlights
+/// imported before Leafdesk kept dates. Nothing else in the files changes. Returns how many.
+pub fn date_notes(
+    folder: &Path,
+    dates: &std::collections::HashMap<String, String>,
+) -> Result<usize> {
+    let mut dated = 0;
+    for entry in std::fs::read_dir(folder)? {
+        let locators = entry?.path();
+        let name = locators.file_name().unwrap_or_default().to_string_lossy();
+        let Some(stem) = name.strip_suffix(".notes.jsonl") else {
+            continue;
+        };
+        let page = locators.with_file_name(format!("{stem}{}", crate::notes::SUFFIX));
+        // Most files need nothing, so look before taking the lock.
+        if crate::notes::with_dates(&std::fs::read_to_string(&locators)?, dates).1 == 0 {
+            continue;
+        }
+        let _lock = lock(&page)?;
+        let (text, count) =
+            crate::notes::with_dates(&std::fs::read_to_string(&locators)?, dates);
+        crate::notes::replace(&locators, &text)?;
+        dated += count;
+    }
+    Ok(dated)
+}
+
 impl State {
     pub fn load(book: &Book) -> Result<Self> {
         let persisted = read(book, &sidecar_path(book))?;
@@ -355,23 +440,7 @@ impl State {
         }
         let path = write_path(book);
         std::fs::create_dir_all(path.parent().context("No annotation directory")?)?;
-        // The lock keeps the name it had for JSON sidecars, which libraries already ignore.
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let stem = name.strip_suffix(crate::notes::SUFFIX).unwrap_or(
-            if name == crate::notes::FOLDER_FILE {
-                ""
-            } else {
-                &name
-            },
-        );
-        let lock_name = format!(".{stem}{LEGACY_SUFFIX}.lock");
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path.with_file_name(lock_name))?;
-        lock.lock_exclusive()?;
+        let _lock = lock(&path)?;
         let mut disk = read(book, &path)?;
         // Apply only this view's edits. Independent notes from another running process survive.
         for old in &baseline.notes {
@@ -423,6 +492,76 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moments_are_written_as_calendar_dates() {
+        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(utc(1_795_388_260), "2026-11-22T22:57:40Z");
+        assert_eq!(utc(1_798_761_599), "2026-12-31T23:59:59Z");
+        assert_eq!(utc(-1), "1969-12-31T23:59:59Z");
+    }
+
+    #[test]
+    fn highlights_keep_their_date_and_older_ones_can_be_given_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("fern.md");
+        std::fs::write(&path, "# Fern\n\nUncurling slowly.").unwrap();
+        let book = crate::book::load(&path).unwrap();
+        let mut state = State::load(&book).unwrap();
+        let mut add = |id: &str, exact: &str, created: Option<&str>| {
+            let mut note = Note::new(
+                "fern.md".into(),
+                exact.into(),
+                "".into(),
+                "".into(),
+                5,
+                9,
+                "  kept exactly\n".into(),
+            );
+            assert!(note.created.is_some(), "a new highlight is dated");
+            note.id = id.into();
+            note.created = created.map(str::to_owned);
+            state.notes.push(note);
+        };
+        add("a", "Uncurling", Some("2026-01-02T03:04:05Z"));
+        add("b", "slowly", None);
+        state.save(&book).unwrap();
+        let page = std::fs::read_to_string(sidecar_path(&book)).unwrap();
+        assert!(!page.contains("2026"), "the date stays off the page");
+
+        let dates = [
+            ("a".to_owned(), "1999-01-01T00:00:00Z".to_owned()),
+            ("b".to_owned(), "2025-05-06T07:08:09Z".to_owned()),
+        ]
+        .into();
+        assert_eq!(date_notes(tmp.path(), &dates).unwrap(), 1);
+        assert_eq!(date_notes(tmp.path(), &dates).unwrap(), 0);
+        let mut again = State::load(&book).unwrap();
+        let created: Vec<_> = again.notes.iter().map(|n| n.created.as_deref()).collect();
+        assert_eq!(
+            created,
+            [Some("2026-01-02T03:04:05Z"), Some("2025-05-06T07:08:09Z")]
+        );
+        assert_eq!(again.notes[1].body, state.notes[1].body);
+        assert_eq!(
+            std::fs::read_to_string(sidecar_path(&book)).unwrap(),
+            page
+        );
+        // Dating a file writes what a save would have written.
+        let locators = crate::notes::locator_path(&sidecar_path(&book));
+        let before = std::fs::read_to_string(&locators).unwrap();
+        again.position.offset = 0.25;
+        again.save(&book).unwrap();
+        let after = std::fs::read_to_string(&locators).unwrap();
+        let notes = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter(|l| l.contains("\"tag\""))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(notes(&before), notes(&after));
+    }
     #[test]
     fn portable_selectors_and_concurrent_additions_survive_reopen() {
         let tmp = tempfile::tempdir().unwrap();

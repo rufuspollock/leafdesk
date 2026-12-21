@@ -83,6 +83,8 @@ pub(crate) struct Annotation {
     pub comment: String,
     pub page_label: String,
     pub page_index: Option<usize>,
+    /// When it was made, as `2026-11-22T22:57:40Z`.
+    pub created: Option<String>,
 }
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Collection {
@@ -438,6 +440,7 @@ fn place_annotations<'a>(
                 start,
                 end,
                 body: a.comment.clone(),
+                created: a.created.clone(),
             }),
             None => loose.push(a),
         }

@@ -10,9 +10,9 @@
   --rule: #e2e1da;
   --ink: #1f3fa8;
   --tick: #1f3fa8;
-  --wash: #fde3bf;
+  --wash: #fadf62;
   --wash-soft: #eef1fb;
-  --wash-light: #fde3bf;
+  --wash-light: #fadf62;
   --select-light: #b9c8f5;
   --select: #b9c8f5;
   --stop: #a1271a;
@@ -559,32 +559,47 @@ body.narrow #notesList {
   padding: 10px 0;
   border-top: 1px solid var(--rule);
 }
-#notesList .item:hover .quote {
-  color: var(--print);
-}
 #notesList .chapter {
-  font-size: calc(12px * var(--ui-scale));
-  color: var(--faint);
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--quiet);
+  margin: 22px 0 8px;
+}
+#notesList .where + .chapter {
+  margin-top: 0;
 }
 #notesList .quote {
   font-family: var(--read);
-  font-size: 13.5px;
-  line-height: 1.4;
-  color: var(--quiet);
-  margin: 2px 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--print);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Each line of the quotation is marked as it is in the book. */
+#notesList .quote span {
+  background: var(--wash);
+}
 #notesList .hand {
-  font-family: var(--note-face);
-  font-style: var(--note-style);
-  font-size: var(--note-size);
-  line-height: 1.45;
-  color: var(--ink);
-  white-space: pre-wrap;
+  font-size: calc(14.5px * var(--ui-scale));
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--print);
+  margin-top: 7px;
+  white-space: pre-line;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#notesList .date {
+  font-size: calc(12.5px * var(--ui-scale));
+  color: var(--faint);
+  margin-top: 6px;
 }
 #notesList .empty {
   color: var(--quiet);
