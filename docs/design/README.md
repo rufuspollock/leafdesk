@@ -81,7 +81,7 @@ Rufus approved the design on 11 December 2026 after the changes above: "ok this 
 | `--rule` | `#E2E1DA` | `#2B2D33` | Hairlines, 1 px |
 | `--ink` | `#1F3FA8` | `#9DB2FF` | The reader's hand, selection, caret, focus |
 | `--tick` | same as ink | same as ink | The small mark beside a book or line that has notes |
-| `--wash` | `#DFE6FA` | `#27315A` | Behind highlighted text |
+| `--wash` | `#FADF62` | `#6B5A14` | Behind highlighted text (Apple Books' yellow, 21 December 2026) |
 | `--wash-soft` | `#EEF1FB` | `#1E2540` | Selected row, focused result |
 | `--warn` | `#8A5A00` | | A detail that was guessed and should be checked |
 | `--stop` | `#A1271A` | | Something failed or will be deleted |

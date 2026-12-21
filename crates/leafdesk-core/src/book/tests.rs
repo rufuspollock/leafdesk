@@ -19,6 +19,43 @@ fn epub_spine_metadata_formatting_and_links() {
     assert!(book.chapters[0].text.contains("café"));
 }
 #[test]
+fn a_file_the_contents_leaves_out_continues_the_chapter_before_it() {
+    use std::io::Write;
+    let tmp = tempfile::tempdir().unwrap();
+    let write = |name: &str, listed: &[(usize, &str)]| {
+        let path = tmp.path().join(name);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let mut put = |name: &str, text: &str| {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        };
+        put("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#);
+        let (mut manifest, mut spine) = (String::new(), String::new());
+        for i in 0..5 {
+            manifest += &format!(r#"<item id="p{i}" href="index_split_00{i}.html" media-type="application/xhtml+xml"/>"#);
+            spine += &format!(r#"<itemref idref="p{i}"/>"#);
+            let heading = if i == 4 { "<h2>Index</h2>" } else { "" };
+            put(&format!("index_split_00{i}.html"), &format!("<html><body>{heading}<p>Part {i}.</p></body></html>"));
+        }
+        put("book.opf", &format!(r#"<package><metadata><title>Curses</title></metadata><manifest>{manifest}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine>{spine}</spine></package>"#));
+        let points: String = listed
+            .iter()
+            .map(|(i, name)| format!(r#"<navPoint><navLabel><text>{name}</text></navLabel><content src="index_split_00{i}.html"/></navPoint>"#))
+            .collect();
+        put("toc.ncx", &format!("<ncx><navMap>{points}</navMap></ncx>"));
+        zip.finish().unwrap();
+        let book = load(&path).unwrap();
+        book.chapters.into_iter().map(|c| c.title).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        write("cut.epub", &[(1, "Notes")]),
+        ["Curses", "Notes", "Notes (continued)", "Notes (continued)", "Index"]
+    );
+    // With no contents to go by, the file's own name is all there is.
+    assert_eq!(write("bare.epub", &[])[0], "index split 000");
+}
+#[test]
 fn markdown_folder_respects_summary_order_and_inline_formatting() {
     let tmp = tempfile::tempdir().unwrap();
     for (name, md) in [

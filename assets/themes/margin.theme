@@ -27,10 +27,10 @@ quiet: #63656B
 faint: #808288
 rule: #E2E1DA
 # The one colour that belongs to the reader: notes, selection, caret, focus.
-# Highlights are a warm marker wash, like a highlighter pen on paper.
+# Highlights are the yellow of Apple Books, like a highlighter pen on paper.
 ink: #1F3FA8
 tick: #1F3FA8
-wash: #FDE3BF
+wash: #FADF62
 wash-soft: #EEF1FB
 select: #B9C8F5
 warn: #8A5A00
@@ -46,7 +46,7 @@ faint: #6F7178
 rule: #2B2D33
 ink: #9DB2FF
 tick: #9DB2FF
-wash: #5A4020
+wash: #6B5A14
 wash-soft: #1E2540
 select: #3A4A8C
 warn: #D9A441

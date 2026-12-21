@@ -3,7 +3,7 @@
 CREATE TABLE libraries (libraryID INTEGER PRIMARY KEY, type TEXT NOT NULL);
 CREATE TABLE groups (groupID INTEGER PRIMARY KEY, libraryID INT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE itemTypes (itemTypeID INTEGER PRIMARY KEY, typeName TEXT);
-CREATE TABLE items (itemID INTEGER PRIMARY KEY, itemTypeID INT NOT NULL, libraryID INT NOT NULL, key TEXT NOT NULL);
+CREATE TABLE items (itemID INTEGER PRIMARY KEY, itemTypeID INT NOT NULL, libraryID INT NOT NULL, key TEXT NOT NULL, dateAdded TIMESTAMP DEFAULT '2024-03-05 06:07:08');
 CREATE TABLE deletedItems (itemID INTEGER PRIMARY KEY);
 CREATE TABLE fieldsCombined (fieldID INT PRIMARY KEY, fieldName TEXT NOT NULL);
 CREATE TABLE itemDataValues (valueID INTEGER PRIMARY KEY, value);
@@ -30,7 +30,7 @@ INSERT INTO fieldsCombined VALUES (1, 'title'), (2, 'date'), (3, 'DOI'), (4, 'IS
 INSERT INTO creatorTypes VALUES (1, 'author'), (2, 'editor');
 INSERT INTO relationPredicates VALUES (1, 'dc:relation'), (2, 'owl:sameAs');
 
-INSERT INTO items VALUES
+INSERT INTO items (itemID, itemTypeID, libraryID, key) VALUES
   (1, 1, 1, 'BOOK0001'),   -- a book with an EPUB, a PDF, a saved web page and a note
   (2, 3, 1, 'ATTEPUB1'),
   (3, 3, 1, 'ATTPDF01'),

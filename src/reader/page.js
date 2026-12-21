@@ -544,6 +544,19 @@
       }),
     );
   }
+  // "Sunday, 22 November 2026", by the reader's own clock.
+  const longDate = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  function dateLine(note) {
+    const made = new Date(note.created || NaN);
+    if (isNaN(made)) return null;
+    const parts = Object.fromEntries(longDate.formatToParts(made).map((p) => [p.type, p.value]));
+    return element("div", `${parts.weekday}, ${parts.day} ${parts.month} ${parts.year}`, "date");
+  }
   function updateList() {
     const list = $("notesList");
     if (list.hidden) return;
@@ -561,14 +574,21 @@
         [cb, sb] = order(b);
       return ca - cb || sa - sb;
     });
+    let under = null;
     for (const note of sorted) {
       const item = element("button", undefined, "item");
       const idx = ids.indexOf(note.chapter);
-      item.append(
-        element("div", titles[idx] || "Chapter no longer in the book", "chapter"),
-        element("div", note.exact, "quote"),
-      );
-      if (note.body) item.append(element("div", note.body, "hand"));
+      // A chapter is named once, above its notes, even when the book cuts it into files.
+      const name =
+        titles[idx]?.replace(/ \(continued\)$/, "") || "Chapter no longer in the book";
+      if (name !== under) list.append(element("div", name, "chapter"));
+      under = name;
+      const quote = element("div", undefined, "quote");
+      quote.append(element("span", note.exact));
+      item.append(quote);
+      if (note.body) item.append(element("div", note.body.replace(/\n\s*\n/g, "\n"), "hand"));
+      const date = dateLine(note);
+      if (date) item.append(date);
       item.onclick = () => {
         if (idx === -1) return status("This chapter is missing. Your note is still saved.");
         if (!wide) showPanel(null);
