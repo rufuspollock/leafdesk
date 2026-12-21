@@ -79,11 +79,16 @@ impl Library {
     /// File ▸ Bring Apple Books Highlights Across. No questions: Apple Books is only read, and
     /// a second run adds only what is new, so it simply runs and says what it did.
     pub fn bring_apple_books(&mut self, cx: &mut Context<Self>) {
-        let Some(from) = crate::apple_books::default_dir() else { return };
+        let Some(from) = crate::apple_books::default_dir() else {
+            return;
+        };
         if !from.parent().is_some_and(Path::exists) {
             return self.say("Apple Books has not been used on this Mac.", cx);
         }
-        self.working("Bringing Apple Books highlights across. You can read while it works.", cx);
+        self.working(
+            "Bringing Apple Books highlights across. You can read while it works.",
+            cx,
+        );
         let work = cx.background_executor().spawn(async move {
             let root = capture::vault_root()?;
             let source = crate::apple_books::read(&from)?;
@@ -102,7 +107,10 @@ impl Library {
                     this.read(cx);
                     this.say(crate::apple_books::summary(&report), cx);
                 }
-                Err(e) => this.say(format!("Apple Books highlights did not come across. {e:#}"), cx),
+                Err(e) => this.say(
+                    format!("Apple Books highlights did not come across. {e:#}"),
+                    cx,
+                ),
             });
         })
         .detach();

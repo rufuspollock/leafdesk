@@ -12,9 +12,18 @@ const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
 const PREVIOUS: [(&str, &str); 3] = [
-    ("margin", include_str!("../assets/themes/previous/margin-1.theme")),
-    ("margin", include_str!("../assets/themes/previous/margin-2.theme")),
-    ("margin", include_str!("../assets/themes/previous/margin-3.theme")),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-1.theme"),
+    ),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-2.theme"),
+    ),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-3.theme"),
+    ),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -243,9 +252,8 @@ impl Look {
         let _ = std::fs::create_dir_all(&folder);
         for (id, source) in BUILT_IN {
             let path = folder.join(format!("{id}.theme"));
-            let unedited = std::fs::read_to_string(&path).is_ok_and(|old| {
-                PREVIOUS.iter().any(|(p, s)| *p == id && *s == old)
-            });
+            let unedited = std::fs::read_to_string(&path)
+                .is_ok_and(|old| PREVIOUS.iter().any(|(p, s)| *p == id && *s == old));
             if !path.exists() || unedited {
                 let _ = std::fs::write(path, source);
             }

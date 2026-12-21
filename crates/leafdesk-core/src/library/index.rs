@@ -846,7 +846,11 @@ mod tests {
         fs::write(&record, "---\ntype: leafdesk-source\nid: g\ntitle: G\nsource: capture\nattachment: ../files/garden.epub\n---\n").unwrap();
         let beside = sources.join("garden.notes.md");
         assert_eq!(notes_file(&record), beside, "file away");
-        fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub"), tmp.path().join("files/garden.epub")).unwrap();
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub"),
+            tmp.path().join("files/garden.epub"),
+        )
+        .unwrap();
         assert_eq!(notes_file(&record), beside, "file here");
     }
     /// A one-chapter EPUB, since a folder only gives up EPUBs and PDFs.

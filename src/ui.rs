@@ -3,8 +3,8 @@
 use crate::theme::{Colors, Look};
 use gpui::{
     App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, InteractiveElement, Pixels, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, Stateful, WindowControlArea, div, hsla, point,
-    px, rgb, rgba,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea, div, hsla,
+    point, px, rgb, rgba,
 };
 use std::path::Path;
 

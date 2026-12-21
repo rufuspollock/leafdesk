@@ -142,7 +142,11 @@ fn open(path: &Path) -> Result<Connection> {
 /// Read Apple Books' highlights from its data folder (see `default_dir`).
 pub fn read(dir: &Path) -> Result<Source> {
     let tmp = tempfile::tempdir()?;
-    let annotations = open(&copy_db(&dir.join("AEAnnotation"), "AEAnnotation", tmp.path())?)?;
+    let annotations = open(&copy_db(
+        &dir.join("AEAnnotation"),
+        "AEAnnotation",
+        tmp.path(),
+    )?)?;
     let library = open(&copy_db(&dir.join("BKLibrary"), "BKLibrary", tmp.path())?)?;
     let text = |r: &rusqlite::Row, i: usize| -> rusqlite::Result<String> {
         Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default())
@@ -232,7 +236,11 @@ fn title_keys(title: &str) -> (Vec<String>, Vec<String>) {
         t = rest;
     }
     let t = t.trim_start_matches(|c: char| !c.is_alphanumeric());
-    let t = match t.trim_end().strip_suffix(')').and_then(|s| s.rsplit_once('(')) {
+    let t = match t
+        .trim_end()
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once('('))
+    {
         Some((head, _)) if !head.trim().is_empty() => head,
         _ => t,
     };
@@ -279,7 +287,14 @@ fn isbn13(raw: &str) -> Option<String> {
             let sum: u32 = digits
                 .chars()
                 .enumerate()
-                .map(|(i, c)| (10 - i as u32) * if c == 'X' { 10 } else { c.to_digit(10).unwrap_or(99) })
+                .map(|(i, c)| {
+                    (10 - i as u32)
+                        * if c == 'X' {
+                            10
+                        } else {
+                            c.to_digit(10).unwrap_or(99)
+                        }
+                })
                 .sum();
             if sum % 11 != 0 {
                 return None;
@@ -339,7 +354,9 @@ fn records(root: &Path) -> Vec<Record> {
             continue;
         }
         let mut head = Vec::new();
-        let Ok(file) = fs::File::open(entry.path()) else { continue };
+        let Ok(file) = fs::File::open(entry.path()) else {
+            continue;
+        };
         if file.take(65536).read_to_end(&mut head).is_err() {
             continue;
         }
@@ -428,11 +445,14 @@ fn guess<'a>(work: &Work, isbns: &[String], records: &'a [Record]) -> Option<(&'
                 } else {
                     (&full, &rfull)
                 };
-                if short.len() >= 3 && long.starts_with(short) { 1 } else { 0 }
+                if short.len() >= 3 && long.starts_with(short) {
+                    1
+                } else {
+                    0
+                }
             };
             let shared = !authors.is_disjoint(&r.authors);
-            let ok = level > 0
-                && (shared || (authors.is_empty() && level == 3 && full.len() >= 2));
+            let ok = level > 0 && (shared || (authors.is_empty() && level == 3 && full.len() >= 2));
             ok.then_some((r, level))
         })
         .max_by_key(|(r, level)| (*level, rank(r)))
@@ -484,7 +504,11 @@ fn unusable(work: &Work) -> Option<String> {
             return Some("protected (encrypted)".into());
         }
     }
-    if !path.is_dir() && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("epub")) {
+    if !path.is_dir()
+        && !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+    {
         return Some("not an EPUB".into());
     }
     None
@@ -505,7 +529,10 @@ fn pack(dir: &Path, target: &Path) -> Result<()> {
             if entry.file_type()?.is_dir() {
                 walk(&path, base, out)?;
             } else {
-                let rel = path.strip_prefix(base)?.to_string_lossy().replace('\\', "/");
+                let rel = path
+                    .strip_prefix(base)?
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 out.push((rel, path));
             }
         }
@@ -738,7 +765,10 @@ fn place<'a>(
 /// The id of the record made for an Apple Books book, the same on every run, so the book is
 /// never added twice and a record made without its file takes the file when it arrives.
 fn record_id(asset: &str) -> String {
-    format!("{:x}", Sha256::digest(format!("apple-books\0{asset}").as_bytes()))
+    format!(
+        "{:x}",
+        Sha256::digest(format!("apple-books\0{asset}").as_bytes())
+    )
 }
 
 /// Make (or find again) the record for an Apple Books book, with Apple's copy of the file
@@ -778,8 +808,19 @@ fn add(
         extra.insert("edition_of".into(), Value::String(format!("[[{stem}]]")));
     }
     extra.insert(FIELD.into(), Value::String(work.asset.clone()));
-    let title = if work.title.is_empty() { "Untitled" } else { &work.title };
-    let captured = capture::capture_as(root, &record_id(&work.asset), title, "apple-books", file, extra)?;
+    let title = if work.title.is_empty() {
+        "Untitled"
+    } else {
+        &work.title
+    };
+    let captured = capture::capture_as(
+        root,
+        &record_id(&work.asset),
+        title,
+        "apple-books",
+        file,
+        extra,
+    )?;
     Ok((captured.record, captured.attachment))
 }
 
@@ -809,11 +850,20 @@ pub fn import(source: &Source, root: &Path) -> Result<Report> {
         if new.is_empty() {
             continue;
         }
-        match bring(root, work, &new, &mut ledger, &mut library, &mut report, tmp.path()) {
+        match bring(
+            root,
+            work,
+            &new,
+            &mut ledger,
+            &mut library,
+            &mut report,
+            tmp.path(),
+        ) {
             Ok(()) => write_ledger(&ledger_path, &ledger)?,
-            Err(e) => report
-                .warnings
-                .push(format!("{}: not brought across this time: {e:#}", work.title)),
+            Err(e) => report.warnings.push(format!(
+                "{}: not brought across this time: {e:#}",
+                work.title
+            )),
         }
     }
     write_ledger(&ledger_path, &ledger)?;

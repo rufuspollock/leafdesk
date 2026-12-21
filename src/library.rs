@@ -15,8 +15,7 @@ use field::{QueryEvent, QueryField};
 use gpui::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
     FontWeight, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Stateful, Task,
-    UniformListScrollHandle, Window, actions, div, prelude::*, px, relative,
-    rgb, uniform_list,
+    UniformListScrollHandle, Window, actions, div, prelude::*, px, relative, rgb, uniform_list,
 };
 use index::SearchHit;
 pub use index::{Passage, Shelf, Tally, forget_path, index_path, search};

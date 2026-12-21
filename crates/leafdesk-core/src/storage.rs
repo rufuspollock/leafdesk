@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[cfg(test)]
-mod tests;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
+#[cfg(test)]
+mod tests;
 
 const CONFIG: &str = "storage.json";
 const KEY_ID: &str = "LEAFDESK_STORAGE_ACCESS_KEY_ID";
@@ -504,11 +504,7 @@ pub static EXPECTED: AtomicU64 = AtomicU64::new(0);
 
 /// Stream to a temporary file beside `target` and move it into place only if it is whole.
 /// Returns the SHA-256.
-pub fn download(
-    mut from: impl Read,
-    target: &Path,
-    expected_sha: Option<&str>,
-) -> Result<String> {
+pub fn download(mut from: impl Read, target: &Path, expected_sha: Option<&str>) -> Result<String> {
     let dir = target.parent().context("No parent folder")?;
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::Builder::new()
