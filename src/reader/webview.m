@@ -94,6 +94,11 @@ void ld_reader_frame(void *view, double x, double y, double w, double h) {
     NSRect rect = readerFrame(web.superview, x, y, w, h);
     if (!NSEqualRects(web.frame, rect)) web.frame = rect;
 }
+// Gives the page the keyboard, for typing in its find bar.
+void ld_reader_focus(void *view) {
+    LDReaderView *web = ((__bridge LDReaderHost *)view).web;
+    [web.window makeFirstResponder:web];
+}
 void ld_reader_visible(void *view, bool visible) {
     LDReaderView *web = ((__bridge LDReaderHost *)view).web;
     web.hidden = !visible;

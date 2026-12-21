@@ -3,6 +3,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 mod epub;
+pub mod find;
 pub use epub::cover_metadata;
 pub use markup::target as member_path;
 mod markdown;
@@ -62,6 +63,12 @@ pub fn load_for_reader(path: &Path) -> Result<Book> {
 
 pub fn pdf_page_html(book: &Book, index: usize) -> Result<String> {
     pdf::page_html(book, index)
+}
+
+/// The text of a PDF's pages, which reading it page by page leaves out.
+pub fn pdf_text(path: &Path) -> Result<Vec<String>> {
+    let (_, _, pages) = pdf::read(path, true)?;
+    Ok(pages.into_iter().map(|page| page.text).collect())
 }
 
 fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {

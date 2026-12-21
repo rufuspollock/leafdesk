@@ -4,6 +4,7 @@
 //!
 //!   shot FILE · resize W H · wait MS · key KEYSTROKE · action NAME · text WORDS
 //!   click X Y · double X Y
+//!   press KEYS (real key events; \r and \e for Return and Escape)
 //!   open PATH · js CODE
 use gpui::{AsyncApp, Context, Keystroke, WeakEntity, Window};
 use std::ffi::{CString, c_char};
@@ -15,6 +16,7 @@ unsafe extern "C" {
     fn ld_remote_resize(width: f64, height: f64);
     fn ld_remote_nudge(by: f64);
     fn ld_remote_page(path: *const std::ffi::c_char);
+    fn ld_remote_press(text: *const c_char);
     fn ld_remote_click(x: f64, y: f64, count: i32);
 }
 
@@ -58,6 +60,11 @@ pub fn start(window: &Window, cx: &mut Context<crate::Desk>) {
                         "page" => {
                             let path = CString::new(rest.clone()).unwrap_or_default();
                             unsafe { ld_remote_page(path.as_ptr()) }
+                        }
+                        "press" => {
+                            let keys = rest.replace("\\r", "\r").replace("\\e", "\x1b");
+                            let keys = CString::new(keys).unwrap_or_default();
+                            unsafe { ld_remote_press(keys.as_ptr()) }
                         }
                         "click" | "double" => {
                             let mut n = rest.split(' ').filter_map(|v| v.parse::<f64>().ok());

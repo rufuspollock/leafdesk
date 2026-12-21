@@ -40,6 +40,18 @@
     statusTimer,
     restoring = true;
   let cached = { nodes: [], joined: "", astral: [] };
+  // Finding words in the book. The matches are worked out in src/reader/find.rs; the page
+  // draws this chapter's and knows the way back.
+  const find = {
+    ranges: [], // this chapter's matches
+    now: -1, // which of them is the current one
+    jumped: false, // the current match was gone to, so the place shown is a look, not reading
+    origin: null, // where the reader was when the bar opened
+    drawn: null, // how far the drawn matches reach, when there are too many to draw at once
+    leaving: 0,
+    query: "", // the words last looked for
+    said: "",
+  };
 
   function element(tag, value, cls) {
     const node = document.createElement(tag);
@@ -243,7 +255,174 @@
     for (const range of locations.values()) draw(range, "");
     if (found) draw(found, "found");
     layer.replaceChildren(batch);
+    drawFinds();
   }
+
+  // ---- find in the book ----
+  function findOpen() {
+    return !$("find").hidden && !$("find").classList.contains("left");
+  }
+  function drawFinds() {
+    const layer = $("finds");
+    find.drawn = null;
+    if (!find.ranges.length) return layer.replaceChildren();
+    const origin = layer.getBoundingClientRect(),
+      batch = document.createDocumentFragment(),
+      pad = pdf ? 1 : 2;
+    let from = 0,
+      to = find.ranges.length;
+    if (to > 400) {
+      // A common word in a long chapter: draw what is near the screen, more as it scrolls.
+      const reach = innerHeight * 2;
+      const firstBelow = (y) => {
+        let lo = 0,
+          hi = find.ranges.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1,
+            box = find.ranges[mid].getBoundingClientRect();
+          // No box: part of the book's own heading, which is hidden and comes first.
+          if ((!box.width && !box.height) || box.bottom < y) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      };
+      from = firstBelow(-reach);
+      to = firstBelow(innerHeight + reach);
+      find.drawn = reading.scrollTop;
+    }
+    const draw = (range, now) => {
+      const boxes = lineBoxes(range);
+      if (!boxes.length && now) {
+        // In the heading the page sets itself, above the text.
+        const title = document.createRange();
+        title.selectNodeContents($("chapterTitle"));
+        boxes.push(...lineBoxes(title));
+      }
+      for (const box of boxes) {
+        const mark = document.createElement("i");
+        if (now) mark.className = "now";
+        mark.style.left = box.left - origin.left + "px";
+        mark.style.top = box.top - origin.top - pad + "px";
+        mark.style.width = box.right - box.left + "px";
+        mark.style.height = box.bottom - box.top + pad * 2 + "px";
+        batch.append(mark);
+      }
+    };
+    for (let i = from; i < to; i++) if (i !== find.now) draw(find.ranges[i], false);
+    if (find.ranges[find.now]) draw(find.ranges[find.now], true);
+    layer.replaceChildren(batch);
+  }
+  // The screen shows a match that was jumped to, or the lines round it. Such a look is not
+  // reading, so it does not move the saved place; reading on from there does.
+  function glancing() {
+    const now = find.ranges[find.now];
+    if (!find.jumped || !now || !findOpen()) return false;
+    const box = now.getBoundingClientRect();
+    if (!box.width && !box.height) return reading.scrollTop < innerHeight;
+    return box.bottom > -innerHeight && box.top < innerHeight * 2;
+  }
+  // Where the first line on screen is in the chapter's text.
+  function firstShown() {
+    const at = document.caretRangeFromPoint?.(
+      text.getBoundingClientRect().left + 5,
+      reading.getBoundingClientRect().top + 8,
+    );
+    const entry = at && cached.nodes.find((n) => n.node === at.startContainer);
+    return entry && !pdf ? entry.offset + at.startOffset : 0;
+  }
+  function openFind() {
+    clearTimeout(find.leaving);
+    endEdit();
+    if (openPanel()) showPanel(null);
+    hideTools();
+    const box = $("find"),
+      input = $("findText");
+    if (!findOpen()) {
+      find.origin = { chapter, offset: scrollFraction() };
+      find.jumped = false;
+      box.classList.remove("left");
+      box.hidden = false;
+      $("findBack").hidden = true;
+      $("findCount").textContent = input.value ? "↩ to search" : "";
+      $("findNote").hidden = true;
+      post({ action: "findopen" });
+    }
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+  function closeFind() {
+    const wasOpen = findOpen();
+    clearTimeout(find.leaving);
+    find.query = "";
+    find.ranges = [];
+    find.now = -1;
+    drawFinds();
+    $("findText").blur();
+    if (wasOpen) post({ action: "findclose" });
+    // Left somewhere else in the book: the way back stays for a while.
+    const away = wasOpen && !$("findBack").hidden;
+    $("find").classList.toggle("left", away);
+    $("find").hidden = !away;
+    if (away) find.leaving = setTimeout(() => closeFind(), 15000);
+    reading.focus({ preventScroll: true });
+  }
+  function findBack() {
+    const origin = find.origin;
+    $("findBack").hidden = true;
+    closeFind();
+    if (!origin) return;
+    if (origin.chapter !== chapter)
+      return post({ action: "chapter", index: origin.chapter, offset: origin.offset });
+    reading.scrollTop = origin.offset * (reading.scrollHeight - reading.clientHeight);
+  }
+  // What was found: how it is said, and this chapter's matches as places in its text.
+  function setFound(data) {
+    find.said = data.said;
+    if (find.query === $("findText").value && find.query) $("findCount").textContent = data.said;
+    $("findNote").textContent = data.note;
+    $("findNote").hidden = !data.note;
+    for (const name of ["findprevious", "findnext"])
+      $("find").querySelector('[data-command="' + name + '"]').disabled = !data.total;
+    find.ranges = data.places
+      .filter(([, end]) => end <= cached.joined.length)
+      .map(([start, end]) => rangeAt(start, end));
+    find.now = data.now ?? -1;
+    if (find.now >= 0 && data.go) goToFound();
+    drawFinds();
+  }
+  function goToFound() {
+    const range = find.ranges[find.now];
+    if (!range) return;
+    find.jumped = true;
+    hideFootnote();
+    const box = range.getBoundingClientRect(),
+      view = reading.getBoundingClientRect(),
+      bar = $("find").getBoundingClientRect();
+    if (!box.width && !box.height) reading.scrollTop = 0;
+    // Already in plain sight: leave the page still.
+    else if (
+      box.top < view.top + 24 ||
+      box.bottom > view.bottom - 48 ||
+      (box.top < bar.bottom && box.right > bar.left)
+    )
+      reading.scrollTop += box.top - view.top - reading.clientHeight * 0.28;
+    const origin = find.origin;
+    $("findBack").hidden =
+      origin.chapter === chapter && Math.abs(scrollFraction() - origin.offset) < 1e-4;
+  }
+  // Nothing is looked for until Return. Return again, on the same words, goes to the next.
+  function lookFor() {
+    const query = $("findText").value;
+    if (query === find.query) return false;
+    find.query = query;
+    post({ action: "findtext", query, chapter, from: firstShown() });
+    return true;
+  }
+  $("findText").addEventListener("input", () => {
+    // The count belongs to the words last looked for.
+    const same = $("findText").value === find.query;
+    $("findCount").textContent = same ? find.said : $("findText").value ? "↩ to search" : "";
+  });
 
   // ---- the margin: each note level with the first line of its highlight ----
   function geometry() {
@@ -639,13 +818,19 @@
       Math.max(1, reading.scrollHeight - reading.clientHeight)
     );
   }
-  function record() {
-    if (ids.length && !restoring)
-      post({
-        action: "position",
-        chapter,
-        offset: Math.max(0, Math.min(1, scrollFraction())),
-      });
+  function record(passing = glancing()) {
+    if (!ids.length || restoring) return;
+    // Reading on with the bar open: this is now the place to come back to.
+    if (!passing && findOpen()) {
+      find.origin = { chapter, offset: scrollFraction() };
+      $("findBack").hidden = true;
+    }
+    post({
+      action: "position",
+      passing,
+      chapter,
+      offset: Math.max(0, Math.min(1, scrollFraction())),
+    });
   }
   function requestChapter(index, destination = {}) {
     if (index < 0 || index >= ids.length) return;
@@ -957,9 +1142,14 @@
     indexText();
     paint();
     updateList();
+    find.ranges = [];
+    find.now = -1;
     function restore() {
       if (chapter !== data.index) return;
-      if (data.search) showSearch(data.search);
+      if (data.find && findOpen()) setFound(data.find);
+      if (data.find?.go) {
+        // Finding has already scrolled to its match.
+      } else if (data.search) showSearch(data.search);
       else if (data.note) visit(data.note);
       else if (data.fragment) {
         const target = Array.from(text.querySelectorAll("[id]")).find(
@@ -972,6 +1162,8 @@
           (data.offset || 0) * (reading.scrollHeight - reading.clientHeight);
       arrange();
       restoring = false;
+      // Turned to by hand with the bar open.
+      if (findOpen() && !data.find?.go) record(false);
     }
     // Await font metrics so position restoration survives the first font swap.
     requestAnimationFrame(() => {
@@ -987,6 +1179,18 @@
         break;
       case "close":
         showPanel(null);
+        break;
+      case "find":
+        openFind();
+        break;
+      case "findnext":
+      case "findprevious":
+        // With the bar closed, the last words are looked for again.
+        if (!findOpen()) openFind();
+        if (!lookFor()) post({ action: "findstep", back: name === "findprevious" });
+        break;
+      case "findback":
+        findBack();
         break;
       case "next":
         requestChapter(chapter + 1);
@@ -1124,7 +1328,9 @@
     if (!marked) tools.hidden = true;
     else hideTools();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(record, 120);
+    const passing = glancing();
+    saveTimer = setTimeout(() => record(passing), 120);
+    if (find.drawn !== null && Math.abs(reading.scrollTop - find.drawn) > innerHeight) drawFinds();
   });
   let lastStir = 0;
   for (const kind of ["mousemove"])
@@ -1151,6 +1357,26 @@
       post({ action: "find" });
       return;
     }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      return openFind();
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "g") {
+      e.preventDefault();
+      return command(e.shiftKey ? "findprevious" : "findnext");
+    }
+    if (e.target === $("findText")) {
+      // An input method uses Return and Escape itself while it is composing.
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        command(e.shiftKey ? "findprevious" : "findnext");
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeFind();
+      }
+      return;
+    }
     if (typing) {
       if (e.key === "Escape" || ((e.metaKey || e.ctrlKey) && e.key === "Enter")) {
         e.preventDefault();
@@ -1162,6 +1388,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === "escape") {
+      if (footnote.hidden && !openPanel() && tools.hidden && !$("find").hidden) return closeFind();
       hideFootnote();
       if (openPanel()) showPanel(null);
       hideTools();
@@ -1274,6 +1501,7 @@
     },
     page: chapterPage,
     peeked,
+    found: setFound,
     command,
     saved(data) {
       // Notes are saved as they are typed, so a save must never disturb the caret.

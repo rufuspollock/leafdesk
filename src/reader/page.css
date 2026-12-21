@@ -311,6 +311,122 @@ body.narrow #page {
   background: var(--wash-light);
 }
 
+/* ---- find in the book: matches are underlined, the current one boxed; never a wash like a
+   highlight, and never saved ---- */
+#finds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+#finds i {
+  position: absolute;
+  display: block;
+  background: color-mix(in srgb, var(--select) 45%, transparent);
+  border-bottom: 1.5px solid var(--ink);
+}
+#finds i.now {
+  background: var(--select);
+  border: 0;
+  border-radius: var(--r-control);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#leaf.sheet #finds {
+  z-index: 2;
+  mix-blend-mode: multiply;
+}
+#leaf.sheet #finds i {
+  background: color-mix(in srgb, var(--select-light) 45%, transparent);
+  border-color: #1f3fa8;
+}
+#leaf.sheet #finds i.now {
+  background: var(--select-light);
+  box-shadow: 0 0 0 2px #1f3fa8;
+}
+#find {
+  position: fixed;
+  z-index: 4;
+  top: 2px;
+  right: 16px;
+  width: min(340px, calc(100vw - 32px));
+  background: var(--paper);
+  border-radius: var(--r-pop);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    var(--lift);
+}
+.find-row {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px 0 14px;
+}
+#findText {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--print);
+  caret-color: var(--ink);
+}
+#findText::placeholder {
+  color: var(--faint);
+}
+#findText::selection {
+  background: var(--select);
+}
+#findCount {
+  flex: none;
+  margin: 0 6px 0 10px;
+  font-size: calc(12.5px * var(--ui-scale));
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.find-row button {
+  width: 26px;
+  height: 30px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--quiet);
+}
+.find-row button:disabled {
+  color: var(--rule);
+  cursor: default;
+}
+.find-row button:not(:disabled):hover,
+#findBack:hover {
+  color: var(--print);
+}
+#findBack {
+  display: block;
+  width: 100%;
+  padding: 7px 14px 8px;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  font-size: calc(12.5px * var(--ui-scale));
+  color: var(--quiet);
+}
+#findNote {
+  margin: 0;
+  padding: 0 14px 10px;
+  font-size: calc(12.5px * var(--ui-scale));
+  color: var(--quiet);
+}
+/* Closed, with the way back still offered for a while. */
+#find.left {
+  width: auto;
+}
+#find.left .find-row,
+#find.left #findNote {
+  display: none;
+}
+#find.left #findBack {
+  border-top: 0;
+}
+
 /* ---- margin notes: the reader's hand, level with the line ---- */
 #notes {
   position: absolute;
