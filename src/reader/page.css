@@ -78,6 +78,7 @@ button:focus-visible,
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   outline: none;
 }
 #page {

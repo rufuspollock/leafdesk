@@ -142,7 +142,11 @@
     // A note belongs to one chapter: a selection that runs on into the next stops at its end.
     const part = partOf(r.startContainer);
     if (!part) return null;
-    if (!part.body.contains(r.startContainer)) r.setStart(part.body, 0);
+    if (!part.body.contains(r.startContainer)) {
+      // From the heading: start at the first words shown, not the book's own hidden heading.
+      const first = part.cached.nodes.find((n) => n.node.data.trim() && !n.node.parentElement.closest("[hidden]"));
+      r.setStart(first ? first.node : part.body, 0);
+    }
     if (!part.body.contains(r.endContainer)) r.setEnd(part.body, part.body.childNodes.length);
     const head = document.createRange();
     head.selectNodeContents(part.body);
@@ -604,7 +608,9 @@
   }
   function turnTo(page) {
     countPages();
+    const was = sheet.page;
     sheet.page = Math.max(0, Math.min(sheet.pages - 1, page));
+    if (sheet.page !== was) held = null;
     reading.scrollLeft = sheet.page * sheet.view;
     reading.scrollTop = 0;
     const at = firstCaret();
@@ -731,25 +737,38 @@
         const node = item.node;
         const on = paged ? columnAt(item.left + 1) : 0;
         if (on !== page) floor = -Infinity;
-        page = on;
+        page = item.page = on;
         node.style.left = x + page * sheet.view + "px";
         node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
         fitArea(node);
         const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
         // Level means the middles of the two first lines agree.
-        const level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
-        const y = Math.max(level, floor);
+        item.level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
+        item.y = Math.max(item.level, floor);
+        floor = item.y + node.offsetHeight + 10;
+      }
+      // A page has a foot, and nothing below it can be scrolled to: notes there move up.
+      if (paged) {
+        const foot = text.getBoundingClientRect().bottom - origin.top + 12;
+        let limit = foot;
+        for (let i = shown.length - 1; i >= 0; i--) {
+          const item = shown[i];
+          if (shown[i + 1]?.page !== item.page) limit = foot;
+          item.y = Math.max(4, Math.min(item.y, limit - item.node.offsetHeight));
+          limit = item.y - 10;
+        }
+      }
+      for (const { node, y, level } of shown) {
         node.style.top = y + "px";
-        // A note pushed down by its neighbour keeps a tick that leans back to its own line.
+        // A note moved by its neighbour keeps a tick that leans back to its own line.
         const tick = node.querySelector(".tick"),
           drop = y - level;
-        if (drop > 0.5) {
+        if (Math.abs(drop) > 0.5) {
           const length = Math.hypot(10, drop);
           tick.style.width = length + "px";
           tick.style.left = -8 - length + "px";
           tick.style.transform = "rotate(" + Math.atan2(drop, 10) + "rad)";
         } else tick.style.cssText = "";
-        floor = y + node.offsetHeight + 10;
       }
     } else {
       // Folded: each note sits under the paragraph its passage ends in, with room made for it.
@@ -792,7 +811,7 @@
   function placeList() {
     const list = $("notesList");
     if (list.hidden || !wide) return;
-    const left = leaf.getBoundingClientRect().right + 32;
+    const left = leaf.getBoundingClientRect().right + (paged ? reading.scrollLeft : 0) + 32;
     list.style.left = left + "px";
     list.style.width = Math.max(200, Math.min(300, innerWidth - left - 16)) + "px";
   }
@@ -806,7 +825,9 @@
   new ResizeObserver(arrange).observe(leaf);
   addEventListener("resize", () => {
     arrange();
-    if (paged && !restoring) returnToPage();
+    if (restoring) return;
+    if (paged) returnToPage();
+    else holdLine();
     fill();
   });
 
@@ -851,7 +872,8 @@
     if (!area) return;
     area.focus({ preventScroll: true });
     area.setSelectionRange(area.value.length, area.value.length);
-    if (!paged) noteNodes.get(id).scrollIntoView({ block: "nearest" });
+    if (paged) goTo(noteNodes.get(id), 0);
+    else noteNodes.get(id).scrollIntoView({ block: "nearest" });
   }
   function endEdit() {
     if (!editing) return;
@@ -865,6 +887,8 @@
   $("notes").addEventListener("input", (e) => {
     if (!e.target.matches("textarea")) return;
     arrange();
+    // A note that grows can move to the next page.
+    if (paged && noteNodes.has(editing)) goTo(noteNodes.get(editing), 0);
     clearTimeout(typeTimer);
     typeTimer = setTimeout(flush, 600);
   });
@@ -1042,7 +1066,11 @@
       last = parts[parts.length - 1];
     let part = parts[0];
     for (const p of parts) if (span(p).start <= line + 2) part = p;
-    if (held && held.top === reading.scrollTop) part = partAt(held.index) || part;
+    if (held && held.top === reading.scrollTop) {
+      part = partAt(held.index) || part;
+      // The place gone to, even where there is not yet text enough below to scroll to it.
+      if (held.offset !== undefined) return { chapter: part.index, offset: held.offset };
+    }
     else if (
       !paged &&
       last.index === ids.length - 1 &&
@@ -1386,6 +1414,31 @@
     indexText(part);
   }
   // Pictures have no height until they are read, and would push the text about.
+  // The first line shown and where it stands, so that a change in what is above it, or in the
+  // width of the window, does not move it.
+  let steady = null;
+  function rememberLine() {
+    const at = !paged && !pdf && firstCaret();
+    steady =
+      at && text.contains(at.startContainer)
+        ? { at, y: at.getBoundingClientRect().top, scroll: reading.scrollTop }
+        : null;
+  }
+  function holdLine() {
+    if (!steady || !text.contains(steady.at.startContainer)) return;
+    const by = steady.at.getBoundingClientRect().top - steady.y;
+    if (Math.abs(by) >= 1) reading.scrollTop += by;
+    if (held?.top === steady.scroll) held.top = reading.scrollTop;
+    steady.scroll = reading.scrollTop;
+  }
+  // Notes have changed, perhaps in a chapter above the line being read.
+  function repaint() {
+    rememberLine();
+    paint();
+    if (paged) {
+      if (!editing) returnToPage();
+    } else holdLine();
+  }
   const pictures = (nodes, wait = 1500) =>
     Promise.race([
       Promise.all(
@@ -1431,6 +1484,8 @@
     ).then(show);
   }
   function fillAfresh(data, sources, mine) {
+    // A note may have been opened on the old page while the new one was fetched.
+    endEdit();
     for (const node of noteNodes.values()) node.remove();
     noteNodes.clear();
     folded.clear();
@@ -1472,6 +1527,8 @@
   // Goes to the place asked for, in a chapter that is on the page.
   function arrive(data) {
     const part = partAt(data.index);
+    let go = null,
+      offset;
     chapter = data.index;
     held = null;
     if (paged) arrange();
@@ -1481,20 +1538,24 @@
     if (looked?.go) {
       // Finding has already gone to its match.
     } else if (data.search) showSearch(data.search, part);
-    else if (data.note) visit(data.note);
+    else if (data.note) go = () => visit(data.note);
     else if (data.fragment) {
       const target = Array.from(part.body.querySelectorAll("[id]")).find(
         (n) => n.id === data.fragment,
       );
-      if (target?.getClientRects().length) goTo(target, 0);
-      else goOffset(part, 0);
-    } else if (keep?.chapter === data.index && keep.from)
-      goTo(rangeAt(part, keep.from, keep.from + 1), 0);
-    else goOffset(part, data.offset || 0);
+      if (target?.getClientRects().length) go = () => goTo(target, 0);
+      else offset = 0;
+    } else if (keep?.chapter === data.index && keep.from) {
+      const line = rangeAt(part, keep.from, keep.from + 1);
+      go = () => goTo(line, 0);
+    } else offset = data.offset || 0;
+    if (offset !== undefined) go = () => goOffset(part, offset);
+    go?.();
     keep = null;
-    held = { index: data.index, top: reading.scrollTop };
+    held = { index: data.index, top: reading.scrollTop, offset, go };
     buildToc();
     arrange();
+    rememberLine();
     askFinds();
     // Turned to by hand with the bar open.
     if (findOpen() && !looked?.go) record(false);
@@ -1547,7 +1608,12 @@
     gatherFinds();
     // What is being read stays where it is when a chapter is put in above it.
     if (before) reading.scrollTop += still.getBoundingClientRect().top - was;
-    if (atHeld) held.top = reading.scrollTop;
+    if (atHeld) {
+      // Near the end of a chapter there may only now be text enough to go all the way.
+      if (!before) held.go?.();
+      held.top = reading.scrollTop;
+    }
+    rememberLine();
     askFinds();
   }
   function command(name) {
@@ -1706,10 +1772,13 @@
   });
   reading.addEventListener("scroll", () => {
     // In pages only turning moves the page; a selection dragged to the edge does not.
-    if (paged && reading.scrollLeft !== sheet.page * sheet.view) {
+    if (paged && (reading.scrollLeft !== sheet.page * sheet.view || reading.scrollTop)) {
       reading.scrollLeft = sheet.page * sheet.view;
+      reading.scrollTop = 0;
       return;
     }
+    if (held && held.top !== reading.scrollTop) held = null;
+    if (steady && steady.scroll !== reading.scrollTop) steady = null;
     fill();
     if (!footnote.hidden && footnoteFor) {
       const box = footnoteFor.getBoundingClientRect();
@@ -1720,7 +1789,10 @@
     else hideTools();
     clearTimeout(saveTimer);
     const passing = glancing();
-    saveTimer = setTimeout(() => record(passing), 120);
+    saveTimer = setTimeout(() => {
+      record(passing);
+      rememberLine();
+    }, 120);
     if (find.drawn !== null && Math.abs(reading.scrollTop - find.drawn) > innerHeight) drawFinds();
   });
   // Pages turn once for each swipe or notch of the wheel, however long it coasts.
@@ -1963,7 +2035,7 @@
         selection = null;
         getSelection().removeAllRanges();
         hideTools();
-        paint();
+        repaint();
         beginEdit(data.id);
       } else if (!editing) {
         if (data.id && selection) {
@@ -1971,8 +2043,8 @@
           getSelection().removeAllRanges();
           hideTools();
         }
-        paint();
-      } else paint();
+        repaint();
+      } else repaint();
       updateList();
     },
     error(message) {
