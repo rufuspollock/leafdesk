@@ -589,7 +589,10 @@ pub fn capture_as(
     initialize(root)?;
     let doc = match file {
         Some(path) => {
-            let name = path.file_name().context("File name is missing")?.to_string_lossy();
+            let name = path
+                .file_name()
+                .context("File name is missing")?
+                .to_string_lossy();
             let ext = extension(&name).context("Choose an EPUB, PDF or Markdown file")?;
             ensure!(
                 fs::metadata(path)?.len() <= LIMIT,

@@ -153,12 +153,7 @@ impl Reader {
         }
         self.show_found(cx);
     }
-    pub(super) fn find_text(
-        &mut self,
-        query: String,
-        from: (usize, u32),
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn find_text(&mut self, query: String, from: (usize, u32), cx: &mut Context<Self>) {
         if self.find.open {
             self.find.from = from;
             self.find.query = query;

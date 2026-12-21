@@ -15,8 +15,8 @@ use crate::ui::{Skin, count, hsl, tilde};
 use field::{QueryEvent, QueryField};
 use gpui::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
-    FontWeight, KeyBinding, PathPromptOptions, ScrollHandle, ScrollStrategy, SharedString, Stateful, Task,
-    UniformListScrollHandle, Window, actions, div, point, prelude::*, px, relative,
+    FontWeight, KeyBinding, PathPromptOptions, ScrollHandle, ScrollStrategy, SharedString,
+    Stateful, Task, UniformListScrollHandle, Window, actions, div, point, prelude::*, px, relative,
     rgb, uniform_list,
 };
 use index::SearchHit;

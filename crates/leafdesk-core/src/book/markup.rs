@@ -91,6 +91,7 @@ pub fn clean(
         title,
         html,
         text,
+        continued: false,
     }
 }
 

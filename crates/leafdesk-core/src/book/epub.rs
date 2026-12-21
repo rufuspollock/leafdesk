@@ -5,9 +5,6 @@ use std::io::Read;
 use zip::ZipArchive;
 
 type Archive = ZipArchive<File>;
-/// Ends the title of a file that carries on the chapter before it. The reading page
-/// (src/reader/page.js) takes it off to list a chapter's notes together.
-const CONTINUED: &str = " (continued)";
 const ENTRY_LIMIT: u64 = 32 * 1024 * 1024;
 const BOOK_LIMIT: usize = 256 * 1024 * 1024;
 
@@ -85,7 +82,7 @@ pub fn cover_metadata(path: &Path) -> Result<(Option<Vec<u8>>, Vec<String>)> {
         .collect();
     Ok((cover, ids))
 }
-pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)> {
+pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>, Vec<Entry>)> {
     let mut archive =
         ZipArchive::new(File::open(path)?).context("This file is not a readable EPUB archive")?;
     let (package, opf) = package_document(&mut archive)?;
@@ -117,7 +114,8 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)>
             ))
         })
         .collect();
-    let titles = nav_titles(&mut archive, &items);
+    let links = contents(&mut archive, &items);
+    let titles = file_titles(&links);
     let mut inset = HashSet::new();
     for item in items.values().filter(|i| i.kind == "text/css") {
         if let Ok(data) = bytes(&mut archive, &item.path, ENTRY_LIMIT) {
@@ -164,12 +162,33 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)>
         );
         chapters.push(chapter);
     }
-    name_untitled(&mut chapters, !titles.is_empty(), &title);
+    // Contents that name one file, or few of those with a heading, are no guide to the book.
+    let named = chapters.iter().filter(|c| !c.title.is_empty()).count();
+    let useful = titles.len() > 1 && titles.len() * 2 >= named;
+    name_untitled(&mut chapters, useful, &title);
     // A package can begin with blank separators or non-text cover markup. Keep these out
     // of the opening spread, while retaining actual illustrations when available.
     if images {
         chapters.retain(|c| !c.text.trim().is_empty() || c.html.contains("<img "));
     }
+    let places: HashMap<&str, usize> = chapters
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, c)| (c.id.as_str(), i))
+        .collect();
+    let entries = links
+        .into_iter()
+        .filter(|_| useful)
+        .filter_map(|link| {
+            Some(Entry {
+                chapter: *places.get(link.path.as_str())?,
+                title: link.title,
+                fragment: link.fragment,
+                depth: link.depth,
+            })
+        })
+        .collect();
     Ok((
         if title.is_empty() {
             file_title(path)
@@ -178,24 +197,28 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>)>
         },
         author,
         chapters,
+        entries,
     ))
 }
 
 /// Names the chapters that have neither an entry in the book's contents nor a heading. Tools
 /// such as calibre cut a long chapter into several files and list only the first, so a file
-/// after a named one continues it; one before them all is the book's front matter. The file's
-/// own name ("index split 048") is the last resort, for a book with no contents at all.
+/// after a named one continues it; one before them all is the book's front matter. A book
+/// whose contents say nothing gets plain numbers, never a file name ("index split 048").
 fn name_untitled(chapters: &mut [Chapter], has_contents: bool, book: &str) {
     let mut current: Option<String> = None;
-    for chapter in chapters {
+    for (i, chapter) in chapters.iter_mut().enumerate() {
         if !chapter.title.is_empty() {
             current = Some(chapter.title.clone());
             continue;
         }
         chapter.title = match &current {
-            Some(title) if has_contents => format!("{title}{CONTINUED}"),
+            Some(title) if has_contents => {
+                chapter.continued = true;
+                title.clone()
+            }
             None if has_contents && !book.is_empty() => book.to_owned(),
-            _ => file_title(Path::new(&chapter.id)),
+            _ => format!("Section {}", i + 1),
         };
     }
 }
@@ -215,7 +238,13 @@ pub fn inset_classes(css: &str) -> HashSet<String> {
             .filter_map(|d| d.split_once(':'))
             .map(|(k, v)| (k.trim(), v.trim()))
             .collect();
-        let value = |key: &str| declarations.iter().rev().find(|(k, _)| *k == key).map(|(_, v)| *v);
+        let value = |key: &str| {
+            declarations
+                .iter()
+                .rev()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| *v)
+        };
         if value("text-align").is_some_and(|v| v.starts_with("center") || v.starts_with("right")) {
             continue;
         }
@@ -236,12 +265,16 @@ pub fn inset_classes(css: &str) -> HashSet<String> {
         }
         for selector in selectors.split(',') {
             let selector = selector.trim();
-            let class = selector
-                .strip_prefix('.')
-                .or_else(|| selector.strip_prefix("p.").or_else(|| selector.strip_prefix("div.")));
+            let class = selector.strip_prefix('.').or_else(|| {
+                selector
+                    .strip_prefix("p.")
+                    .or_else(|| selector.strip_prefix("div."))
+            });
             if let Some(class) = class
                 && !class.is_empty()
-                && class.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+                && class
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
             {
                 found.insert(class.to_owned());
             }
@@ -255,7 +288,9 @@ fn strip_comments(css: &str) -> String {
     let mut rest = css;
     while let Some(start) = rest.find("/*") {
         out.push_str(&rest[..start]);
-        rest = rest[start + 2..].find("*/").map_or("", |end| &rest[start + 2 + end + 2..]);
+        rest = rest[start + 2..]
+            .find("*/")
+            .map_or("", |end| &rest[start + 2 + end + 2..]);
     }
     out.push_str(rest);
     out
@@ -264,7 +299,10 @@ fn strip_comments(css: &str) -> String {
 /// A left margin wide enough to read as set in: about an em and a half or more.
 fn indents(value: &str) -> bool {
     let value = value.trim_end_matches("!important").trim();
-    let number: String = value.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    let number: String = value
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
     let Ok(n) = number.parse::<f32>() else {
         return false;
     };
@@ -276,25 +314,64 @@ fn indents(value: &str) -> bool {
     }
 }
 
-fn nav_titles(archive: &mut Archive, items: &HashMap<&str, Item>) -> HashMap<String, String> {
-    let mut titles = HashMap::new();
+/// A line of the contents as the book gives it, before its file is matched to a chapter.
+struct Link {
+    title: String,
+    path: String,
+    fragment: String,
+    depth: usize,
+}
+
+/// The book's table of contents, from the EPUB 3 navigation page or the older NCX file.
+fn contents(archive: &mut Archive, items: &HashMap<&str, Item>) -> Vec<Link> {
+    let words = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut found = Vec::new();
     if let Some(nav) = items
         .values()
         .find(|i| i.properties.split_whitespace().any(|p| p == "nav"))
         && let Ok(data) = bytes(archive, &nav.path, ENTRY_LIMIT)
     {
         let doc = scraper::Html::parse_document(&String::from_utf8_lossy(&data));
-        let links = scraper::Selector::parse("nav a[href]").unwrap();
-        for link in doc.select(&links) {
-            if let Some((path, _)) =
-                markup::target(&nav.path, link.value().attr("href").unwrap_or(""))
-            {
-                let name = link.text().collect::<String>().trim().to_owned();
-                if !name.is_empty() {
-                    titles.entry(path).or_insert(name);
-                }
+        let any = scraper::Selector::parse("nav").unwrap();
+        let line = scraper::Selector::parse("li").unwrap();
+        let link = scraper::Selector::parse("a[href]").unwrap();
+        // The page may also hold a list of printed pages and of landmarks.
+        let toc = doc
+            .select(&any)
+            .find(|n| {
+                n.value()
+                    .attr("epub:type")
+                    .is_some_and(|t| t.split_whitespace().any(|t| t == "toc"))
+            })
+            .or_else(|| doc.select(&any).next());
+        for li in toc.iter().flat_map(|nav| nav.select(&line)) {
+            // A part may be a bare name; it then opens where its first chapter does.
+            let label = li
+                .children()
+                .filter_map(scraper::ElementRef::wrap)
+                .find(|e| !matches!(e.value().name(), "ol" | "ul"));
+            let (Some(label), Some(first)) = (label, li.select(&link).next()) else {
+                continue;
+            };
+            let title = words(label.text().collect());
+            let target = markup::target(&nav.path, first.value().attr("href").unwrap_or(""));
+            if let (Some((path, fragment)), false) = (target, title.is_empty()) {
+                let depth = li
+                    .ancestors()
+                    .filter_map(scraper::ElementRef::wrap)
+                    .filter(|e| e.value().name() == "li")
+                    .count();
+                found.push(Link {
+                    title,
+                    path,
+                    fragment,
+                    depth,
+                });
             }
         }
+    }
+    if !found.is_empty() {
+        return found;
     }
     if let Some(ncx) = items
         .values()
@@ -303,21 +380,49 @@ fn nav_titles(archive: &mut Archive, items: &HashMap<&str, Item>) -> HashMap<Str
         && let Ok(doc) = xml(std::str::from_utf8(&data).unwrap_or_default())
     {
         for point in doc.descendants().filter(|n| n.has_tag_name("navPoint")) {
-            let href = point
+            let target = point
                 .children()
                 .find(|n| n.has_tag_name("content"))
-                .and_then(|n| n.attribute("src"));
-            let label = point
+                .and_then(|n| n.attribute("src"))
+                .and_then(|h| markup::target(&ncx.path, h));
+            let title = point
                 .children()
                 .find(|n| n.has_tag_name("navLabel"))
                 .and_then(|n| n.descendants().find(|n| n.has_tag_name("text")))
-                .and_then(|n| n.text());
-            if let (Some((path, _)), Some(label)) =
-                (href.and_then(|h| markup::target(&ncx.path, h)), label)
-            {
-                titles
-                    .entry(path)
-                    .or_insert_with(|| label.trim().to_owned());
+                .and_then(|n| n.text())
+                .map(|t| words(t.to_owned()))
+                .filter(|t| !t.is_empty());
+            if let (Some((path, fragment)), Some(title)) = (target, title) {
+                found.push(Link {
+                    title,
+                    path,
+                    fragment,
+                    depth: point
+                        .ancestors()
+                        .skip(1)
+                        .filter(|n| n.has_tag_name("navPoint"))
+                        .count(),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// What each file is called: its first entry in the contents. Two entries for the top of one
+/// file ("PART ONE", "Dawns and Ends") are a number and a name, and are read together.
+fn file_titles(links: &[Link]) -> HashMap<String, String> {
+    let mut titles: HashMap<String, String> = HashMap::new();
+    for (i, link) in links.iter().enumerate() {
+        let paired = i > 0
+            && links[i - 1].path == link.path
+            && links[i - 1].fragment.is_empty()
+            && link.fragment.is_empty();
+        match titles.get_mut(&link.path) {
+            Some(title) if paired => *title = format!("{title}: {}", link.title),
+            Some(_) => {}
+            None => {
+                titles.insert(link.path.clone(), link.title.clone());
             }
         }
     }

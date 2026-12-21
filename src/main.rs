@@ -574,12 +574,12 @@ impl Render for Desk {
                     this.home(w, cx)
                 }))
                 .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
-                .on_action(cx.listener(|this, _: &FindInBook, w, cx| {
-                    this.find_in_book("find", w, cx)
-                }))
-                .on_action(cx.listener(|this, _: &FindNext, w, cx| {
-                    this.find_in_book("findnext", w, cx)
-                }))
+                .on_action(
+                    cx.listener(|this, _: &FindInBook, w, cx| this.find_in_book("find", w, cx)),
+                )
+                .on_action(
+                    cx.listener(|this, _: &FindNext, w, cx| this.find_in_book("findnext", w, cx)),
+                )
                 .on_action(cx.listener(|this, _: &FindPrevious, w, cx| {
                     this.find_in_book("findprevious", w, cx)
                 }))

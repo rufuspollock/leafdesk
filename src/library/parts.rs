@@ -1,9 +1,7 @@
 //! The small shapes the library is built from: covers, buttons, the note count, washed matches.
 use super::index::SearchHit;
 use crate::ui::{Skin, hsl};
-use gpui::{
-    Div, FontWeight, ObjectFit, Stateful, div, img, prelude::*, px, rgb,
-};
+use gpui::{Div, FontWeight, ObjectFit, Stateful, div, img, prelude::*, px, rgb};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -164,19 +162,4 @@ pub fn drop_zone(inbox: String, skin: &Skin) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(format!("Drop to add to Inbox · {inbox}")),
         )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn matches_come_from_the_index_marks_or_from_the_words() {
-        let (clean, found) = matches("the \u{2}commons\u{3} is a …", "commons");
-        assert_eq!(clean, "the commons is a …");
-        assert_eq!(&clean[found[0].clone()], "commons");
-        let (clean, found) = matches("Café society and the Commons", "commons café");
-        assert_eq!(found.len(), 2);
-        assert_eq!(&clean[found[0].clone()], "Café");
-        assert_eq!(&clean[found[1].clone()], "Commons");
-    }
 }

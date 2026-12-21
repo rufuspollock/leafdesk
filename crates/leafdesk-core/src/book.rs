@@ -24,6 +24,20 @@ pub struct Book {
     pub chapters: Vec<Chapter>,
     pub id: String,
     pub format: String,
+    /// The book's own table of contents. Empty when it has none worth using, and the chapters
+    /// stand in for it.
+    pub contents: Vec<Entry>,
+}
+
+/// A line of the book's table of contents.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Entry {
+    pub title: String,
+    /// Which chapter it opens, and where in it when not at the top.
+    pub chapter: usize,
+    pub fragment: String,
+    /// How far in it is set: 0 for a part, 1 for a chapter of that part.
+    pub depth: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +46,8 @@ pub struct Chapter {
     pub title: String,
     pub html: String,
     pub text: String,
+    /// A file that carries on the chapter before it, whose title it shares.
+    pub continued: bool,
 }
 
 pub fn load(path: &Path) -> Result<Book> {
@@ -60,13 +76,15 @@ fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {
         .canonicalize()
         .with_context(|| format!("Cannot open {}", path.display()))?;
     let ext = extension(&path);
+    let mut contents = Vec::new();
     let (format, title, author, chapters) = if path.is_dir() {
         let (title, author, chapters) = markdown::folder(&path, images)?;
         ("Markdown", title, author, chapters)
     } else {
         match ext.as_str() {
             "epub" => {
-                let (title, author, chapters) = epub::read(&path, images)?;
+                let (title, author, chapters, entries) = epub::read(&path, images)?;
+                contents = entries;
                 ("EPUB", title, author, chapters)
             }
             "md" | "markdown" | "mdown" => {
@@ -101,6 +119,7 @@ fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {
         chapters,
         id: format!("{:x}", digest.finalize()),
         format: format.to_owned(),
+        contents,
     })
 }
 

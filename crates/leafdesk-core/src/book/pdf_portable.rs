@@ -59,6 +59,7 @@ pub fn read(path: &Path, _extract_text: bool) -> Result<(String, String, Vec<Cha
                 title: format!("Page {}", i + 1),
                 text,
                 html,
+                continued: false,
             }
         })
         .collect();

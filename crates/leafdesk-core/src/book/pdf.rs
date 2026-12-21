@@ -60,6 +60,7 @@ pub fn read(path: &Path, extract_text: bool) -> Result<(String, String, Vec<Chap
                 title: format!("Page {}", page.label),
                 html,
                 text: page.text,
+                continued: false,
             }
         })
         .collect();

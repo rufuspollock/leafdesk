@@ -369,13 +369,13 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
 fn lock(page: &Path) -> Result<File> {
     // The lock keeps the name it had for JSON sidecars, which libraries already ignore.
     let name = page.file_name().unwrap_or_default().to_string_lossy();
-    let stem = name.strip_suffix(crate::notes::SUFFIX).unwrap_or(
-        if name == crate::notes::FOLDER_FILE {
-            ""
-        } else {
-            &name
-        },
-    );
+    let stem =
+        name.strip_suffix(crate::notes::SUFFIX)
+            .unwrap_or(if name == crate::notes::FOLDER_FILE {
+                ""
+            } else {
+                &name
+            });
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -405,8 +405,7 @@ pub fn date_notes(
             continue;
         }
         let _lock = lock(&page)?;
-        let (text, count) =
-            crate::notes::with_dates(&std::fs::read_to_string(&locators)?, dates);
+        let (text, count) = crate::notes::with_dates(&std::fs::read_to_string(&locators)?, dates);
         crate::notes::replace(&locators, &text)?;
         dated += count;
     }
@@ -544,10 +543,7 @@ mod tests {
             [Some("2026-01-02T03:04:05Z"), Some("2025-05-06T07:08:09Z")]
         );
         assert_eq!(again.notes[1].body, state.notes[1].body);
-        assert_eq!(
-            std::fs::read_to_string(sidecar_path(&book)).unwrap(),
-            page
-        );
+        assert_eq!(std::fs::read_to_string(sidecar_path(&book)).unwrap(), page);
         // Dating a file writes what a save would have written.
         let locators = crate::notes::locator_path(&sidecar_path(&book));
         let before = std::fs::read_to_string(&locators).unwrap();

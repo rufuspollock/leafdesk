@@ -18,6 +18,8 @@
   let chapter = 0,
     ids = [],
     titles = [],
+    continued = [], // files that carry on the chapter before them
+    contents = [], // the book's own table of contents
     notes = [],
     selection = null,
     marked = null, // the highlight the tools are open on
@@ -710,18 +712,41 @@
     post({ action: "rails", toc: name === "toc", aa: name === "aa", notes: name === "notes" });
   }
   function buildToc() {
+    // The book's own contents. A book without any lists its chapters, numbered as we count them.
+    const lines = contents.length
+      ? contents
+      : titles
+          .map((title, index) => ({ title, chapter: index, number: index + 1 }))
+          .filter((line) => !continued[line.chapter]);
+    const here = lines.findLastIndex((line) => line.chapter <= chapter);
+    // Of several lines for this chapter, the first stands for it.
+    const current = lines.findIndex((line) => line.chapter === lines[here]?.chapter);
     $("toc").replaceChildren(
-      ...titles.map((title, index) => {
+      ...lines.map((line, index) => {
         const b = element("button");
-        b.setAttribute("aria-current", String(chapter === index));
-        b.append(element("span", String(index + 1), "num"), element("span", title));
+        b.setAttribute("aria-current", String(index === current));
+        if (line.number) b.append(element("span", String(line.number), "num"));
+        else b.className = "own";
+        b.style.setProperty("--depth", Math.min(line.depth || 0, 4));
+        b.append(element("span", line.title));
         b.onclick = () => {
           showPanel(null);
-          requestChapter(index);
+          requestChapter(line.chapter, line.fragment ? { fragment: line.fragment } : {});
         };
         return b;
       }),
     );
+  }
+  // What stands over a chapter's title: the part it belongs to, or, in a book with no contents
+  // of its own, its number.
+  function eyebrow(index) {
+    if (!contents.length) return ids.length > 1 ? "Chapter " + (index + 1) + " of " + ids.length : "";
+    const at = contents.findIndex((line) => line.chapter === index);
+    if (at < 0) return "";
+    const part = contents
+      .slice(0, at)
+      .findLast((line) => line.depth < contents[at].depth);
+    return part?.title || "";
   }
   // "Sunday, 22 November 2026", by the reader's own clock.
   const longDate = new Intl.DateTimeFormat("en-GB", {
@@ -740,8 +765,7 @@
     const list = $("notesList");
     if (list.hidden) return;
     list.replaceChildren(
-      element("h2", notes.length === 1 ? "1 note" : notes.length + " notes"),
-      element("div", savedWhere, "where"),
+      element("h2", "Highlights & Notes"),
     );
     if (!notes.length)
       list.append(
@@ -758,8 +782,7 @@
       const item = element("button", undefined, "item");
       const idx = ids.indexOf(note.chapter);
       // A chapter is named once, above its notes, even when the book cuts it into files.
-      const name =
-        titles[idx]?.replace(/ \(continued\)$/, "") || "Chapter no longer in the book";
+      const name = titles[idx] || "Chapter no longer in the book";
       if (name !== under) list.append(element("div", name, "chapter"));
       under = name;
       const quote = element("div", undefined, "quote");
@@ -776,6 +799,7 @@
       };
       list.append(item);
     }
+    list.append(element("div", savedWhere, "where"));
   }
   let savedWhere = "";
   function visit(id) {
@@ -1090,8 +1114,9 @@
     folded.clear();
     chapter = data.index;
     $("chapterTitle").textContent = titles[chapter];
-    $("chapterNumber").textContent = "Chapter " + (chapter + 1) + " of " + ids.length;
-    $("chapterNumber").hidden = ids.length < 2;
+    $("chapterNumber").textContent = eyebrow(chapter);
+    $("chapterNumber").hidden = !$("chapterNumber").textContent || continued[chapter];
+    $("chapterTitle").hidden = !!continued[chapter];
     if (data.error) text.textContent = data.error;
     else text.innerHTML = data.html;
     const sheet = text.querySelector(".pdf-sheet");
@@ -1107,7 +1132,7 @@
         if (natural > 0) word.style.transform = "scaleX(" + (Number(word.dataset.width) * width / natural) + ")";
       });
     }
-    if (!pdf) opening(titles[chapter]);
+    if (!pdf && !continued[chapter]) opening(titles[chapter]);
     for (const a of text.querySelectorAll("a[data-fragment]"))
       if (maybeNote(a)) a.classList.add("note-call");
     hideFootnote();
@@ -1448,6 +1473,8 @@
       applySize(data.size || 18);
       ids = data.ids;
       titles = data.titles;
+      continued = data.continued || [];
+      contents = data.contents || [];
       notes = data.notes;
       savedLine = data.savedLine || "";
       savedWhere = data.savedWhere || "";

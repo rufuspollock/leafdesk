@@ -27,7 +27,15 @@ impl Apple {
         .unwrap();
         Self { dir: dir.into() }
     }
-    fn book(&self, asset: &str, title: &str, author: &str, epub_id: &str, path: &Path, store: &str) {
+    fn book(
+        &self,
+        asset: &str,
+        title: &str,
+        author: &str,
+        epub_id: &str,
+        path: &Path,
+        store: &str,
+    ) {
         Connection::open(self.dir.join("BKLibrary/BKLibrary-1-1.sqlite"))
             .unwrap()
             .execute(
@@ -41,7 +49,17 @@ impl Apple {
         self.row(asset, uuid, cfi, text, "", note, 2, false);
     }
     #[allow(clippy::too_many_arguments)]
-    fn row(&self, asset: &str, uuid: &str, cfi: &str, text: &str, context: &str, note: &str, kind: i64, deleted: bool) {
+    fn row(
+        &self,
+        asset: &str,
+        uuid: &str,
+        cfi: &str,
+        text: &str,
+        context: &str,
+        note: &str,
+        kind: i64,
+        deleted: bool,
+    ) {
         Connection::open(self.dir.join("AEAnnotation/AEAnnotation_v1_local.sqlite"))
             .unwrap()
             .execute(
@@ -109,9 +127,15 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 #[test]
 fn isbns_and_titles_normalise() {
-    assert_eq!(isbn13("urn:isbn:978-0-8348-2108-8").as_deref(), Some("9780834821088"));
+    assert_eq!(
+        isbn13("urn:isbn:978-0-8348-2108-8").as_deref(),
+        Some("9780834821088")
+    );
     assert_eq!(isbn13("0834821087").as_deref(), Some("9780834821088"));
-    assert_eq!(isbn13("ISBN: 978-0-8348-2108-8").as_deref(), Some("9780834821088"));
+    assert_eq!(
+        isbn13("ISBN: 978-0-8348-2108-8").as_deref(),
+        Some("9780834821088")
+    );
     assert_eq!(isbn13("9780834821089"), None, "wrong check digit");
     assert_eq!(isbn13("5704413"), None);
     assert_eq!(isbn13("e6f602ba-0df5-4c50-b3a6-f7c0f866dccc"), None);
@@ -126,11 +150,20 @@ fn isbns_and_titles_normalise() {
 #[test]
 fn cfi_names_the_chapter() {
     let p = Package {
-        spine: vec![("a".into(), "OEBPS/a.xhtml".into()), ("b".into(), "OEBPS/b.xhtml".into())],
+        spine: vec![
+            ("a".into(), "OEBPS/a.xhtml".into()),
+            ("b".into(), "OEBPS/b.xhtml".into()),
+        ],
         isbns: vec![],
     };
-    assert_eq!(cfi_chapter("epubcfi(/6/4[b]!/4/2,/1:0,/1:5)", &p).as_deref(), Some("OEBPS/b.xhtml"));
-    assert_eq!(cfi_chapter("epubcfi(/6/2!/4/2,/1:0,/1:5)", &p).as_deref(), Some("OEBPS/a.xhtml"));
+    assert_eq!(
+        cfi_chapter("epubcfi(/6/4[b]!/4/2,/1:0,/1:5)", &p).as_deref(),
+        Some("OEBPS/b.xhtml")
+    );
+    assert_eq!(
+        cfi_chapter("epubcfi(/6/2!/4/2,/1:0,/1:5)", &p).as_deref(),
+        Some("OEBPS/a.xhtml")
+    );
     assert_eq!(cfi_chapter("nonsense", &p), None);
 }
 
@@ -148,7 +181,13 @@ fn packing_is_the_same_bytes_each_time() {
     );
 }
 
-fn record(stem: &str, title: &str, authors: &[&str], isbn: &str, attachment: Option<&str>) -> Record {
+fn record(
+    stem: &str,
+    title: &str,
+    authors: &[&str],
+    isbn: &str,
+    attachment: Option<&str>,
+) -> Record {
     Record {
         stem: stem.into(),
         title: title.into(),
@@ -173,11 +212,35 @@ fn work(title: &str, author: &str) -> Work {
 #[test]
 fn matching_guesses_well_and_not_too_far() {
     let library = vec![
-        record("gift", "The Gift: How the Creative Spirit Transforms the World", &["Lewis Hyde"], "", Some("gift.epub")),
-        record("ses", "Sex, Ecology, Spirituality The Spirit of Evolution, Second Edition.", &["Ken Wilber"], "978-0-8348-2108-8", Some("ses.epub")),
-        record("china", "China: A New History", &["John King Fairbank"], "", Some("china.pdf")),
+        record(
+            "gift",
+            "The Gift: How the Creative Spirit Transforms the World",
+            &["Lewis Hyde"],
+            "",
+            Some("gift.epub"),
+        ),
+        record(
+            "ses",
+            "Sex, Ecology, Spirituality The Spirit of Evolution, Second Edition.",
+            &["Ken Wilber"],
+            "978-0-8348-2108-8",
+            Some("ses.epub"),
+        ),
+        record(
+            "china",
+            "China: A New History",
+            &["John King Fairbank"],
+            "",
+            Some("china.pdf"),
+        ),
         record("chinatown", "Chinatown", &[], "", None),
-        record("kennedy", "Profiles in Courage", &["John F. Kennedy"], "", None),
+        record(
+            "kennedy",
+            "Profiles in Courage",
+            &["John F. Kennedy"],
+            "",
+            None,
+        ),
         record("quakers", "The Quakers", &[], "", None),
     ];
     let stem = |w: &Work, isbns: &[&str]| {
@@ -186,7 +249,13 @@ fn matching_guesses_well_and_not_too_far() {
     };
     // A shorter main title and an author in common, whatever the order of the name.
     assert_eq!(
-        stem(&work("The Gift: Creativity and the Artist in the Modern World", "Hyde, Lewis"), &[]),
+        stem(
+            &work(
+                "The Gift: Creativity and the Artist in the Modern World",
+                "Hyde, Lewis"
+            ),
+            &[]
+        ),
         Some(("gift".into(), Via::Title))
     );
     // ISBN first.
@@ -199,10 +268,16 @@ fn matching_guesses_well_and_not_too_far() {
     assert_eq!(stem(&work("Profiles", "Ken Wilber"), &[]), None);
     // No word-prefix inside a word.
     assert_eq!(stem(&work("China", ""), &[]), None);
-    assert_eq!(author_words("Thoreau, Henry; Shanley, J. Lyndon"), HashSet::from(["thoreau".into(), "shanley".into()]));
+    assert_eq!(
+        author_words("Thoreau, Henry; Shanley, J. Lyndon"),
+        HashSet::from(["thoreau".into(), "shanley".into()])
+    );
     assert_eq!(author_words("Ken Wilber"), HashSet::from(["wilber".into()]));
     // No author anywhere: only the whole title, of two words or more.
-    assert_eq!(stem(&work("The Quakers", "UnknownAuthor"), &[]), Some(("quakers".into(), Via::Title)));
+    assert_eq!(
+        stem(&work("The Quakers", "UnknownAuthor"), &[]),
+        Some(("quakers".into(), Via::Title))
+    );
 }
 
 /// The library folder and the data folder of a small Apple Books.
@@ -219,7 +294,12 @@ fn setup() -> Setup {
     let apple = Apple::new(&tmp.path().join("apple"));
     let books = tmp.path().join("books");
     fs::create_dir_all(&books).unwrap();
-    Setup { root, apple, books, _tmp: tmp }
+    Setup {
+        root,
+        apple,
+        books,
+        _tmp: tmp,
+    }
 }
 fn run_import(s: &Setup) -> Report {
     let source = read(&s.apple.dir).unwrap();
@@ -236,7 +316,9 @@ fn only_record(root: &Path) -> PathBuf {
         .unwrap()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "md") && !p.to_string_lossy().ends_with(".notes.md"))
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == "md") && !p.to_string_lossy().ends_with(".notes.md")
+        })
         .collect();
     assert_eq!(found.len(), 1, "{found:?}");
     found[0].clone()
@@ -252,11 +334,33 @@ fn a_book_the_library_lacks_comes_in_with_its_highlights_once() {
     let s = setup();
     let book = s.books.join("Garden.epub");
     unpacked(&book, "The Garden", "9780000000002", &GARDEN);
-    s.apple.book("A1", "The Garden", "Ann Gardener", "x-1", &book, "");
-    s.apple.highlight("A1", "U1", "epubcfi(/6/2[c0]!/4/2,/1:21,/1:66)", "a slow argument with the weather", "Lovely.");
+    s.apple
+        .book("A1", "The Garden", "Ann Gardener", "x-1", &book, "");
+    s.apple.highlight(
+        "A1",
+        "U1",
+        "epubcfi(/6/2[c0]!/4/2,/1:21,/1:66)",
+        "a slow argument with the weather",
+        "Lovely.",
+    );
     // A repeated phrase, told apart by the sentence around it.
-    s.apple.row("A1", "U2", "epubcfi(/6/4[c1]!/4/2,/1:0,/1:5)", "pale birches", "Again the pale birches stood by the gate.", "", 2, false);
-    s.apple.highlight("A1", "U3", "epubcfi(/6/4[c1]!/4/2,/1:0,/1:5)", "words that are not in the book", "Kept anyway.");
+    s.apple.row(
+        "A1",
+        "U2",
+        "epubcfi(/6/4[c1]!/4/2,/1:0,/1:5)",
+        "pale birches",
+        "Again the pale birches stood by the gate.",
+        "",
+        2,
+        false,
+    );
+    s.apple.highlight(
+        "A1",
+        "U3",
+        "epubcfi(/6/4[c1]!/4/2,/1:0,/1:5)",
+        "words that are not in the book",
+        "Kept anyway.",
+    );
     // Deleted rows, bookmarks and empty rows are left out.
     s.apple.row("A1", "U4", "", "deleted", "", "", 2, true);
     s.apple.row("A1", "U5", "", "", "", "", 2, false);
@@ -269,25 +373,56 @@ fn a_book_the_library_lacks_comes_in_with_its_highlights_once() {
     let record = only_record(&s.root);
     let text = fs::read_to_string(&record).unwrap();
     assert!(text.contains("apple_books: A1"), "{text}");
-    assert!(text.contains("isbn: '9780000000002'") || text.contains("isbn: \"9780000000002\"") || text.contains("isbn: 9780000000002"), "{text}");
-    assert!(text.contains("## Highlights from Apple Books\n\n> words that are not in the book\n\nKept anyway."), "{text}");
+    assert!(
+        text.contains("isbn: '9780000000002'")
+            || text.contains("isbn: \"9780000000002\"")
+            || text.contains("isbn: 9780000000002"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "## Highlights from Apple Books\n\n> words that are not in the book\n\nKept anyway."
+        ),
+        "{text}"
+    );
     let notes = notes_of(&record);
-    assert!(notes.contains("> a slow argument with the weather"), "{notes}");
+    assert!(
+        notes.contains("> a slow argument with the weather"),
+        "{notes}"
+    );
     assert!(notes.contains("Lovely."), "{notes}");
     // Offsets are those of the chapter text: the second "pale birches", not the first.
-    let file = s.root.join("files").join(record.with_extension("epub").file_name().unwrap());
+    let file = s
+        .root
+        .join("files")
+        .join(record.with_extension("epub").file_name().unwrap());
     let loaded = crate::book::load_for_search(&file).unwrap();
-    let shown: Vec<char> = crate::zotero::shown_text(&loaded.chapters[1].html).chars().collect();
-    let second = shown.iter().collect::<String>().rfind("pale birches").unwrap();
+    let shown: Vec<char> = crate::zotero::shown_text(&loaded.chapters[1].html)
+        .chars()
+        .collect();
+    let second = shown
+        .iter()
+        .collect::<String>()
+        .rfind("pale birches")
+        .unwrap();
     let second = shown.iter().collect::<String>()[..second].chars().count();
     let locators = locators_of(&record);
-    assert!(locators.contains(&format!("\"start\":{second},")), "{locators}");
-    assert!(locators.contains("\"chapter\":\"OEBPS/ch1.xhtml\""), "{locators}");
+    assert!(
+        locators.contains(&format!("\"start\":{second},")),
+        "{locators}"
+    );
+    assert!(
+        locators.contains("\"chapter\":\"OEBPS/ch1.xhtml\""),
+        "{locators}"
+    );
 
     // A second run changes nothing at all, and Apple's folder was never touched.
     let before = snapshot(&s.root);
     let again = run_import(&s);
-    assert_eq!((again.placed, again.quoted, again.added, again.earlier), (0, 0, 0, 3));
+    assert_eq!(
+        (again.placed, again.quoted, again.added, again.earlier),
+        (0, 0, 0, 3)
+    );
     assert_eq!(before, snapshot(&s.root));
     assert_eq!(apple_before, snapshot(&s.apple.dir));
 
@@ -305,7 +440,13 @@ fn a_book_the_library_lacks_comes_in_with_its_highlights_once() {
     run_import(&s);
     assert_eq!(only_record(&s.root), record);
     assert_eq!(notes_of(&record).matches("slow argument").count(), 1);
-    assert_eq!(fs::read_to_string(&record).unwrap().matches("Kept anyway.").count(), 1);
+    assert_eq!(
+        fs::read_to_string(&record)
+            .unwrap()
+            .matches("Kept anyway.")
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -313,18 +454,34 @@ fn deleted_notes_stay_deleted_and_new_highlights_come_alone() {
     let s = setup();
     let book = s.books.join("Garden.epub");
     unpacked(&book, "The Garden", "9780000000002", &GARDEN);
-    s.apple.book("A1", "The Garden", "Ann Gardener", "", &book, "");
-    s.apple.highlight("A1", "U1", "epubcfi(/6/2[c0]!/4)", "a slow argument with the weather", "");
+    s.apple
+        .book("A1", "The Garden", "Ann Gardener", "", &book, "");
+    s.apple.highlight(
+        "A1",
+        "U1",
+        "epubcfi(/6/2[c0]!/4)",
+        "a slow argument with the weather",
+        "",
+    );
     run_import(&s);
     let record = only_record(&s.root);
     // The reader removes the note in Leafdesk.
-    let file = s.root.join("files").join(record.with_extension("epub").file_name().unwrap());
+    let file = s
+        .root
+        .join("files")
+        .join(record.with_extension("epub").file_name().unwrap());
     let loaded = crate::book::load_for_search(&file).unwrap();
     let mut state = State::load(&loaded).unwrap();
     state.notes.clear();
     state.save(&loaded).unwrap();
     // A highlight made in Apple Books since.
-    s.apple.highlight("A1", "U2", "epubcfi(/6/4[c1]!/4)", "Later came the birches", "");
+    s.apple.highlight(
+        "A1",
+        "U2",
+        "epubcfi(/6/4[c1]!/4)",
+        "Later came the birches",
+        "",
+    );
     let report = run_import(&s);
     assert_eq!((report.placed, report.earlier), (1, 1));
     let notes = notes_of(&record);
@@ -342,9 +499,30 @@ fn a_book_already_in_the_library_gets_the_notes_beside_its_record() {
     pack(&book, &packed).unwrap();
     let mut extra = BTreeMap::new();
     extra.insert("isbn".into(), Value::String("978-0-00-000000-2".into()));
-    let existing = capture::capture_as(&s.root, &"f".repeat(64), "The Garden: A Novel", "zotero", Some(&packed), extra).unwrap();
-    s.apple.book("A1", "Garden", "Someone", "urn:isbn:9780000000002", &book, "");
-    s.apple.highlight("A1", "U1", "epubcfi(/6/2[c0]!/4)", "a slow argument with the weather", "Mine.");
+    let existing = capture::capture_as(
+        &s.root,
+        &"f".repeat(64),
+        "The Garden: A Novel",
+        "zotero",
+        Some(&packed),
+        extra,
+    )
+    .unwrap();
+    s.apple.book(
+        "A1",
+        "Garden",
+        "Someone",
+        "urn:isbn:9780000000002",
+        &book,
+        "",
+    );
+    s.apple.highlight(
+        "A1",
+        "U1",
+        "epubcfi(/6/2[c0]!/4)",
+        "a slow argument with the weather",
+        "Mine.",
+    );
     let report = run_import(&s);
     assert_eq!((report.matched, report.added, report.placed), (1, 0, 1));
     assert_eq!(only_record(&s.root), existing.record);
@@ -360,11 +538,21 @@ fn a_work_held_only_as_a_pdf_gets_apples_copy_as_a_further_file() {
     fs::create_dir_all(&sources).unwrap();
     let pdf_record = "---\ntype: leafdesk-source\nid: abc\ntitle: The Garden\nauthors:\n- Ann Gardener\nattachment: ../files/garden.pdf\n---\n\n# The Garden\n";
     fs::write(sources.join("the-garden-abc.md"), pdf_record).unwrap();
-    s.apple.book("A1", "The Garden", "Gardener, Ann", "", &book, "");
-    s.apple.highlight("A1", "U1", "epubcfi(/6/2[c0]!/4)", "a slow argument with the weather", "");
+    s.apple
+        .book("A1", "The Garden", "Gardener, Ann", "", &book, "");
+    s.apple.highlight(
+        "A1",
+        "U1",
+        "epubcfi(/6/2[c0]!/4)",
+        "a slow argument with the weather",
+        "",
+    );
     let report = run_import(&s);
     assert_eq!((report.added, report.placed), (1, 1));
-    assert_eq!(fs::read_to_string(sources.join("the-garden-abc.md")).unwrap(), pdf_record);
+    assert_eq!(
+        fs::read_to_string(sources.join("the-garden-abc.md")).unwrap(),
+        pdf_record
+    );
     let added: Vec<String> = fs::read_dir(&sources)
         .unwrap()
         .flatten()
@@ -372,7 +560,11 @@ fn a_work_held_only_as_a_pdf_gets_apples_copy_as_a_further_file() {
         .filter(|t| t.contains("apple_books: A1"))
         .collect();
     assert_eq!(added.len(), 1);
-    assert!(added[0].contains("edition_of: '[[the-garden-abc]]'"), "{}", added[0]);
+    assert!(
+        added[0].contains("edition_of: '[[the-garden-abc]]'"),
+        "{}",
+        added[0]
+    );
 }
 
 #[test]
@@ -386,17 +578,32 @@ fn a_protected_or_missing_book_gets_its_highlights_quoted_and_its_file_later() {
     )
     .unwrap();
     s.apple.book("A1", "Locked", "Ann Gardener", "", &book, "");
-    s.apple.highlight("A1", "U1", "epubcfi(/6/2[c0]!/4)", "a slow argument with the weather", "Note.");
+    s.apple.highlight(
+        "A1",
+        "U1",
+        "epubcfi(/6/2[c0]!/4)",
+        "a slow argument with the weather",
+        "Note.",
+    );
     let report = run_import(&s);
     assert_eq!(report.without_file.len(), 1);
     assert_eq!(report.quoted, 1);
     let record = only_record(&s.root);
     let text = fs::read_to_string(&record).unwrap();
     assert!(!text.contains("attachment:"), "{text}");
-    assert!(text.contains("> a slow argument with the weather\n\nNote."), "{text}");
+    assert!(
+        text.contains("> a slow argument with the weather\n\nNote."),
+        "{text}"
+    );
     // The book turns up unprotected, with a new highlight: same record, now with its file.
     fs::remove_file(book.join("META-INF/encryption.xml")).unwrap();
-    s.apple.highlight("A1", "U2", "epubcfi(/6/4[c1]!/4)", "Later came the birches", "");
+    s.apple.highlight(
+        "A1",
+        "U2",
+        "epubcfi(/6/4[c1]!/4)",
+        "Later came the birches",
+        "",
+    );
     let again = run_import(&s);
     assert_eq!(only_record(&s.root), record);
     assert_eq!(again.placed, 1);

@@ -6,12 +6,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
+mod find;
 #[cfg(target_os = "macos")]
 mod native;
 #[cfg(not(target_os = "macos"))]
 #[path = "reader/platform.rs"]
 mod native;
-mod find;
 mod shell;
 use native::Surface;
 pub(crate) use shell::FACES;
@@ -297,7 +297,9 @@ impl Reader {
                 Some(format!("Couldn’t render this page. {error:#}")),
             ),
         };
-        let find = self.find.shown(self.chapter, self.is_paper().then_some(&html));
+        let find = self
+            .find
+            .shown(self.chapter, self.is_paper().then_some(&html));
         json!({"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote,"find":find})
     }
     /// How far through the book, by length of text, and the minutes left in this chapter.
@@ -372,9 +374,10 @@ impl Reader {
                     .iter()
                     .map(|c| &c.title)
                     .collect::<Vec<_>>();
+                let continued: Vec<bool> = self.book.chapters.iter().map(|c| c.continued).collect();
                 let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
                 let (saved_line, saved_where) = self.saved_to();
-                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }

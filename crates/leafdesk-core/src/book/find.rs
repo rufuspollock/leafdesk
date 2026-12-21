@@ -19,7 +19,10 @@ fn is_accent(c: char) -> bool {
 /// Characters that take no part in a word: soft hyphens (PDFKit gives some as U+0002) and
 /// zero-width marks.
 fn is_unseen(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{2}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+    matches!(
+        c,
+        '\u{ad}' | '\u{2}' | '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}'
+    )
 }
 fn is_hyphen(c: char) -> bool {
     matches!(c, '-' | '\u{2010}' | '\u{2011}')
@@ -69,7 +72,11 @@ impl Folded {
             last = c;
             if c.is_ascii() {
                 folded.push(
-                    if c == '`' { '\'' } else { c.to_ascii_lowercase() },
+                    if c == '`' {
+                        '\''
+                    } else {
+                        c.to_ascii_lowercase()
+                    },
                     here,
                 );
                 continue;
@@ -238,23 +245,35 @@ mod tests {
 
     #[test]
     fn case_accents_quotes_and_ligatures_do_not_hide_a_match() {
-        assert_eq!(found("The Holon and the HOLON.", "holon"), ["Holon", "HOLON"]);
+        assert_eq!(
+            found("The Holon and the HOLON.", "holon"),
+            ["Holon", "HOLON"]
+        );
         assert_eq!(found("Kosmos, naïve, naive", "naïve"), ["naïve", "naive"]);
         assert_eq!(found("a decomposed cafe\u{301}.", "café"), ["cafe"]);
         assert_eq!(found("It’s “here”", "it's \"here\""), ["It’s “here”"]);
         assert_eq!(found("It's here", "it’s"), ["It's"]);
         assert_eq!(found("the ﬁnal eﬀort", "final"), ["ﬁnal"]);
         assert_eq!(found("the ﬁnal eﬀort", "effort"), ["eﬀort"]);
-        assert_eq!(found("Encyclopædia, Straße", "encyclopaedia"), ["Encyclopædia"]);
+        assert_eq!(
+            found("Encyclopædia, Straße", "encyclopaedia"),
+            ["Encyclopædia"]
+        );
         assert_eq!(found("Encyclopædia, Straße", "strasse"), ["Straße"]);
         assert_eq!(found("wait… what", "wait..."), ["wait…"]);
     }
 
     #[test]
     fn line_breaks_and_hyphens() {
-        assert_eq!(found("a slow\n  argument", "slow argument"), ["slow\n  argument"]);
+        assert_eq!(
+            found("a slow\n  argument", "slow argument"),
+            ["slow\n  argument"]
+        );
         assert_eq!(found("an argu-\nment here", "argument"), ["argu-\nment"]);
-        assert_eq!(found("an argu\u{ad}\nment", "argument"), ["argu\u{ad}\nment"]);
+        assert_eq!(
+            found("an argu\u{ad}\nment", "argument"),
+            ["argu\u{ad}\nment"]
+        );
         assert_eq!(found("hy\u{ad}phen", "hyphen"), ["hy\u{ad}phen"]);
         assert_eq!(
             found("self-\nesteem, self-esteem, self‑esteem", "self-esteem"),
@@ -306,7 +325,8 @@ mod tests {
 
     #[test]
     fn a_drawn_page_gives_back_its_words() {
-        let html = "<div class=\"pdf-sheet\" style=\"x\"><span>A&amp;B</span><span>&lt;c </span></div>";
+        let html =
+            "<div class=\"pdf-sheet\" style=\"x\"><span>A&amp;B</span><span>&lt;c </span></div>";
         assert_eq!(drawn_text(html), "A&B<c ");
     }
 }

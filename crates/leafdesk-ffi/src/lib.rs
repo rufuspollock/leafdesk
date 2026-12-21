@@ -177,7 +177,8 @@ mod tests {
         let sources = root.join("sources");
         std::fs::create_dir_all(&sources).unwrap();
         std::fs::create_dir_all(root.join("files")).unwrap();
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/garden.epub");
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/garden.epub");
         std::fs::copy(fixture, root.join("files/garden.epub")).unwrap();
         std::fs::write(
             sources.join("garden.md"),
@@ -201,7 +202,10 @@ mod tests {
         .unwrap();
         assert_eq!(library.index().unwrap(), 0);
         let all = library.all(50).unwrap();
-        let garden = all.iter().find(|w| w.title == "The Garden").expect("listed");
+        let garden = all
+            .iter()
+            .find(|w| w.title == "The Garden")
+            .expect("listed");
         assert_eq!(garden.notes, 1);
         assert_eq!(library.reading(6).unwrap().len(), 1);
 

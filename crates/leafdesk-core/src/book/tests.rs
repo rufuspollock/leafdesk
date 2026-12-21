@@ -30,15 +30,28 @@ fn a_file_the_contents_leaves_out_continues_the_chapter_before_it() {
                 .unwrap();
             zip.write_all(text.as_bytes()).unwrap();
         };
-        put("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#);
+        put(
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#,
+        );
         let (mut manifest, mut spine) = (String::new(), String::new());
         for i in 0..5 {
-            manifest += &format!(r#"<item id="p{i}" href="index_split_00{i}.html" media-type="application/xhtml+xml"/>"#);
+            manifest += &format!(
+                r#"<item id="p{i}" href="index_split_00{i}.html" media-type="application/xhtml+xml"/>"#
+            );
             spine += &format!(r#"<itemref idref="p{i}"/>"#);
             let heading = if i == 4 { "<h2>Index</h2>" } else { "" };
-            put(&format!("index_split_00{i}.html"), &format!("<html><body>{heading}<p>Part {i}.</p></body></html>"));
+            put(
+                &format!("index_split_00{i}.html"),
+                &format!("<html><body>{heading}<p>Part {i}.</p></body></html>"),
+            );
         }
-        put("book.opf", &format!(r#"<package><metadata><title>Curses</title></metadata><manifest>{manifest}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine>{spine}</spine></package>"#));
+        put(
+            "book.opf",
+            &format!(
+                r#"<package><metadata><title>Curses</title></metadata><manifest>{manifest}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine>{spine}</spine></package>"#
+            ),
+        );
         let points: String = listed
             .iter()
             .map(|(i, name)| format!(r#"<navPoint><navLabel><text>{name}</text></navLabel><content src="index_split_00{i}.html"/></navPoint>"#))
@@ -46,14 +59,82 @@ fn a_file_the_contents_leaves_out_continues_the_chapter_before_it() {
         put("toc.ncx", &format!("<ncx><navMap>{points}</navMap></ncx>"));
         zip.finish().unwrap();
         let book = load(&path).unwrap();
-        book.chapters.into_iter().map(|c| c.title).collect::<Vec<_>>()
+        book
     };
+    let titles = |book: &Book| -> Vec<(String, bool)> {
+        let of = |c: &Chapter| (c.title.clone(), c.continued);
+        book.chapters.iter().map(of).collect()
+    };
+    let expect = |list: &[(&str, bool)]| -> Vec<(String, bool)> {
+        list.iter().map(|(t, c)| (t.to_string(), *c)).collect()
+    };
+    let cut = write("cut.epub", &[(1, "PART ONE"), (1, "Dawns"), (4, "Index")]);
     assert_eq!(
-        write("cut.epub", &[(1, "Notes")]),
-        ["Curses", "Notes", "Notes (continued)", "Notes (continued)", "Index"]
+        titles(&cut),
+        expect(&[
+            ("Curses", false),
+            ("PART ONE: Dawns", false),
+            ("PART ONE: Dawns", true),
+            ("PART ONE: Dawns", true),
+            ("Index", false)
+        ])
     );
-    // With no contents to go by, the file's own name is all there is.
-    assert_eq!(write("bare.epub", &[])[0], "index split 000");
+    let listed: Vec<_> = cut
+        .contents
+        .iter()
+        .map(|e| (e.title.as_str(), e.chapter))
+        .collect();
+    assert_eq!(listed, [("PART ONE", 1), ("Dawns", 1), ("Index", 4)]);
+    // With no contents to go by, or only one line of it, files are numbered.
+    for listed in [&[][..], &[(0, "Start")]] {
+        let bare = write("bare.epub", listed);
+        assert!(bare.contents.is_empty());
+        assert_eq!(bare.chapters[1].title, "Section 2");
+        assert_eq!(bare.chapters[4].title, "Index");
+    }
+}
+#[test]
+fn contents_keep_the_books_own_nesting() {
+    use std::io::Write;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("nested.epub");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for (name, text) in [
+        (
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#,
+        ),
+        (
+            "book.opf",
+            r#"<package><metadata><title>Nest</title></metadata><manifest><item id="n" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#,
+        ),
+        ("a.xhtml", "<html><body><p>One.</p></body></html>"),
+        ("b.xhtml", "<html><body><p>Two.</p></body></html>"),
+        (
+            "nav.xhtml",
+            r##"<html><body><nav epub:type="page-list"><ol><li><a href="a.xhtml#p1">1</a></li></ol></nav><nav epub:type="toc"><ol><li><span>Part
+ One</span><ol><li><a href="a.xhtml">Seeds</a></li><li><a href="b.xhtml#s2">Roots</a></li></ol></li></ol></nav></body></html>"##,
+        ),
+    ] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let book = load(&path).unwrap();
+    let lines: Vec<_> = book
+        .contents
+        .iter()
+        .map(|e| (e.depth, e.title.as_str(), e.chapter, e.fragment.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (0, "Part One", 0, ""),
+            (1, "Seeds", 0, ""),
+            (1, "Roots", 1, "s2")
+        ]
+    );
 }
 #[test]
 fn markdown_folder_respects_summary_order_and_inline_formatting() {
@@ -119,9 +200,19 @@ fn archive_links_keep_the_same_member_id_on_every_os() {
 #[test]
 fn book_classes_and_note_semantics_kept_as_data() {
     let source = r#"<html><body><p class="Chr">A quote</p><p>Text<a epub:type="noteref" role="doc-noteref" href="notes.xhtml#n1" id="r1">1</a></p></body></html>"#;
-    let ch = markup::clean("Book/ch.xhtml", "Ch", source, &Default::default(), &mut |_| None);
+    let ch = markup::clean(
+        "Book/ch.xhtml",
+        "Ch",
+        source,
+        &Default::default(),
+        &mut |_| None,
+    );
     assert!(ch.html.contains(r#"<p data-class="Chr">"#), "{}", ch.html);
-    assert!(ch.html.contains(r#"data-type="noteref doc-noteref""#), "{}", ch.html);
+    assert!(
+        ch.html.contains(r#"data-type="noteref doc-noteref""#),
+        "{}",
+        ch.html
+    );
     assert!(!ch.html.contains(" class="));
 }
 #[test]
@@ -133,7 +224,18 @@ fn indented_classes_come_from_the_book_stylesheet() {
     assert!(!found.contains("Noindent") && !found.contains("Center") && !found.contains("tiny"));
     let mut inset = std::collections::HashSet::new();
     inset.insert("Block1".to_owned());
-    let ch = markup::clean("a.xhtml", "A", r#"<body><p class="Block1">Quoted</p><p>Not</p></body>"#, &inset, &mut |_| None);
-    assert!(ch.html.contains(r#"<p data-class="Block1" data-inset="">Quoted"#), "{}", ch.html);
+    let ch = markup::clean(
+        "a.xhtml",
+        "A",
+        r#"<body><p class="Block1">Quoted</p><p>Not</p></body>"#,
+        &inset,
+        &mut |_| None,
+    );
+    assert!(
+        ch.html
+            .contains(r#"<p data-class="Block1" data-inset="">Quoted"#),
+        "{}",
+        ch.html
+    );
     assert!(ch.html.contains("<p>Not"));
 }
