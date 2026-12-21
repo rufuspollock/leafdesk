@@ -78,6 +78,7 @@ button:focus-visible,
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   outline: none;
 }
 #page {
@@ -98,13 +99,12 @@ body.narrow #page {
   padding: 26px 0 72px;
   min-width: 0;
 }
-#leaf > header,
 #text,
 #end {
   position: relative;
   z-index: 1;
 }
-#chapterTitle {
+#text .title {
   font-family: var(--read);
   font-weight: var(--heading-weight);
   font-size: 30px;
@@ -114,7 +114,7 @@ body.narrow #page {
   margin: 0 0 34px;
 }
 /* The chapter's place in the book, as a small eyebrow above its title. */
-#chapterNumber {
+#text .eyebrow {
   font-family: var(--ui);
   font-size: calc(11.5px * var(--ui-scale));
   font-weight: 600;
@@ -155,8 +155,56 @@ body.narrow #page {
 #text h4 {
   font-size: 1em;
 }
-#text > :first-child {
+#text .body > :first-child {
   margin-top: 0;
+}
+/* Chapters follow one another down the page; a file that carries one on leaves no gap. */
+.chapter + .chapter:not(.continued) {
+  margin-top: 104px;
+}
+/* In pages: columns of the window's height, with only whole pages shown. */
+body.paged #reading {
+  overflow: hidden;
+  width: var(--view);
+  margin: 0 auto;
+}
+body.paged #page {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+body.paged #leaf {
+  width: var(--leaf);
+  margin-left: var(--x);
+  padding: 26px 0 0;
+}
+body.paged #text {
+  height: var(--tall);
+  column-width: var(--col);
+  column-gap: var(--gap);
+  column-fill: auto;
+  orphans: 2;
+  widows: 2;
+}
+body.paged #text :is(header, h1, h2, h3, h4) {
+  break-after: avoid;
+}
+body.paged #text :is(img, figure, .room) {
+  break-inside: avoid;
+}
+body.paged #text img {
+  max-height: calc(var(--tall) - 60px);
+}
+#tail {
+  display: none;
+}
+body.paged #tail {
+  display: block;
+  position: absolute;
+  top: 0;
+  width: var(--view);
+  height: 1px;
+  visibility: hidden;
 }
 #text sup,
 #text sub {
@@ -761,7 +809,8 @@ body.pdf.narrow #page {
 body.pdf #leaf {
   padding-top: 8px;
 }
-body.pdf #leaf > header {
+body.pdf #flowRow,
+body.pdf .chapter > header {
   display: none;
 }
 

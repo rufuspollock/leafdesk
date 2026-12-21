@@ -22,7 +22,8 @@ pub enum ReaderEvent {
     Library,
     Find,
     Look {
-        theme: String,
+        theme: Option<String>,
+        pages: Option<bool>,
     },
     /// A note was added, changed or removed, so the library has something to send.
     NotesChanged,
@@ -54,6 +55,9 @@ enum Message {
         /// Only a look at a match that was found, so the saved place stays where it was.
         #[serde(default)]
         passing: bool,
+        /// Which page sent to the web view this is about; an older one is ignored.
+        #[serde(default)]
+        turn: u32,
     },
     FindOpen,
     /// Words to look for, from the first line on screen.
@@ -64,6 +68,10 @@ enum Message {
     },
     FindStep {
         back: bool,
+    },
+    /// The matches in a chapter that has been added to the page.
+    FindIn {
+        chapter: usize,
     },
     FindClose,
     Chapter {
@@ -91,7 +99,8 @@ enum Message {
         id: String,
     },
     Look {
-        theme: String,
+        theme: Option<String>,
+        pages: Option<bool>,
     },
     Copy {
         text: String,
@@ -122,6 +131,8 @@ pub struct Reader {
     surface: Rc<RefCell<Option<Surface>>>,
     chapter: usize,
     offset: f32,
+    /// Counts the pages sent to the web view.
+    turn: u32,
     search_quote: Option<String>,
     find: find::Find,
     rails: Rails,
@@ -164,6 +175,7 @@ impl Reader {
             surface: Default::default(),
             chapter,
             offset,
+            turn: 0,
             search_quote: None,
             find: Default::default(),
             rails: Rails::default(),
@@ -298,7 +310,8 @@ impl Reader {
         let find = self
             .find
             .shown(self.chapter, self.is_paper().then_some(&html));
-        json!({"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote,"find":find})
+        self.turn += 1;
+        json!({"turn":self.turn,"index":self.chapter,"html":html,"error":error,"offset":offset,"note":note,"fragment":fragment,"search":self.search_quote,"find":find})
     }
     /// How far through the book, by length of text, and the minutes left in this chapter.
     fn progress(&self) -> (f32, usize) {
@@ -311,8 +324,13 @@ impl Reader {
         } else {
             (lengths[..self.chapter].iter().sum::<usize>() as f32 + here * offset) / total as f32
         };
+        // A chapter cut into several files goes on to the end of the last.
+        let rest: usize = (self.chapter + 1..lengths.len())
+            .take_while(|&i| self.book.chapters[i].continued)
+            .map(|i| lengths[i])
+            .sum();
         // About six characters to a word and 240 words a minute.
-        let minutes = (here * (1. - offset) / 6. / 240.).ceil() as usize;
+        let minutes = ((here * (1. - offset) + rest as f32) / 6. / 240.).ceil() as usize;
         (fraction.clamp(0., 1.), minutes)
     }
     /// Where notes on this book are saved, as the page says it and as a path.
@@ -357,7 +375,9 @@ impl Reader {
             }
             Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
             Message::Find => cx.emit(ReaderEvent::Find),
-            Message::Look { theme } => cx.emit(ReaderEvent::Look { theme }),
+            Message::Look { theme, pages } => {
+                cx.emit(ReaderEvent::Look { theme, pages })
+            }
             Message::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Message::Activity => self.stir(cx),
             Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),
@@ -401,15 +421,23 @@ impl Reader {
                 from,
             } => self.find_text(query, (chapter, from), cx),
             Message::FindStep { back } => self.find_step(back, cx),
+            Message::FindIn { chapter } => {
+                if let Some(places) = self.find.places(chapter) {
+                    self.eval("foundin", json!({"chapter":chapter,"places":places}));
+                }
+            }
             Message::FindClose => self.find.close(),
             Message::Position {
                 chapter,
                 offset,
                 passing,
+                turn,
             } => {
-                if chapter != self.chapter || !offset.is_finite() {
+                // Scrolling runs on from one chapter into the next.
+                if turn != self.turn || chapter >= self.book.chapters.len() || !offset.is_finite() {
                     return;
                 }
+                self.chapter = chapter;
                 self.offset = offset.clamp(0., 1.);
                 if !passing {
                     self.save_position();

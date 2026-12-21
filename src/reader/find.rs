@@ -67,6 +67,14 @@ impl Find {
             String::new()
         }
     }
+    /// The matches in one chapter, for a book whose text runs on from chapter to chapter.
+    pub(super) fn places(&self, chapter: usize) -> Option<Vec<[u32; 2]>> {
+        let hits = self.hits.as_deref().filter(|_| self.open)?;
+        let first = hits.partition_point(|h| h.chapter < chapter);
+        let end = hits.partition_point(|h| h.chapter <= chapter);
+        let place = |h: &Hit| [h.place.start, h.place.end];
+        Some(hits[first..end].iter().map(place).collect())
+    }
     /// What the page shows for `chapter`: its matches and the current one. A PDF page passes
     /// its markup when it has just been drawn.
     pub(super) fn shown(
@@ -103,7 +111,7 @@ impl Find {
         let go = std::mem::take(&mut self.go) && now.is_some();
         let places: Vec<_> = places.iter().map(|p| [p.start, p.end]).collect();
         Some(
-            json!({"said":self.count(),"note":self.note(),"total":hits.len(),"places":places,"now":now,"go":go}),
+            json!({"said":self.count(),"note":self.note(),"total":hits.len(),"chapter":chapter,"places":places,"now":now,"go":go}),
         )
     }
 }
