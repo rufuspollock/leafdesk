@@ -154,6 +154,7 @@ No bounce or spring. With Reduce Motion on, everything is a 100 ms fade or nothi
 
 - **Sidebar.** Two groups: Library (All books, Reading, With notes, Added lately) and Folders (each folder by its own name, its path beneath, its count). Imported Zotero collections are a third group. "Add a folder…" sits at the foot.
 - **Find bar.** One field, ⌘K. Finds titles, authors, passages and your notes; pasting a link, DOI or ISBN turns it into Add. Every result shows where the file is.
+- **Find in the book.** A small bar at the top right of the page, ⌘F. Looks on Return, never while typing. Matches are pale blue with an ink underline, the current one boxed in ink, so neither looks like a highlight. “Back to where I was reading” appears once a match has moved the page, and stays for 15 seconds after Escape.
 - **Row.** Cover, title, author and year, where it lives, note tick and count. A started book has a 2 pt progress line.
 - **Cover.** Real cover art where the file has it. Otherwise a set title page: title in Literata on paper, author and year at the foot. Never a grey box.
 - **Book margin.** The right-hand column of the library: cover, the one button, the file's path, your latest notes. It is also where an import leaves its receipt.

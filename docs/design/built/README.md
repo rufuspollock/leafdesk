@@ -7,6 +7,7 @@ Screenshots of the packaged macOS app on 11 December 2026, beside the mockups th
 | Library, list and book margin | [library.html](../mockups/library.html) | [library.png](library.png) |
 | Library, cover wall | [library.html](../mockups/library.html) | [library-covers.png](library-covers.png) |
 | Find bar (⌘K) | [library.html](../mockups/library.html) | [find.png](find.png) |
+| Find in the book (⌘F) | not drawn | [reader-find.png](reader-find.png) |
 | Reading page with a margin note | [reader.html](../mockups/reader.html) | [reader.png](reader.png) |
 | Reading page, dark | [reader.html](../mockups/reader.html) | [reader-dark.png](reader-dark.png) |
 | A PDF with a note beside the page | [reader.html](../mockups/reader.html) | [reader-pdf.png](reader-pdf.png) |
