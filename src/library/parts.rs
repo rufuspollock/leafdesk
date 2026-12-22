@@ -160,6 +160,6 @@ pub fn drop_zone(inbox: String, skin: &Skin) -> Div {
                 .text_color(rgb(if skin.dark { 0x101114 } else { 0xffffff }))
                 .text_size(skin.label(14.5))
                 .font_weight(FontWeight::MEDIUM)
-                .child(format!("Drop to add to Inbox · {inbox}")),
+                .child(format!("Drop to add to Unfiled · {inbox}")),
         )
 }

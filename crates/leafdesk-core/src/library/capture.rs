@@ -193,6 +193,54 @@ fn read_record(path: &Path) -> Result<(Record, BufReader<File>)> {
     ensure!(record.kind == TYPE, "Unsupported source record");
     Ok((record, file))
 }
+/// The front-matter field that puts a record in Unfiled: something added by drop, paste or
+/// capture that has not yet been dealt with. Imports never set it.
+pub const UNFILED: &str = "unfiled";
+
+/// The fields a record starts with when something new is added by hand: it waits in Unfiled.
+/// A record that already exists keeps its own fields, so adding it again does not put it back.
+fn arrival() -> std::collections::BTreeMap<String, serde_yaml_ng::Value> {
+    [(UNFILED.to_owned(), serde_yaml_ng::Value::Bool(true))].into()
+}
+
+/// Whether a record is waiting in Unfiled.
+pub fn is_unfiled(path: &Path) -> bool {
+    if !is_folder(path.parent().and_then(Path::file_name), SOURCES)
+        || path.extension().is_none_or(|e| e != "md")
+    {
+        return false;
+    }
+    read_record(path).is_ok_and(|(record, _)| {
+        record.extra.get(UNFILED) == Some(&serde_yaml_ng::Value::Bool(true))
+    })
+}
+
+/// Take a record out of Unfiled. Its body, notes and other fields stay as they are.
+pub fn mark_filed(path: &Path) -> Result<()> {
+    let root = path
+        .parent()
+        .and_then(Path::parent)
+        .context("Not a library record")?;
+    let _lock = {
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join(".leafdesk-capture.lock"))?;
+        f.lock_exclusive()?;
+        f
+    };
+    let (mut record, mut reader) = read_record(path)?;
+    if record.extra.remove(UNFILED).is_none() {
+        return Ok(());
+    }
+    let mut body = String::new();
+    reader.read_to_string(&mut body)?;
+    let yaml = serde_yaml_ng::to_string(&record)?;
+    write_atomic(path, format!("---\n{yaml}---\n{body}").as_bytes())
+}
+
 pub fn record_isbn(path: &Path) -> Option<String> {
     if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {
         return None;
@@ -533,7 +581,7 @@ pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
             source: "web".into(),
             url: Some(url.into()),
             attachment: None,
-            extra: Default::default(),
+            extra: arrival(),
         },
         doc,
         warning,
@@ -570,7 +618,7 @@ pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
         source: name.into_owned(),
         url: None,
         attachment: None,
-        extra: Default::default(),
+        extra: arrival(),
     };
     commit(root, record, Some(doc), None, None)
 }
@@ -638,7 +686,7 @@ pub fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
         source: "clipboard".into(),
         url: None,
         attachment: None,
-        extra: Default::default(),
+        extra: arrival(),
     };
     commit(root, record, None, None, Some(text))
 }
@@ -646,6 +694,40 @@ pub fn capture_markdown(root: &Path, text: &str) -> Result<Capture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn things_added_by_hand_wait_in_unfiled_until_marked_filed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let file = tmp.path().join("arrival.md");
+        fs::write(&file, "# New arrival\n\nJust downloaded.").unwrap();
+        let saved = capture_file(&root, &file).unwrap();
+        assert!(is_unfiled(&saved.record));
+        let pasted = capture_markdown(&root, "# A pasted note\n\nText.\n").unwrap();
+        assert!(is_unfiled(&pasted.record));
+        let mut notes = fs::read_to_string(&saved.record).unwrap();
+        notes.push_str("\nMy own note.\n");
+        fs::write(&saved.record, &notes).unwrap();
+        mark_filed(&saved.record).unwrap();
+        assert!(!is_unfiled(&saved.record));
+        let after = fs::read_to_string(&saved.record).unwrap();
+        assert!(after.contains("My own note.") && !after.contains("unfiled"));
+        // Adding the same file again does not put it back.
+        assert_eq!(capture_file(&root, &file).unwrap().record, saved.record);
+        assert!(!is_unfiled(&saved.record));
+        // Marking twice is harmless.
+        mark_filed(&saved.record).unwrap();
+        // An import never starts in Unfiled.
+        let imported = capture_as(
+            &root,
+            "zotero-0000000000000000000001",
+            "Imported",
+            "zotero",
+            None,
+            Default::default(),
+        )
+        .unwrap();
+        assert!(!is_unfiled(&imported.record));
+    }
     use std::{net::TcpListener, thread};
     fn server(listener: TcpListener, mime: &'static str, data: Vec<u8>) -> thread::JoinHandle<()> {
         thread::spawn(move || {

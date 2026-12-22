@@ -239,6 +239,8 @@ pub struct Library {
     scroll: UniformListScrollHandle,
     sheet: Option<sheet::Sheet>,
     receipt: Option<sheet::Receipt>,
+    /// The records waiting in Unfiled, so the margin can offer to take one out.
+    unfiled: std::collections::HashSet<PathBuf>,
 }
 impl EventEmitter<OpenBook> for Library {}
 impl EventEmitter<FindClosed> for Library {}
@@ -258,12 +260,13 @@ fn leaf_name(path: &Path) -> String {
 fn inbox() -> Option<PathBuf> {
     capture::vault_root().ok()
 }
-/// A folder by its own name. The managed folder's records are shown as the Inbox.
+/// A folder by its own name. The managed folder's records are shown as the LeafDesk library:
+/// everything LeafDesk keeps. New arrivals wait in Unfiled, a shelf of their own.
 fn folder_name(path: &Path) -> String {
     if inbox().is_some_and(|root| {
         crate::library::capture::folder(&root, crate::library::capture::SOURCES) == path
     }) {
-        "Inbox".into()
+        "LeafDesk library".into()
     } else {
         leaf_name(path)
     }
@@ -375,6 +378,7 @@ impl Library {
             scroll: UniformListScrollHandle::new(),
             sheet: None,
             receipt: None,
+            unfiled: Default::default(),
         };
         if let Ok(vault) = capture::vault_root() {
             let sources = crate::library::capture::folder(&vault, crate::library::capture::SOURCES);
@@ -514,6 +518,7 @@ impl Library {
                 index::roots(&conn)?,
                 collections,
                 index::recent(&conn, RECENT)?,
+                index::shelf(&conn, &Shelf::Unfiled, usize::MAX)?,
             ))
         });
         self.read_task = Some(cx.spawn(async move |this, cx| {
@@ -521,8 +526,9 @@ impl Library {
             let _ = this.update(cx, |this, cx| {
                 this.read_task = None;
                 match loaded {
-                    Ok((hits, tally, roots, collections, recent)) => {
+                    Ok((hits, tally, roots, collections, recent, unfiled)) => {
                         this.recent = recent;
+                        this.unfiled = unfiled.into_iter().map(|h| h.path).collect();
                         this.hits = hits;
                         this.tally = tally;
                         this.collections = collections;
@@ -545,6 +551,41 @@ impl Library {
                 cx.notify();
             });
         }));
+    }
+    /// Take a record out of Unfiled: its front matter loses the flag and the index follows.
+    fn mark_filed(&mut self, record: PathBuf, cx: &mut Context<Self>) {
+        let job = cx.background_executor().spawn({
+            let record = record.clone();
+            async move { capture::mark_filed(&record) }
+        });
+        cx.spawn(async move |this, cx| {
+            let outcome = job.await;
+            let _ = this.update(cx, |this, cx| {
+                match outcome {
+                    Ok(()) => {
+                        this.unfiled.remove(&record);
+                        // The index reads the changed record the way it reads a new one.
+                        if let Some(root) = inbox() {
+                            let next = (
+                                crate::library::capture::folder(
+                                    &root,
+                                    crate::library::capture::SOURCES,
+                                ),
+                                true,
+                            );
+                            if !this.pending.contains(&next) {
+                                this.pending.push_back(next);
+                            }
+                            this.advance(cx);
+                        }
+                        this.read(cx);
+                    }
+                    Err(e) => this.say(format!("Couldn’t take that out of Unfiled. {e:#}"), cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
     fn chosen_hit(&self) -> Option<&SearchHit> {
         let chosen = self.chosen.as_ref()?;
@@ -814,12 +855,15 @@ impl Library {
                                 vec![
                                     ("Added ".into(), false),
                                     (saved.title.clone(), true),
-                                    (format!(" to the Inbox, {}.", tilde(&vault)), false),
+                                    (" to Unfiled.".into(), false),
                                 ],
                                 cx,
                             ),
                         }
                         this.chosen = Some(saved.record.clone());
+                        if let Ok(record) = saved.record.canonicalize() {
+                            this.unfiled.insert(record);
+                        }
                         let next = (
                             crate::library::capture::folder(
                                 &vault,
@@ -906,7 +950,7 @@ impl Library {
                         cx,
                     ),
                     Err(error) => this.say(format!("{error:#}"), cx),
-                    // The Inbox is filled by adding, not by soaking up a folder: no receipt.
+                    // The LeafDesk library is filled by adding, not by soaking up a folder: no receipt.
                     Ok(_)
                         if collection
                             && watched
@@ -1095,6 +1139,7 @@ impl Library {
             Shelf::Reading => "Reading".into(),
             Shelf::WithNotes => "With notes".into(),
             Shelf::AddedLately => "Added lately".into(),
+            Shelf::Unfiled => "Unfiled".into(),
             Shelf::Unsorted => "Unsorted files".into(),
             Shelf::Folder(path) => folder_name(path),
             Shelf::Set(name, _) => name.clone(),
@@ -1217,6 +1262,15 @@ impl Library {
                     .on_click(cx.listener(|this, _, _, cx| this.show_home(cx))),
             )
             .child(self.heading("Library", true, skin))
+            .child(self.item(
+                "unfiled",
+                "Unfiled".into(),
+                None,
+                Some(t.unfiled),
+                Shelf::Unfiled,
+                skin,
+                cx,
+            ))
             .child(self.item(
                 "all",
                 "All books".into(),
@@ -1501,6 +1555,9 @@ impl Library {
             Shelf::AddedLately => line
                 .child(format!("{} in the last two weeks ·", count(n)))
                 .child(div().text_color(rgb(skin.c.quiet)).child("newest first")),
+            Shelf::Unfiled => line
+                .child(format!("{} waiting ·", count(n)))
+                .child(div().text_color(rgb(skin.c.quiet)).child("newest first")),
             _ => line.child(format!(
                 "{} {}",
                 count(n),
@@ -1782,6 +1839,26 @@ impl Library {
                     })),
                 ),
             )
+            // A new arrival waits in Unfiled until the reader says it has been dealt with.
+            .when(self.unfiled.contains(&hit.path), |d| {
+                let record = hit.path.clone();
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .text_size(skin.label(13.))
+                        .text_color(rgb(skin.c.quiet))
+                        .child("Waiting in Unfiled")
+                        .child(
+                            parts::button("filed", "Done", parts::Kind::Ghost, skin).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    this.mark_filed(record.clone(), cx)
+                                }),
+                            ),
+                        ),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -1930,9 +2007,9 @@ impl Library {
                         .to_owned()
                 }
                 SourceInput::File(_) => {
-                    "A copy is saved to the Inbox. The original stays where it is.".to_owned()
+                    "A copy is saved to Unfiled. The original stays where it is.".to_owned()
                 }
-                _ => "The details are looked up for you, and the file is saved to the Inbox when one is free to read. Nothing to fill in.".to_owned(),
+                _ => "The details are looked up for you, and it waits in Unfiled, with the file when one is free to read. Nothing to fill in.".to_owned(),
             };
             bar = bar.child(
                 result(true)
@@ -2456,6 +2533,7 @@ impl Render for Library {
                                 "No notes yet. Select a passage while reading and press H or N."
                             }
                             Shelf::AddedLately => "Nothing added in the last two weeks.",
+                            Shelf::Unfiled => "Nothing waiting. Drop or paste a book, paper or link and it waits here until you deal with it.",
                             _ => "No books here yet.",
                         }
                     }),

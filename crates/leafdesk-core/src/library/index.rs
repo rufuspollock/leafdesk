@@ -40,6 +40,8 @@ pub enum Shelf {
     Reading,
     WithNotes,
     AddedLately,
+    /// Things added by hand that have not been dealt with yet: the inbox.
+    Unfiled,
     /// Files that came across with no details of their own, known only by a file name.
     Unsorted,
     Folder(PathBuf),
@@ -54,6 +56,7 @@ pub struct Tally {
     pub reading: usize,
     pub with_notes: usize,
     pub added: usize,
+    pub unfiled: usize,
     pub unsorted: usize,
     pub folders: Vec<(PathBuf, usize)>,
 }
@@ -89,8 +92,9 @@ fn setup(conn: &Connection) -> Result<()> {
         CREATE TABLE IF NOT EXISTS spines(work INTEGER PRIMARY KEY, starts TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS marks(work INTEGER PRIMARY KEY, notes INTEGER NOT NULL, progress REAL, stamp TEXT NOT NULL, text TEXT NOT NULL);
         CREATE VIRTUAL TABLE IF NOT EXISTS catalog USING fts5(title,author,body,tokenize='unicode61 remove_diacritics 2');")?;
-    // Added for the redesigned library: when a work arrived and when it was last opened.
-    for column in ["added", "opened"] {
+    // Added for the redesigned library: when a work arrived and when it was last opened; and
+    // whether its record waits in Unfiled, copied from the record's front matter.
+    for column in ["added", "opened", "unfiled"] {
         let known: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name=?1)",
             [column],
@@ -243,6 +247,11 @@ pub fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<Searc
             "ORDER BY works.added DESC,catalog.title COLLATE NOCASE",
             None,
         ),
+        Shelf::Unfiled => (
+            "WHERE works.unfiled = 1".into(),
+            "ORDER BY works.added DESC,catalog.title COLLATE NOCASE",
+            None,
+        ),
         Shelf::Folder(path) => (
             "WHERE EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?1)"
                 .into(),
@@ -297,6 +306,9 @@ pub fn tally(conn: &Connection) -> Result<Tally> {
             "SELECT count(*) FROM works WHERE added > {}",
             now() - LATELY
         ))?,
+        unfiled: one(
+            "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE works.unfiled = 1",
+        )?,
         folders: folders
             .query_map([], |r| {
                 Ok((
@@ -600,12 +612,17 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
             |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
         )
         .optional()?;
+    let unfiled = super::capture::is_unfiled(path);
     if let Some((id, last)) = old
         && last == stamp
     {
         conn.execute(
             "INSERT OR IGNORE INTO members(root,work) VALUES(?1,?2)",
             params![root, id],
+        )?;
+        conn.execute(
+            "UPDATE works SET unfiled=?2 WHERE id=?1 AND unfiled IS NOT ?2",
+            params![id, unfiled],
         )?;
         return Ok(());
     }
@@ -629,7 +646,7 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     }
     let spine = serde_json::to_string(&spine)?;
     let tx = conn.transaction()?;
-    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added) VALUES(?1,?2,?3,?4) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now()], |r|r.get(0))?;
+    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added,unfiled) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format,unfiled=excluded.unfiled RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now(),unfiled], |r|r.get(0))?;
     tx.execute(
         "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
         params![id, cover.as_ref().and_then(|p| p.to_str())],
@@ -877,6 +894,34 @@ mod tests {
         assert_eq!(hits[0].path, saved.record.canonicalize().unwrap());
         assert_eq!(hits[0].format, "EPUB");
         assert!(hits[0].passage.is_some());
+    }
+
+    #[test]
+    fn unfiled_shelf_holds_new_arrivals_until_they_are_marked_filed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().join("vault");
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+        let saved = crate::library::capture::capture_file(&vault, &file).unwrap();
+        crate::library::capture::capture_as(
+            &vault,
+            "zotero-0000000000000000000002",
+            "An imported paper",
+            "zotero",
+            None,
+            Default::default(),
+        )
+        .unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &vault).unwrap();
+        assert_eq!(tally(&db).unwrap().unfiled, 1);
+        let waiting = shelf(&db, &Shelf::Unfiled, 10).unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].path, saved.record.canonicalize().unwrap());
+        crate::library::capture::mark_filed(&saved.record).unwrap();
+        index(&mut db, &vault).unwrap();
+        assert_eq!(tally(&db).unwrap().unfiled, 0);
+        assert!(shelf(&db, &Shelf::Unfiled, 10).unwrap().is_empty());
     }
 
     #[test]
