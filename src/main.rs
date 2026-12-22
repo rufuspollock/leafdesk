@@ -175,6 +175,7 @@ impl Desk {
     ) -> String {
         match verb {
             "open" => self.open(PathBuf::from(rest), cx),
+            "drop" => self.dropped(&[PathBuf::from(rest)], cx),
             "text" => self
                 .library
                 .update(cx, |library, cx| library.type_query(rest, window, cx)),
@@ -185,6 +186,21 @@ impl Desk {
             other => return format!("unknown verb {other}\n"),
         }
         String::new()
+    }
+    /// Files dropped on the window. On the library they are added; while reading, a book is
+    /// added the same way, so it waits in Unfiled, and then opens. A folder is listed.
+    fn dropped(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        if self.show_library {
+            self.library.update(cx, |v, cx| v.capture_drops(paths, cx));
+        } else if let Some(path) = paths.first() {
+            if path.is_dir() {
+                self.open(path.clone(), cx);
+            } else {
+                let path = path.clone();
+                self.library
+                    .update(cx, |v, cx| v.capture_and_open(path, cx));
+            }
+        }
     }
     /// A note was saved: sync a few seconds later, once a run of edits has settled.
     fn notes_saved(&mut self, cx: &mut Context<Self>) {
@@ -522,91 +538,87 @@ impl Render for Desk {
         if !self.show_library && self.reader.is_some() && !self.focus.is_focused(window) {
             window.focus(&self.focus);
         }
-        let root =
-            div()
-                .id("desk")
-                .track_focus(&self.focus)
-                .flex()
-                .flex_col()
-                .size_full()
-                .font_family(skin.ui.clone())
-                .bg(rgb(skin.c.paper))
-                .text_color(rgb(skin.c.print))
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                    if this.show_library {
-                        this.library
-                            .update(cx, |v, cx| v.capture_drops(paths.paths(), cx));
-                    } else if let Some(path) = paths.paths().first() {
-                        this.open(path.clone(), cx);
-                    }
-                }))
-                .on_action(cx.listener(|this, _: &library::CapturePaste, window, cx| {
-                    if this.show_library {
-                        this.library.update(cx, |v, cx| v.paste_source(window, cx));
-                    } else {
-                        cx.propagate();
-                    }
-                }))
-                .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.pick(false, false, cx)))
-                .on_action(cx.listener(|this, _: &AddFolder, _, cx| this.pick(true, false, cx)))
-                .on_action(cx.listener(|this, _: &OpenFolderBook, _, cx| this.pick(true, true, cx)))
-                .on_action(cx.listener(|this, _: &BringZotero, window, cx| {
-                    this.home(window, cx);
-                    this.library.update(cx, |v, cx| v.bring_zotero(cx));
-                }))
-                .on_action(cx.listener(|this, _: &BringAppleBooks, window, cx| {
-                    this.home(window, cx);
-                    this.library.update(cx, |v, cx| v.bring_apple_books(cx));
-                }))
-                .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| {
-                    this.library.update(cx, |library, cx| library.show_list(cx));
-                    this.home(w, cx)
-                }))
-                .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
-                    this.library
-                        .update(cx, |library, cx| library.toggle_sidebar(cx));
-                }))
-                .on_action(cx.listener(|this, _: &ShowHome, w, cx| {
-                    this.library.update(cx, |library, cx| library.show_home(cx));
-                    this.home(w, cx)
-                }))
-                .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
-                .on_action(
-                    cx.listener(|this, _: &FindInBook, w, cx| this.find_in_book("find", w, cx)),
-                )
-                .on_action(
-                    cx.listener(|this, _: &FindNext, w, cx| this.find_in_book("findnext", w, cx)),
-                )
-                .on_action(cx.listener(|this, _: &FindPrevious, w, cx| {
+        let root = div()
+            .id("desk")
+            .track_focus(&self.focus)
+            .flex()
+            .flex_col()
+            .size_full()
+            .font_family(skin.ui.clone())
+            .bg(rgb(skin.c.paper))
+            .text_color(rgb(skin.c.print))
+            .on_drop(
+                cx.listener(|this, paths: &ExternalPaths, _, cx| this.dropped(paths.paths(), cx)),
+            )
+            .on_action(cx.listener(|this, _: &library::CapturePaste, window, cx| {
+                if this.show_library {
+                    this.library.update(cx, |v, cx| v.paste_source(window, cx));
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.pick(false, false, cx)))
+            .on_action(cx.listener(|this, _: &AddFolder, _, cx| this.pick(true, false, cx)))
+            .on_action(cx.listener(|this, _: &OpenFolderBook, _, cx| this.pick(true, true, cx)))
+            .on_action(cx.listener(|this, _: &BringZotero, window, cx| {
+                this.home(window, cx);
+                this.library.update(cx, |v, cx| v.bring_zotero(cx));
+            }))
+            .on_action(cx.listener(|this, _: &BringAppleBooks, window, cx| {
+                this.home(window, cx);
+                this.library.update(cx, |v, cx| v.bring_apple_books(cx));
+            }))
+            .on_action(cx.listener(|this, _: &ShowLibrary, w, cx| {
+                this.library.update(cx, |library, cx| library.show_list(cx));
+                this.home(w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
+                this.library
+                    .update(cx, |library, cx| library.toggle_sidebar(cx));
+            }))
+            .on_action(cx.listener(|this, _: &ShowHome, w, cx| {
+                this.library.update(cx, |library, cx| library.show_home(cx));
+                this.home(w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &Find, w, cx| this.find(w, cx)))
+            .on_action(cx.listener(|this, _: &FindInBook, w, cx| this.find_in_book("find", w, cx)))
+            .on_action(
+                cx.listener(|this, _: &FindNext, w, cx| this.find_in_book("findnext", w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &FindPrevious, w, cx| {
                     this.find_in_book("findprevious", w, cx)
-                }))
-                .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
-                .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
-                .on_action(cx.listener(|this, _: &IncreaseReadingSize, _, cx| {
-                    this.adjust_reading_size(1, cx)
-                }))
-                .on_action(cx.listener(|this, _: &DecreaseReadingSize, _, cx| {
+                }),
+            )
+            .on_action(|_: &MinimizeWindow, w, _| w.minimize_window())
+            .on_action(|_: &ZoomWindow, w, _| w.zoom_window())
+            .on_action(
+                cx.listener(|this, _: &IncreaseReadingSize, _, cx| this.adjust_reading_size(1, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &DecreaseReadingSize, _, cx| {
                     this.adjust_reading_size(-1, cx)
-                }))
-                .on_action(cx.listener(|this, _: &ResetReadingSize, _, cx| {
-                    this.set_reading_size(ReadingSize(ReadingSize::DEFAULT), cx)
-                }))
-                .on_action(cx.listener(|this, _: &SwitchTheme, _, cx| {
-                    this.change_look(cx, |look| {
-                        look.current = (look.current + 1) % look.themes.len()
-                    })
-                }))
-                .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {
-                    this.change_look(cx, |look| look.switch_mode())
-                }))
-                .on_action(cx.listener(|_, _: &ShowThemes, _, cx| {
-                    cx.open_with_system(&data_dir().join("themes"))
-                }))
-                .on_action(cx.listener(|this, _: &Sample, _, cx| {
-                    if let Ok(path) = example() {
-                        this.open_book(path, cx)
-                    }
-                }));
+                }),
+            )
+            .on_action(cx.listener(|this, _: &ResetReadingSize, _, cx| {
+                this.set_reading_size(ReadingSize(ReadingSize::DEFAULT), cx)
+            }))
+            .on_action(cx.listener(|this, _: &SwitchTheme, _, cx| {
+                this.change_look(cx, |look| {
+                    look.current = (look.current + 1) % look.themes.len()
+                })
+            }))
+            .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {
+                this.change_look(cx, |look| look.switch_mode())
+            }))
+            .on_action(cx.listener(|_, _: &ShowThemes, _, cx| {
+                cx.open_with_system(&data_dir().join("themes"))
+            }))
+            .on_action(cx.listener(|this, _: &Sample, _, cx| {
+                if let Ok(path) = example() {
+                    this.open_book(path, cx)
+                }
+            }));
         if let Some(title) = &self.opening {
             let (got, of) = (
                 storage::FETCHED.load(std::sync::atomic::Ordering::Relaxed),

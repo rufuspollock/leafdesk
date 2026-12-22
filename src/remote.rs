@@ -5,7 +5,7 @@
 //!   shot FILE · resize W H · wait MS · key KEYSTROKE · action NAME · text WORDS
 //!   click X Y · double X Y
 //!   press KEYS (real key events; \r and \e for Return and Escape)
-//!   open PATH · js CODE
+//!   open PATH · drop PATH (as if dropped on the window) · js CODE
 use gpui::{AsyncApp, Context, Keystroke, WeakEntity, Window};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;

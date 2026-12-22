@@ -241,6 +241,8 @@ pub struct Library {
     receipt: Option<sheet::Receipt>,
     /// The records waiting in Unfiled, so the margin can offer to take one out.
     unfiled: std::collections::HashSet<PathBuf>,
+    /// The newest few waiting in Unfiled, for the home screen.
+    arrivals: Vec<SearchHit>,
 }
 impl EventEmitter<OpenBook> for Library {}
 impl EventEmitter<FindClosed> for Library {}
@@ -379,6 +381,7 @@ impl Library {
             sheet: None,
             receipt: None,
             unfiled: Default::default(),
+            arrivals: Vec::new(),
         };
         if let Ok(vault) = capture::vault_root() {
             let sources = crate::library::capture::folder(&vault, crate::library::capture::SOURCES);
@@ -528,7 +531,8 @@ impl Library {
                 match loaded {
                     Ok((hits, tally, roots, collections, recent, unfiled)) => {
                         this.recent = recent;
-                        this.unfiled = unfiled.into_iter().map(|h| h.path).collect();
+                        this.unfiled = unfiled.iter().map(|h| h.path.clone()).collect();
+                        this.arrivals = unfiled.into_iter().take(RECENT).collect();
                         this.hits = hits;
                         this.tally = tally;
                         this.collections = collections;
@@ -815,7 +819,15 @@ impl Library {
             }
         }
     }
+    /// A file dropped while a book is open: kept like any other arrival, so it waits in
+    /// Unfiled, and then opened from the library's copy so its notes travel with the record.
+    pub fn capture_and_open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.capture_then(SourceInput::File(path), true, cx);
+    }
     fn capture(&mut self, input: SourceInput, cx: &mut Context<Self>) {
+        self.capture_then(input, false, cx);
+    }
+    fn capture_then(&mut self, input: SourceInput, open: bool, cx: &mut Context<Self>) {
         let what = match &input {
             SourceInput::File(path) => leaf_name(path),
             SourceInput::Url(url) => url.clone(),
@@ -861,6 +873,11 @@ impl Library {
                             ),
                         }
                         this.chosen = Some(saved.record.clone());
+                        if open {
+                            let reading = capture::reading_path(&saved.record)
+                                .unwrap_or_else(|| saved.record.clone());
+                            cx.emit(OpenBook(reading, None, saved.title.clone()));
+                        }
                         if let Ok(record) = saved.record.canonicalize() {
                             this.unfiled.insert(record);
                         }
@@ -2293,6 +2310,75 @@ impl Library {
                     .flex_col()
                     .gap(px(12.))
                     .child(heading("Keep reading"))
+                    .child(shelf),
+            );
+        }
+        if !searching && !self.arrivals.is_empty() {
+            let gap = 20.;
+            let cell = ((self.column - gap * (RECENT as f32 - 1.)) / RECENT as f32).floor();
+            let mut shelf = div().flex().gap(px(gap));
+            for (i, hit) in self.arrivals.iter().enumerate() {
+                let hit_to_open = hit.clone();
+                shelf = shelf.child(
+                    div()
+                        .id(("arrival", i))
+                        .w(px(cell))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .gap(px(7.))
+                        .cursor_pointer()
+                        .child(parts::wall_cover(hit, cell, false, skin))
+                        .child(
+                            div()
+                                .w(px(cell))
+                                .line_clamp(2)
+                                .font_family(skin.read.clone())
+                                .font_weight(skin.title_weight)
+                                .text_size(px(14.))
+                                .line_height(px(17.))
+                                .child(hit.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(skin.label(11.5))
+                                .text_color(rgb(skin.c.faint))
+                                .child(format_name(&hit.format).to_owned()),
+                        )
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.open_hit(&hit_to_open, cx)),
+                        ),
+                );
+            }
+            let waiting = self.tally.unfiled;
+            column = column.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .items_baseline()
+                            .child(heading("Unfiled · just added"))
+                            .child(
+                                link(
+                                    "to-unfiled",
+                                    if waiting == 1 {
+                                        "1 waiting".to_owned()
+                                    } else {
+                                        format!("All {} waiting", count(waiting))
+                                    },
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.show_list(cx);
+                                        this.choose_shelf(Shelf::Unfiled, cx)
+                                    },
+                                )),
+                            ),
+                    )
                     .child(shelf),
             );
         }

@@ -11,7 +11,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1); next leaf-06t.2
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2)
 
 ## SCQ
 
@@ -29,7 +29,7 @@ Checked on 21 December 2026 by reading the code and trying the ways marked ✓ i
 | Paste a link, DOI or ISBN, then Return ✓ | A record is kept, with the file only if the link itself is a PDF, EPUB or Markdown file; a link to a web page never brings one | Library folder |
 | Paste text that starts with a `# ` heading | Kept as a Markdown text | Library folder |
 | `leafdesk capture` with a file, link, DOI or ISBN ✓ | Same as drop or paste | Library folder |
-| Open a file: **File ▸ Open File…**, Finder, or a drop on the window while a book is open | Opened to read, and listed only | Stays where it is; its notes sit beside it |
+| Open a file: **File ▸ Open File…** or Finder (a drop while a book is open now adds it to Unfiled and opens it, since 22 December 2026) | Opened to read, and listed only | Stays where it is; its notes sit beside it |
 | **Read Markdown Folder as Book…** | The folder is opened as one book, and listed only | Stays where it is |
 | **Add a Folder…**, or drop a folder | Every EPUB and PDF in it is listed only | Stays where it is |
 | **Bring Zotero Across…**, **Bring Apple Books Highlights Across** | Many records at once, with authors | Library folder |
