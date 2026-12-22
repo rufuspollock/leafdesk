@@ -11,7 +11,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4) > what arrives in a normal week, measured 2026-12-23 (leaf-06t.3)
 
 ## SCQ
 
@@ -73,7 +73,7 @@ Criteria:
 Question tree:
 
 - Where do new things come from, and which ways in deserve to exist?
-  - What does Rufus add in a normal week: downloaded EPUBs, papers from the browser, links, books he only wants to remember? — open
+  - What does Rufus add in a normal week: downloaded EPUBs, papers from the browser, links, books he only wants to remember? — answered: two or three downloaded files a week, in bursts, nearly all landing in Downloads (see Findings)
   - Should opening a file also add it, or should adding always be a separate act? — open
 - Where does a new thing land?
   - Is there a real inbox, holding only what has not been filed? — decided: yes, Unfiled (Rufus, 22 December 2026)
@@ -111,6 +111,38 @@ What follows:
 - **Better guessing is untested.** Reading the book's first pages, or an AI model, may do much better; whether book text can be sent to a hosted model is still an open decision in the [requirements](../../REQUIREMENTS.md).
 - **Collections may matter less than they did.** Works added to Zotero per year: 1,319 in 2022, 160 in 2023, 73 in 2024, 53 in 2025, 12 in 2026.
 
+### What arrives in a normal week (measured 23 December 2026)
+
+**About two or three books or papers a week, in bursts, and nearly all of them land in Downloads as an EPUB or PDF. Links and "books to remember" leave no trace on disk, so they could not be measured.**
+
+How it was measured: every EPUB, PDF, MOBI, AZW3 and DjVu file in the home folder created in the 26 weeks from 22 June to 22 December 2026 (leaving out Library, code folders and LeafDesk's own library), with its page count and the site macOS recorded it was downloaded from; plus items added to Zotero and to Apple Books. Run on the Mac; nothing left it, and only totals are kept here.
+
+| What | Count, 26 weeks |
+| --- | --- |
+| Book and paper files that arrived | 64 (plus 8 short PDFs such as receipts and forms, left out) |
+| … EPUBs | 33 |
+| … PDFs of 100 pages or more (books) | 16 |
+| … PDFs of 8 to 99 pages (papers, reports) | 14 |
+| … where they landed | Downloads 51, Zotero's storage 13 |
+| Weeks with at least one arrival | 17 of 26; the busiest had 15 |
+| By month | July 4, August 3, September 4, October 14, November 37, December 10 |
+| Zotero items added in 2026 | 26, of which 19 in October |
+| Apple Books items added, August to December | 16 (after a one-off 181 in July) |
+
+Where the files came from (macOS keeps the download address):
+
+- One ebook download site: 16, the largest single source.
+- No address recorded: 21 (copied in, unzipped, AirDropped or saved by an app).
+- Zotero's own storage: 13.
+- Google Drive, Docs and Gmail attachments: 6; a handful from Flowershow, Canva, publishers and cloud storage.
+
+What follows:
+
+- **A downloaded file is the main way in.** Drop and ⌘V already cover it, but only if Rufus remembers to do it; the file otherwise sits in Downloads, "just downloaded, never processed".
+- **The quickest adding would need no move at all:** LeafDesk noticing a new EPUB or PDF in Downloads and putting it in Unfiled, or offering to. Filed as a next action (`leaf-06t.5`).
+- **Papers from the browser are a minority** (about one in five arrivals), and links with no file could not be counted; paste stays the way in for those.
+- **Volume is small.** A few a week means Unfiled stays short if it is looked at weekly; bursts of 10 to 15 are when batch filing pays.
+
 ## Rufus's answers (22 December 2026)
 
 - **Adding is the point, not filing.** "The main thing is just to be able to add stuff quickly into my system."
@@ -121,7 +153,7 @@ What follows:
 
 ## Next actions
 
-Filed in Beads under `leaf-06t`: `leaf-06t.1` Unfiled, a real inbox replacing today's Inbox; `leaf-06t.2` every way in lands in Unfiled and shows on arrival; `leaf-06t.3` find out what Rufus adds in a normal week; `leaf-06t.4` batch filing into the collection he is working in (later). Title and author lookup is already `leaf-5zx.5`, and duplicates `leaf-5zx.14`.
+Filed in Beads under `leaf-06t`: `leaf-06t.1` Unfiled, a real inbox replacing today's Inbox; `leaf-06t.2` every way in lands in Unfiled and shows on arrival; `leaf-06t.3` find out what Rufus adds in a normal week; `leaf-06t.4` batch filing into the collection he is working in; `leaf-06t.5` notice new books in Downloads (from the measurement of 23 December 2026). Title and author lookup is already `leaf-5zx.5`, and duplicates `leaf-5zx.14`.
 
 ## Ideas offered (parked)
 
