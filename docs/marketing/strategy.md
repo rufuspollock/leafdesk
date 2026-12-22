@@ -60,7 +60,7 @@ Start from who gets real use from it today, on a Mac, with no phone app.
 - **Who:** Hacker News readers, the "file over app" and local-first crowd, Rust and GPUI developers.
 - **What they care about:** how it is made, where the data lives, and honest writing about trade-offs.
 - **Hook:** the essays, not the app. "We built two-column pages one evening and took them out the same evening."
-- **Likely objection:** "Another reader, and it is three weeks old." Answer: say so first. It is a prototype built for one person, and here is what it does differently.
+- **Likely objection:** "Another reader, and it is three weeks old." Answer: say so first. It is an early alpha built for one person, and here is what it does differently.
 
 ### Later (about 10%, mostly listening): researchers leaving Zotero
 
@@ -164,7 +164,7 @@ Not doing, and why:
 | "Why not Readest?" is the top comment | Welcome it. The essay already answers it fairly. Never knock Readest. |
 | "No iPhone, no use" | Say it first, in every post. Count how often it comes up: that is the evidence for the iPhone work. |
 | A post is removed as self-promotion | Each draft follows that place's quoted rule. Where the rule is unclear, ask the moderators first. One post per place. |
-| It gets more attention than a prototype can bear | Unlikely, and a good problem. The home page says "prototype" and the issue tracker is open. |
+| It gets more attention than an alpha can bear | Unlikely, and a good problem. The home page says "early alpha" and the issue tracker is open. |
 | The plan grows instead of the posting | The calendar has four posting days and one optional one. After each, count; do not add research. |
 | Nobody writes in, because nobody knows where | Every post and the app name one place to write (GitHub issues, and an address Rufus chooses). |
 | People try it once and never hear of it again | The app changes weekly. One light way to hear about new versions before stage 2: a notice in the app, or a sign-up on a newsletter tool Rufus already has. |
@@ -219,7 +219,7 @@ Before launch:
    - Apple Books highlights as the second section, with the real count, what happens to store-bought books, and that it can be run again.
    - The notes sample corrected: it shows an older format and the name `leafdesk-notes.md`, where the app writes `book.epub.notes.md` and a small locator file beside it.
    - Zotero moved down and shortened. It is a third of the page and most of this audience does not use it.
-   - One warning before the button, not three ("working prototype", "0.1.0", "not notarised").
+   - One warning before the button, not three ("early alpha", "0.1.0", "not notarised").
    - "Not yet" brought up to date, with iPhone and store-bought books in it.
    - A plain line on who makes it, how, and since when.
 3. **A download page of its own** (`/download`): the button, what you need (Apple silicon, macOS 15, books without DRM), what is new in this version, what is missing, and how to build from source.
@@ -238,7 +238,7 @@ Rufus asked on 22 December 2026 whether the name stays and what the address is.
 
 **Address today:** `leafdesk-rufuspollock.flowershow.me`. It works, but it looks temporary in a post.
 
-**Recommendation: keep LeafDesk, and register `leafdesk.app`.** It was unregistered when checked on 22 December 2026 (so were `leafdesk.dev` and, less reliably, `leafdesk.io`; `.com` and `.org` are taken). No clash was found on 10 December, though a Mac reader called "Leaf" and an Obsidian plugin called "Leaf Reader" turned up in search results on 22 December and should be looked at before paying for the domain. The repository, command, app bundle and site already use the name, and a launch is the worst moment to pay for a rename. It can still change later: a prototype with 3 downloads has nothing to lose.
+**Recommendation: keep LeafDesk, and register `leafdesk.app`.** It was unregistered when checked on 22 December 2026 (so were `leafdesk.dev` and, less reliably, `leafdesk.io`; `.com` and `.org` are taken). No clash was found on 10 December, though a Mac reader called "Leaf" and an Obsidian plugin called "Leaf Reader" turned up in search results on 22 December and should be looked at before paying for the domain. The repository, command, app bundle and site already use the name, and a launch is the worst moment to pay for a rename. It can still change later: an alpha with 3 downloads has nothing to lose.
 
 **If a better name is wanted, decide before stage 2**, because after a public launch the name starts to cost something. A quick look for names that fit "a reader with your notes in the margin":
 
