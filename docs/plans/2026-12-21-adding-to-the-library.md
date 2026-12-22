@@ -1,15 +1,17 @@
 # Adding a book to the library
 
-Status: question signed off by Rufus, 22 December 2026. Beads epic: `leaf-06t`. No design yet: the question comes first.
+Status: question signed off by Rufus, 22 December 2026; first next actions filed the same day. Beads epic: `leaf-06t`. No design yet.
+
+**Rufus's steer (22 December 2026): adding comes first, filing later.** The main thing is getting things into the library quickly. New things land in a real inbox, Unfiled. Filing into collections is secondary and can wait.
 
 Done when (guess, for Rufus to correct):
 
 - Rufus can say in one sentence how to add a book and where it goes.
 - A book, paper or link added in one move shows up at once with its real title and author, and nothing to fill in.
-- Newly added things are easy to find again until they are filed, and filing one takes a moment or no effort at all.
+- Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > next actions (proposed, waiting for Rufus)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > done 2026-12-22
 
 ## SCQ
 
@@ -74,10 +76,10 @@ Question tree:
   - What does Rufus add in a normal week: downloaded EPUBs, papers from the browser, links, books he only wants to remember? — open
   - Should opening a file also add it, or should adding always be a separate act? — open
 - Where does a new thing land?
-  - Is there a real inbox, holding only what has not been filed? — open
-  - Should "Inbox" stop being the name of the whole library folder? — open
+  - Is there a real inbox, holding only what has not been filed? — decided: yes, Unfiled (Rufus, 22 December 2026)
+  - Should "Inbox" stop being the name of the whole library folder? — decided: yes, the real inbox replaces it
 - How does it get to the right collection?
-  - Do collections still matter to Rufus, or is search enough for most books? — open; he filed 12 works into Zotero in 2026, against 1,319 in 2022
+  - Do collections still matter to Rufus, or is search enough for most books? — answered: search finds most books; collections are made by hand for a purpose (read next, a paper's bibliography), and filing is done in batches into one collection at a time
   - If LeafDesk guesses, does it file the book and say so, or suggest and wait? — proposed: suggest only, never file on its own (see Findings)
   - How often would a guess be right? — answered: for a new book, about 1 time in 5 with plain word matching (see Findings)
 - How does it get a proper title, author and cover? — open; partly planned as `leaf-5zx.5`
@@ -108,6 +110,18 @@ What follows:
 - **A suggestion can still save work.** Offering a few likely collections when Rufus files from the inbox would be right about a third of the time, and right about the area half the time.
 - **Better guessing is untested.** Reading the book's first pages, or an AI model, may do much better; whether book text can be sent to a hosted model is still an open decision in the [requirements](../../REQUIREMENTS.md).
 - **Collections may matter less than they did.** Works added to Zotero per year: 1,319 in 2022, 160 in 2023, 73 in 2024, 53 in 2025, 12 in 2026.
+
+## Rufus's answers (22 December 2026)
+
+- **Adding is the point, not filing.** "The main thing is just to be able to add stuff quickly into my system."
+- **New things go into an unfiled collection to start with.** The inbox also means "just downloaded, never processed".
+- **Search finds most books; he rarely browses by collection.** Collections are made by hand for a purpose: books to read next, or the reading and bibliography for a piece of work.
+- **Filing happens in batches.** When he files, he is working in one collection and adds to it again and again.
+- So guessing collections is dropped for now. Batch filing into the collection he is working in is the filing feature worth having, later.
+
+## Next actions
+
+Filed in Beads under `leaf-06t`: `leaf-06t.1` Unfiled, a real inbox replacing today's Inbox; `leaf-06t.2` every way in lands in Unfiled and shows on arrival; `leaf-06t.3` find out what Rufus adds in a normal week; `leaf-06t.4` batch filing into the collection he is working in (later). Title and author lookup is already `leaf-5zx.5`, and duplicates `leaf-5zx.14`.
 
 ## Ideas offered (parked)
 
