@@ -97,7 +97,7 @@ How it was measured: Rufus's 3,528 Zotero records that sit in at least one colle
 | The quarter of works with the closest match | 67% | 80% |
 | Works added since April 2022 (705), compared only with works filed before them | 19% | 32% |
 | The same, leaving out the 58 that went into a brand-new collection | 21% | 34% |
-| The same, only the area (top of the path) | 30% | 54% |
+| The same, only the area (top of the path) | 29% | 54% |
 | Always guessing the most used collection | 5% | 11% |
 
 The hindsight figures flatter: books are often filed in batches, so a book's neighbours were filed alongside it. The fair test is the third row, guessing each recent book only from what came before it, as a new book would be.
