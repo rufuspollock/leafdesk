@@ -1,6 +1,6 @@
 # Adding a book to the library
 
-Status: draft, 21 December 2026. Beads epic: `leaf-06t`. No design yet: the question comes first.
+Status: question signed off by Rufus, 22 December 2026. Beads epic: `leaf-06t`. No design yet: the question comes first.
 
 Done when (guess, for Rufus to correct):
 
@@ -9,7 +9,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things are easy to find again until they are filed, and filing one takes a moment or no effort at all.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (draft 2026-12-21, waiting for Rufus)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > next actions (proposed, waiting for Rufus)
 
 ## SCQ
 
@@ -77,11 +77,37 @@ Question tree:
   - Is there a real inbox, holding only what has not been filed? — open
   - Should "Inbox" stop being the name of the whole library folder? — open
 - How does it get to the right collection?
-  - Do collections still matter to Rufus, or is search enough for most books? — open
-  - If LeafDesk guesses, does it file the book and say so, or suggest and wait? — open
-  - How often would a guess be right? Can be measured on the 1,372 works already filed. — open
+  - Do collections still matter to Rufus, or is search enough for most books? — open; he filed 12 works into Zotero in 2026, against 1,319 in 2022
+  - If LeafDesk guesses, does it file the book and say so, or suggest and wait? — proposed: suggest only, never file on its own (see Findings)
+  - How often would a guess be right? — answered: for a new book, about 1 time in 5 with plain word matching (see Findings)
 - How does it get a proper title, author and cover? — open; partly planned as `leaf-5zx.5`
 - What if it is already here? — decided: one record per work, with several files (Rufus, 19 December 2026); planned as `leaf-5zx.14`, which does not yet cover books in listed folders
+
+## Findings
+
+### Can LeafDesk guess a new book's collection? (measured 22 December 2026)
+
+**Not well enough to file books on its own. Plain word matching gets the exact collection right about 1 time in 5 for a new book, and 1 in 3 if it offers three. A rough area (the top of the collection's path) is among three suggestions about half the time.**
+
+How it was measured: Rufus's 3,528 Zotero records that sit in at least one collection (378 collections across 6 Zotero libraries; most works are in only one). Each work's collections were guessed from the 15 most similar other works, compared by the words in title, authors, publisher, journal and abstract. Nothing left the Mac and no AI service was used. Copies of the same work in two libraries were left out of the comparison. The script is [scripts/measure-collection-guesses.py](../../scripts/measure-collection-guesses.py); it prints totals only.
+
+| Test | Right collection is the first guess | Among the first three |
+| --- | --- | --- |
+| Any work, compared with all the others (hindsight) | 47% | 62% |
+| The quarter of works with the closest match | 67% | 80% |
+| Works added since April 2022 (705), compared only with works filed before them | 19% | 32% |
+| The same, leaving out the 58 that went into a brand-new collection | 21% | 34% |
+| The same, only the area (top of the path) | 30% | 54% |
+| Always guessing the most used collection | 5% | 11% |
+
+The hindsight figures flatter: books are often filed in batches, so a book's neighbours were filed alongside it. The fair test is the third row, guessing each recent book only from what came before it, as a new book would be.
+
+What follows:
+
+- **An inbox has to be the base.** A guess is wrong often enough that filing without asking would scatter books into wrong collections, where they are hard to find again.
+- **A suggestion can still save work.** Offering a few likely collections when Rufus files from the inbox would be right about a third of the time, and right about the area half the time.
+- **Better guessing is untested.** Reading the book's first pages, or an AI model, may do much better; whether book text can be sent to a hosted model is still an open decision in the [requirements](../../REQUIREMENTS.md).
+- **Collections may matter less than they did.** Works added to Zotero per year: 1,319 in 2022, 160 in 2023, 73 in 2024, 53 in 2025, 12 in 2026.
 
 ## Ideas offered (parked)
 
