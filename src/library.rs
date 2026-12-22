@@ -7,7 +7,9 @@ mod browser_drop;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod clipboard_files;
 mod field;
-pub use leafdesk_core::library::{capture, covers, identifiers, index, titles};
+pub use leafdesk_core::library::{
+    capture, collections as filing, covers, identifiers, index, titles,
+};
 mod parts;
 mod sheet;
 use crate::book;
@@ -107,7 +109,8 @@ actions!(
         Reveal,
         Dismiss,
         ListView,
-        CoversView
+        CoversView,
+        FileChosen
     ]
 );
 
@@ -126,6 +129,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Dismiss, Some("LeafdeskLibrary && !LeafdeskQuery")),
         KeyBinding::new("secondary-1", ListView, library),
         KeyBinding::new("secondary-2", CoversView, library),
+        KeyBinding::new("alt-enter", FileChosen, library),
     ]);
 }
 
@@ -146,6 +150,19 @@ fn read_side_open() -> bool {
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|v| v.get("sidebar").and_then(|b| b.as_bool()))
         .unwrap_or(false)
+}
+
+/// The collection being filed into, by key: remembered so a batch can go on after a restart.
+const FILING: &str = "filing.json";
+fn read_filing() -> Option<String> {
+    std::fs::read(crate::data_dir().join(FILING))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+/// Whether two paths name the same record: collection pages and the index may spell the
+/// library folder differently, but a record's file name is its own.
+fn same_record(a: &Path, b: &Path) -> bool {
+    a.file_name() == b.file_name()
 }
 
 fn read_pins() -> Vec<String> {
@@ -170,7 +187,18 @@ struct Collection {
     name: String,
     /// The name of the file in the library's `collections` folder: what a pin remembers.
     key: String,
+    /// The collection's page, where filing adds a work.
+    page: PathBuf,
     works: Vec<PathBuf>,
+}
+
+/// Choosing the collection to file a book in: a name to type, matching collections below,
+/// and a new one made from the name when none matches.
+struct Picker {
+    field: Entity<QueryField>,
+    query: String,
+    record: PathBuf,
+    title: String,
 }
 
 /// How many matches the find bar lists; more than this, and the words need to say more.
@@ -243,6 +271,9 @@ pub struct Library {
     unfiled: std::collections::HashSet<PathBuf>,
     /// The newest few waiting in Unfiled, for the home screen.
     arrivals: Vec<SearchHit>,
+    /// The collection being filed into, by key; ⌥↵ and the margin's button add to it.
+    filing: Option<String>,
+    picker: Option<Picker>,
 }
 impl EventEmitter<OpenBook> for Library {}
 impl EventEmitter<FindClosed> for Library {}
@@ -328,6 +359,7 @@ fn read_collections(root: &Path) -> Vec<Collection> {
         found.push(Collection {
             name,
             key: leaf_name(&path),
+            page: path.clone(),
             works,
         });
     }
@@ -382,6 +414,8 @@ impl Library {
             receipt: None,
             unfiled: Default::default(),
             arrivals: Vec::new(),
+            filing: read_filing(),
+            picker: None,
         };
         if let Ok(vault) = capture::vault_root() {
             let sources = crate::library::capture::folder(&vault, crate::library::capture::SOURCES);
@@ -515,6 +549,17 @@ impl Library {
             let collections = inbox()
                 .map(|root| read_collections(&root))
                 .unwrap_or_default();
+            // A collection being shown is read again, so a book filed or taken out shows.
+            let shelf = match shelf {
+                Shelf::Set(name, works) => {
+                    let works = collections
+                        .iter()
+                        .find(|c| c.name == name)
+                        .map_or(works, |c| c.works.clone());
+                    Shelf::Set(name, works)
+                }
+                other => other,
+            };
             anyhow::Ok((
                 index::shelf(&conn, &shelf, PAGE)?,
                 index::tally(&conn)?,
@@ -640,6 +685,379 @@ impl Library {
             self.scroll.scroll_to_item(next, ScrollStrategy::Top);
         }
         self.choose(self.hits[next].path.clone(), cx);
+    }
+    /// The collection being filed into, while it still exists.
+    fn filing_collection(&self) -> Option<&Collection> {
+        let key = self.filing.as_ref()?;
+        self.collections.iter().find(|c| &c.key == key)
+    }
+    /// ⌥↵: file the picked search result, or the chosen book, in the working collection.
+    fn file_chosen(&mut self, cx: &mut Context<Self>) {
+        let hit = match &self.find {
+            Some(find) if find.asked || !find.query.trim().is_empty() => find
+                .picked
+                .checked_sub(find.sets.len())
+                .and_then(|i| find.hits.get(i))
+                .cloned(),
+            _ => self.chosen_hit().cloned(),
+        };
+        let Some(hit) = hit else { return };
+        let Some(c) = self.filing_collection() else {
+            return self.say(
+                "Choose a collection first: select a book and press Collection… in its margin.",
+                cx,
+            );
+        };
+        let key = c.key.clone();
+        self.file_into(key, hit.path.clone(), hit.title.clone(), cx);
+    }
+    /// Open the collection picker for a book, with the cursor in its name field.
+    fn open_picker(
+        &mut self,
+        record: PathBuf,
+        title: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let field = cx.new(|cx| QueryField::new("Collection name", cx));
+        cx.subscribe(&field, |this, _, event, cx| match event {
+            QueryEvent::Change(query) => {
+                if let Some(p) = this.picker.as_mut() {
+                    p.query = query.clone();
+                }
+                cx.notify()
+            }
+            QueryEvent::Submit => this.pick_collection(None, cx),
+            QueryEvent::Cancel => {
+                this.picker = None;
+                this.refocus = true;
+                cx.notify()
+            }
+            QueryEvent::Capture(_) => {}
+        })
+        .detach();
+        window.focus(&field.focus_handle(cx));
+        self.picker = Some(Picker {
+            field,
+            query: String::new(),
+            record,
+            title,
+        });
+        cx.notify();
+    }
+    /// The collections whose names hold the words typed in the picker, the working one first.
+    fn picker_matches(&self, query: &str) -> Vec<usize> {
+        let wanted = book::find::fold(query.trim());
+        let mut order = self.collection_order();
+        if let Some(at) = self
+            .filing
+            .as_ref()
+            .and_then(|k| self.collections.iter().position(|c| &c.key == k))
+        {
+            order.retain(|i| *i != at);
+            order.insert(0, at);
+        }
+        order
+            .into_iter()
+            .filter(|i| book::find::fold(&self.collections[*i].name).contains(&wanted))
+            .take(6)
+            .collect()
+    }
+    /// Return in the picker, or a click on one of its lines: file the book in that collection,
+    /// or in a new one named as typed when nothing matches.
+    fn pick_collection(&mut self, at: Option<usize>, cx: &mut Context<Self>) {
+        let Some(picker) = self.picker.take() else {
+            return;
+        };
+        self.refocus = true;
+        let query = picker.query.trim().to_owned();
+        let exact = self
+            .collections
+            .iter()
+            .position(|c| c.name.eq_ignore_ascii_case(&query));
+        let chosen = at.or(exact).or_else(|| {
+            (query.is_empty())
+                .then(|| self.picker_matches("").first().copied())
+                .flatten()
+        });
+        match chosen {
+            Some(at) => {
+                let key = self.collections[at].key.clone();
+                self.file_into(key, picker.record, picker.title, cx);
+            }
+            None if !query.is_empty() => {
+                let (record, title) = (picker.record, picker.title);
+                let job = cx.background_executor().spawn(async move {
+                    let root = capture::vault_root()?;
+                    let page = filing::create(&root, &query)?;
+                    filing::add(&page, &record, &title)?;
+                    anyhow::Ok((leaf_name(&page), record, query))
+                });
+                cx.spawn(async move |this, cx| {
+                    let done = job.await;
+                    let _ = this.update(cx, |this, cx| match done {
+                        Ok((key, record, name)) => this.filed(key, record, name, cx),
+                        Err(e) => this.say(format!("Couldn’t make that collection. {e:#}"), cx),
+                    });
+                })
+                .detach();
+            }
+            None => {}
+        }
+        cx.notify();
+    }
+    /// File a book in a collection and make that the one being filed into.
+    fn file_into(&mut self, key: String, record: PathBuf, title: String, cx: &mut Context<Self>) {
+        let Some(c) = self.collections.iter().find(|c| c.key == key) else {
+            return;
+        };
+        let (page, name) = (c.page.clone(), c.name.clone());
+        let job = cx.background_executor().spawn(async move {
+            filing::add(&page, &record, &title)?;
+            anyhow::Ok(record)
+        });
+        cx.spawn(async move |this, cx| {
+            let done = job.await;
+            let _ = this.update(cx, |this, cx| match done {
+                Ok(record) => this.filed(key, record, name, cx),
+                Err(e) => this.say(format!("Couldn’t file that. {e:#}"), cx),
+            });
+        })
+        .detach();
+    }
+    /// A book was filed: remember the collection, move on to the next waiting book when
+    /// working through Unfiled, and read the library again.
+    fn filed(&mut self, key: String, record: PathBuf, name: String, cx: &mut Context<Self>) {
+        if self.filing.as_ref() != Some(&key) {
+            let _ = std::fs::create_dir_all(crate::data_dir());
+            let _ = std::fs::write(
+                crate::data_dir().join(FILING),
+                serde_json::to_vec(&key).unwrap_or_default(),
+            );
+            self.filing = Some(key);
+        }
+        let title = self
+            .hits
+            .iter()
+            .chain(self.find.iter().flat_map(|f| f.hits.iter()))
+            .find(|h| same_record(&h.path, &record))
+            .map(|h| h.title.clone())
+            .unwrap_or_default();
+        self.settle(
+            vec![
+                ("Filed ".into(), false),
+                (title, true),
+                (" in ".into(), false),
+                (name, true),
+                (".".into(), false),
+            ],
+            cx,
+        );
+        self.unfiled.retain(|p| !same_record(p, &record));
+        if self.shelf == Shelf::Unfiled && self.find.as_ref().is_none_or(|f| !f.asked) {
+            if let Some(at) = self.hits.iter().position(|h| same_record(&h.path, &record)) {
+                self.hits.remove(at);
+                self.chosen = self
+                    .hits
+                    .get(at.min(self.hits.len().saturating_sub(1)))
+                    .map(|h| h.path.clone());
+            }
+        }
+        if let Some(root) = inbox() {
+            let next = (
+                crate::library::capture::folder(&root, crate::library::capture::SOURCES),
+                true,
+            );
+            if !self.pending.contains(&next) {
+                self.pending.push_back(next);
+            }
+            self.advance(cx);
+        }
+        self.read(cx);
+        cx.notify();
+    }
+    /// In the margin of a book kept in the LeafDesk library: the collections it is in, a
+    /// button to add it to the one being filed into, and the picker for any other.
+    fn filing_block(&self, hit: &SearchHit, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let kept = hit
+            .path
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|d| d.eq_ignore_ascii_case(crate::library::capture::SOURCES));
+        let block = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .text_size(skin.label(13.))
+            .text_color(rgb(skin.c.quiet));
+        if !kept {
+            return block;
+        }
+        let print = skin.c.print;
+        let faint = skin.c.faint;
+        let inside: Vec<&Collection> = self
+            .collections
+            .iter()
+            .filter(|c| c.works.iter().any(|w| same_record(w, &hit.path)))
+            .collect();
+        let mut block = block;
+        if let Some(picker) = &self.picker
+            && same_record(&picker.record, &hit.path)
+        {
+            let soft = skin.c.wash_soft;
+            let mut list = div().flex().flex_col();
+            let matches = self.picker_matches(&picker.query);
+            let typed = picker.query.trim().to_owned();
+            for (n, at) in matches.iter().copied().enumerate() {
+                let c = &self.collections[at];
+                list = list.child(
+                    div()
+                        .id(("pick", n))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(skin.r_control)
+                        .cursor_pointer()
+                        .truncate()
+                        .text_color(rgb(print))
+                        .when(n == 0, |d| d.bg(rgb(soft)))
+                        .hover(move |s| s.bg(rgb(soft)))
+                        .child(c.name.clone())
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.pick_collection(Some(at), cx)),
+                        ),
+                );
+            }
+            if !typed.is_empty()
+                && !self
+                    .collections
+                    .iter()
+                    .any(|c| c.name.eq_ignore_ascii_case(&typed))
+            {
+                list = list.child(
+                    div()
+                        .id("pick-new")
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(skin.r_control)
+                        .cursor_pointer()
+                        .truncate()
+                        .text_color(rgb(skin.c.ink))
+                        .when(matches.is_empty(), |d| d.bg(rgb(soft)))
+                        .hover(move |s| s.bg(rgb(soft)))
+                        .child(format!("New collection “{typed}”"))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.pick_collection(None, cx)),
+                        ),
+                );
+            }
+            return block.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .p(px(6.))
+                    .rounded(skin.r_control)
+                    .border_1()
+                    .border_color(rgb(skin.c.rule))
+                    .child(div().px(px(4.)).child(picker.field.clone()))
+                    .child(list)
+                    .child(
+                        div()
+                            .px(px(8.))
+                            .text_size(skin.label(11.5))
+                            .text_color(rgb(faint))
+                            .child("↵ File here · esc Close"),
+                    ),
+            );
+        }
+        if !inside.is_empty() {
+            let mut line = div()
+                .flex()
+                .flex_wrap()
+                .gap(px(6.))
+                .child(div().text_color(rgb(faint)).child("In"));
+            for (n, c) in inside.iter().enumerate() {
+                let (key, record) = (c.key.clone(), hit.path.clone());
+                line = line.child(
+                    div()
+                        .id(("in-set", n))
+                        .flex()
+                        .gap(px(4.))
+                        .child(c.name.clone())
+                        .child(
+                            div()
+                                .id(("unfile", n))
+                                .cursor_pointer()
+                                .text_color(rgb(faint))
+                                .hover(move |s| s.text_color(rgb(print)))
+                                .child("×")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.unfile(key.clone(), record.clone(), cx)
+                                })),
+                        ),
+                );
+            }
+            block = block.child(line);
+        }
+        let mut row = div().flex().items_center().gap(px(10.));
+        if let Some(c) = self.filing_collection()
+            && !inside.iter().any(|i| i.key == c.key)
+        {
+            let (key, record, title) = (c.key.clone(), hit.path.clone(), hit.title.clone());
+            let mut name: String = c.name.chars().take(24).collect();
+            if name.len() < c.name.len() {
+                name.push('…');
+            }
+            row = row.child(
+                parts::button(
+                    "file-here",
+                    format!("Add to {name}"),
+                    parts::Kind::Ink,
+                    skin,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.file_into(key.clone(), record.clone(), title.clone(), cx)
+                })),
+            );
+        }
+        let (record, title) = (hit.path.clone(), hit.title.clone());
+        row = row.child(
+            div()
+                .id("pick-collection")
+                .cursor_pointer()
+                .hover(move |s| s.text_color(rgb(print)))
+                .child(if self.filing.is_some() {
+                    "Other collection…"
+                } else {
+                    "Add to a collection…"
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_picker(record.clone(), title.clone(), window, cx)
+                })),
+        );
+        block.child(row)
+    }
+    /// Take a book out of a collection again, for a slip of the hand.
+    fn unfile(&mut self, key: String, record: PathBuf, cx: &mut Context<Self>) {
+        let Some(page) = self
+            .collections
+            .iter()
+            .find(|c| c.key == key)
+            .map(|c| c.page.clone())
+        else {
+            return;
+        };
+        let job = cx
+            .background_executor()
+            .spawn(async move { filing::remove(&page, &record) });
+        cx.spawn(async move |this, cx| {
+            let done = job.await;
+            let _ = this.update(cx, |this, cx| match done {
+                Ok(()) => this.read(cx),
+                Err(e) => this.say(format!("Couldn’t take it out. {e:#}"), cx),
+            });
+        })
+        .detach();
     }
     fn open_hit(&self, hit: &SearchHit, cx: &mut Context<Self>) {
         cx.emit(OpenBook(
@@ -1856,6 +2274,7 @@ impl Library {
                     })),
                 ),
             )
+            .child(self.filing_block(hit, skin, cx))
             // A new arrival waits in Unfiled until the reader says it has been dealt with.
             .when(self.unfiled.contains(&hit.path), |d| {
                 let record = hit.path.clone();
@@ -2160,8 +2579,15 @@ impl Library {
             .text_size(skin.label(12.5))
             .text_color(rgb(skin.c.faint));
         let empty = hint.is_empty();
+        let file_hint = self
+            .filing_collection()
+            .filter(|_| find.picked >= find.sets.len() && !find.hits.is_empty())
+            .map(|c| format!("⌥↵ Add to {}", c.name));
         for text in hint {
             hints = hints.child(text);
+        }
+        if let Some(text) = file_hint {
+            hints = hints.child(div().max_w(px(260.)).truncate().child(text));
         }
         if empty { bar } else { bar.child(hints) }
     }
@@ -2710,6 +3136,7 @@ impl Render for Library {
                     s.open_hit(&hit, cx)
                 }
             }))
+            .on_action(cx.listener(|s, _: &FileChosen, _, cx| s.file_chosen(cx)))
             .on_action(cx.listener(|s, _: &Reveal, _, cx| {
                 if s.find.is_some() {
                     s.accept(true, cx)

@@ -25,7 +25,13 @@ pub fn key(text: &'static str, skin: &Skin) -> Div {
         .child(text)
 }
 
-pub fn button(id: &'static str, label: &'static str, kind: Kind, skin: &Skin) -> Stateful<Div> {
+pub fn button(
+    id: &'static str,
+    label: impl Into<gpui::SharedString>,
+    kind: Kind,
+    skin: &Skin,
+) -> Stateful<Div> {
+    let label: gpui::SharedString = label.into();
     let base = div()
         .id(id)
         .h(px(32.))

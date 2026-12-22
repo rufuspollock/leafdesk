@@ -11,7 +11,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4)
 
 ## SCQ
 
@@ -45,7 +45,7 @@ Checked on 21 December 2026 by reading the code and trying the ways marked ✓ i
 Where it goes:
 
 - **The Inbox is not an inbox.** It is the name given to everything LeafDesk keeps, so a new book joins 1,595 others. **Added lately** also shows 1,595, because it counts when this Mac first listed a work.
-- **There is no way to put a book in a collection.** The app reads collections but only the Zotero import writes them. The only way today is to edit the collection's Markdown page by hand.
+- **There is no way to put a book in a collection.** The app reads collections but only the Zotero import writes them. The only way today is to edit the collection's Markdown page by hand. (Fixed 23 December 2026: the book's margin files it, and ⌥↵ files the chosen book or search result in the collection you are working in.)
 - **On Home, a new book does not appear.** A line at the foot says "Added … to the Inbox" for five seconds; after that only the library's count has changed. ✓
 - **Two moves that look alike do different things.** Dropping a file on Home copies it in; dropping the same file while a book is open only opens it where it is. A link dragged in is kept either way. A book opened in place gets no record in the library folder, so it does not travel to another device.
 - **A book added by mistake can't be removed**, in the app or from the terminal. A listed folder can be; a single book can't.
