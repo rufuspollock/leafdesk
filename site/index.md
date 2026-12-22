@@ -80,7 +80,7 @@ Deliberately: the same word he gives for why he went to the woods.</pre></div>
 <section class="ld-build" id="download">
 <div>
 <h2>Download for Mac</h2>
-<p>Version 0.1.0 is a working prototype for Macs with Apple silicon. <a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download it from the releases page</a>, open the disk image and drag LeafDesk to Applications.</p>
+<p>LeafDesk is a working prototype for Macs with Apple silicon. <a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download it from the releases page</a>, open the disk image and drag LeafDesk to Applications.</p>
 <p class="ld-aside">It is not yet notarised by Apple, so the first time you open it macOS will stop it. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway. A Linux build is on the same page. To build it yourself instead, install Rust and the Xcode command line tools and run the lines beside this.</p>
 <div class="ld-links"><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a><a href="https://github.com/rufuspollock/leafdesk">Source on GitHub</a><a href="/roadmap">Roadmap</a><a href="/product">Prototype guide</a></div>
 </div>
