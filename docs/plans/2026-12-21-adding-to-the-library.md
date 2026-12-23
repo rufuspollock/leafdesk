@@ -139,7 +139,7 @@ Where the files came from (macOS keeps the download address):
 What follows:
 
 - **A downloaded file is the main way in.** Drop and ⌘V already cover it, but only if Rufus remembers to do it; the file otherwise sits in Downloads, "just downloaded, never processed".
-- **The quickest adding would need no move at all:** LeafDesk noticing a new EPUB or PDF in Downloads and putting it in Unfiled, or offering to. Filed as a next action (`leaf-06t.5`).
+- **The quickest adding would need no move at all:** LeafDesk noticing a new EPUB or PDF in Downloads and offering it. Rufus decided (23 December 2026) that nothing is added automatically: a quiet count on Home opens a list to tick yes or no, or import all; imported files go to Unfiled, with an offer to move the Downloads copy to the Trash. Filed as `leaf-06t.5`; online title and author lookup stays `leaf-5zx.5`.
 - **Papers from the browser are a minority** (about one in five arrivals), and links with no file could not be counted; paste stays the way in for those.
 - **Volume is small.** A few a week means Unfiled stays short if it is looked at weekly; bursts of 10 to 15 are when batch filing pays.
 
