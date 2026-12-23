@@ -16,7 +16,7 @@ The look and feel of Leafdesk: designed in phase 2 (10 December 2026), approved 
 | App fonts and licences | [assets/fonts](../../assets/fonts/) |
 | The app as built, beside each mockup | [built/README.md](built/README.md) |
 | Website: source and styles | [site/](../../site/), styles in `site/custom.css` and `site/css/home.css`; notes in [DESIGN.md](../../DESIGN.md) |
-| Website: live | https://leafdesk-rufuspollock.flowershow.me (publishes from `main` on every push) |
+| Website: live | https://leafdesk.app (publishes from `main` on every push) |
 | Mark | Site icon [site/icon.svg](../../site/icon.svg): a page outlined in print black with one blue margin rule. Provisional; the app icon is still the old one ([assets/leafdesk.svg](../../assets/leafdesk.svg)) |
 
 ## The feel

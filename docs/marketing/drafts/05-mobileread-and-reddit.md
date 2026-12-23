@@ -21,7 +21,7 @@ LeafDesk is a reader for the Mac. You highlight and write in the margin, and the
 
 It is early, Mac only (Apple silicon), and there is no phone app.
 
-Download and source: https://leafdesk-rufuspollock.flowershow.me
+Download and source: https://leafdesk.app
 
 I'd be glad to hear which books it gets wrong.
 
@@ -43,7 +43,7 @@ I made this. Free, open source, no account.
 
 [screenshot]
 
-https://leafdesk-rufuspollock.flowershow.me
+https://leafdesk.app
 
 ## r/ObsidianMD (optional)
 

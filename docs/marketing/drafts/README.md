@@ -2,7 +2,7 @@
 
 Drafts for the [marketing strategy](../strategy.md). **None of these has been posted, and none may be without Rufus's yes.** Each is written in his voice for him to change: if a line does not sound like him, it should go.
 
-Links use the current address, `https://leafdesk-rufuspollock.flowershow.me`. Swap in the new domain if one is registered. Words in [square brackets] are for Rufus to fill in or confirm.
+Links use the site's address, `https://leafdesk.app`. Words in [square brackets] are for Rufus to fill in or confirm.
 
 | # | Draft | For | When | Status |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Both go in every post, so they are worth an hour before anything else.
 
 ## Answers to keep to hand
 
-- **Why not Readest?** Readest is good and does far more. I wanted far fewer choices on the screen, and notes that are files beside the book from the start. I wrote up what I found when I tried it: https://leafdesk-rufuspollock.flowershow.me/whats-out-there
+- **Why not Readest?** Readest is good and does far more. I wanted far fewer choices on the screen, and notes that are files beside the book from the start. I wrote up what I found when I tried it: https://leafdesk.app/whats-out-there
 - **I read on my phone.** Then keep reading in Apple Books on the phone. On the Mac, LeafDesk brings those highlights across into Markdown, and you can run it again whenever you like: it only brings what is new. There is no iPhone app yet.
 - **My books are from Apple's store.** They are protected, so LeafDesk can't open them. Their highlights still come across as a Markdown page.
 - **Why not one of the Apple Books plugins for Obsidian?** If one works for you, keep it. They copy highlights after the fact; here the notes are written as files while you read, in the margin, and you can edit them.

@@ -35,8 +35,8 @@ File ▸ Bring Apple Books Highlights Across copies your highlights and notes in
 
 - No iPhone app.
 - No Windows or Linux for now.
-- Few settings, on purpose. If you want every option, Readest is very good, and I wrote about it [here](https://leafdesk-rufuspollock.flowershow.me/whats-out-there).
+- Few settings, on purpose. If you want every option, Readest is very good, and I wrote about it [here](https://leafdesk.app/whats-out-there).
 
-Download and source: https://leafdesk-rufuspollock.flowershow.me. Problems and requests: [where to write].
+Download and source: https://leafdesk.app. Problems and requests: [where to write].
 
 What I'd most like to hear: what should the notes page look like to fit how you use your vault? The format is [described here](https://github.com/rufuspollock/leafdesk/blob/main/docs/notes-format.md), and it is not fixed.

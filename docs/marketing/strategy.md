@@ -10,7 +10,7 @@ LeafDesk is a free, open-source reader for the Mac. It opens EPUB, PDF and Markd
 
 Why now: three weeks of building have produced something a stranger could use, and two essays that are worth reading whether or not you ever download the app. Nobody outside Rufus's circle knows it exists.
 
-- **Done:** reading page with margin notes, library, find a work, find in the book, continuous scrolling, dark mode, Apple Books highlights import (run once, on Rufus's own library: 1,069 highlights in 45 books), notes that sync between Macs through the library's Git repository, the site, two essays ([What's out there](https://leafdesk-rufuspollock.flowershow.me/whats-out-there), [One column is enough](https://leafdesk-rufuspollock.flowershow.me/one-column-is-enough)).
+- **Done:** reading page with margin notes, library, find a work, find in the book, continuous scrolling, dark mode, Apple Books highlights import (run once, on Rufus's own library: 1,069 highlights in 45 books), notes that sync between Macs through the library's Git repository, the site, two essays ([What's out there](https://leafdesk.app/whats-out-there), [One column is enough](https://leafdesk.app/one-column-is-enough)).
 - **Built but not proven:** Zotero import, tried only into a scratch folder.
 - **In flight:** Mac signing (waiting on Apple enrolment, `leaf-m4n.2`); reading page polish (`leaf-fvd`).
 - **Stuck or stale:**
@@ -24,7 +24,7 @@ Why now: three weeks of building have produced something a stranger could use, a
   - There is no stated way to write in, and no way to hear about a new version.
 - **Assets on hand:**
   - GitHub repository, public: 0 stars, 0 watchers, no description or topics. The v0.1.0 Mac build has been downloaded 3 times.
-  - The Flowershow site, on a `flowershow.me` subdomain. `leafdesk.app` is unregistered (checked 22 December 2026).
+  - The Flowershow site, at `leafdesk.app` since 23 December 2026.
   - Rufus's own accounts and lists (personal site, X, Life Itself newsletter). Sizes are not recorded here: to confirm with Rufus. These are for capture and a first nudge, not the main reach.
 
 ## 2. Goals
@@ -236,7 +236,7 @@ A custom domain belongs here too: see Appendix B.
 
 Rufus asked on 22 December 2026 whether the name stays and what the address is.
 
-**Address today:** `leafdesk-rufuspollock.flowershow.me`. It works, but it looks temporary in a post.
+**Decided 23 December 2026:** the name stays LeafDesk, and the site is at `https://leafdesk.app`. The reasoning below is kept for the record.
 
 **Recommendation: keep LeafDesk, and register `leafdesk.app`.** It was unregistered when checked on 22 December 2026 (so were `leafdesk.dev` and, less reliably, `leafdesk.io`; `.com` and `.org` are taken). No clash was found on 10 December, though a Mac reader called "Leaf" and an Obsidian plugin called "Leaf Reader" turned up in search results on 22 December and should be looked at before paying for the domain. The repository, command, app bundle and site already use the name, and a launch is the worst moment to pay for a rename. It can still change later: an alpha with 3 downloads has nothing to lose.
 

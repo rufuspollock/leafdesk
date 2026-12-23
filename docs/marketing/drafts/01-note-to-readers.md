@@ -14,7 +14,7 @@ You open an EPUB or PDF, highlight, and write in the margin. Each book's notes a
 
 It takes about ten minutes to try. It's early and Mac only, and it can't open books bought in Apple's store. [While unsigned: macOS will stop it the first time you open it. The download page says how to get past that, or I can do it with you on a call.]
 
-https://leafdesk-rufuspollock.flowershow.me/#download
+https://leafdesk.app/#download
 
 Two things I'd most like to know: did your notes show up in Obsidian the way you'd want? And what was the first thing that annoyed you?
 
