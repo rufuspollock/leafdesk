@@ -10,6 +10,7 @@ mod field;
 pub use leafdesk_core::library::{
     capture, collections as filing, covers, identifiers, index, titles,
 };
+mod offers;
 mod parts;
 mod sheet;
 use crate::book;
@@ -274,6 +275,9 @@ pub struct Library {
     /// The collection being filed into, by key; ⌥↵ and the margin's button add to it.
     filing: Option<String>,
     picker: Option<Picker>,
+    /// Books in Downloads that could be added, newest first. Offered, never added by themselves.
+    downloads: Vec<leafdesk_core::library::downloads::Offer>,
+    offers: Option<offers::Offers>,
 }
 impl EventEmitter<OpenBook> for Library {}
 impl EventEmitter<FindClosed> for Library {}
@@ -416,6 +420,8 @@ impl Library {
             arrivals: Vec::new(),
             filing: read_filing(),
             picker: None,
+            downloads: Vec::new(),
+            offers: None,
         };
         if let Ok(vault) = capture::vault_root() {
             let sources = crate::library::capture::folder(&vault, crate::library::capture::SOURCES);
@@ -425,6 +431,7 @@ impl Library {
         }
         library.read(cx);
         library.offer_zotero_once(cx);
+        library.watch_downloads(cx);
         library
     }
 
@@ -1069,7 +1076,7 @@ impl Library {
 
     // ---- the find bar ----
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sheet.is_some() {
+        if self.sheet.is_some() || self.offers.is_some() {
             return;
         }
         if self.find.is_none() {
@@ -2626,6 +2633,7 @@ impl Library {
                     .flex_1()
                     .h_full(),
             )
+            .children(self.downloads_link(skin, cx))
             .child(
                 link("to-library", format!("Library · {}", count(self.tally.all))).on_click(
                     cx.listener(|this, _, _, cx| {
@@ -3145,7 +3153,9 @@ impl Render for Library {
                 }
             }))
             .on_action(cx.listener(|s, _: &Dismiss, _, cx| {
-                if s.sheet.is_some() {
+                if s.offers.is_some() {
+                    s.close_offers(cx);
+                } else if s.sheet.is_some() {
                     s.sheet = None;
                 } else {
                     s.chosen = None;
@@ -3209,6 +3219,21 @@ impl Render for Library {
                     .justify_center()
                     .items_center()
                     .child(sheet::draw(sheet, &skin, cx)),
+            );
+        }
+        if let Some(offers) = &self.offers {
+            surface = surface.child(
+                div()
+                    .id("offers-scrim")
+                    .absolute()
+                    .inset_0()
+                    .bg(skin.scrim())
+                    .occlude()
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .on_click(cx.listener(|this, _, _, cx| this.close_offers(cx)))
+                    .child(self.offers_sheet(offers, &skin, cx)),
             );
         }
         surface

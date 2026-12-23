@@ -11,7 +11,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4) > what arrives in a normal week, measured 2026-12-23 (leaf-06t.3)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4) > what arrives in a normal week, measured 2026-12-23 (leaf-06t.3) > Downloads offered, never added, built 2026-12-23 (leaf-06t.5)
 
 ## SCQ
 
