@@ -59,14 +59,27 @@ void ld_remote_click(double x, double y, int count) {
 
 // Real key presses, sent to whatever has the keyboard in this window: letters as typed,
 // \r for Return, \e for Escape.
+// Types each character as a key press. The arrow characters AppKit uses for its arrow
+// keys (U+F700 to U+F703) are sent as those keys, and ⌘ before a character holds Command.
 void ld_remote_press(const char *text) {
     NSWindow *window = mainWindow();
     NSString *keys = [NSString stringWithUTF8String:text];
+    NSEventModifierFlags held = 0;
     for (NSUInteger i = 0; i < keys.length; i++) {
         NSString *key = [keys substringWithRange:NSMakeRange(i, 1)];
         unichar c = [key characterAtIndex:0];
+        if (c == 0x2318) { held = NSEventModifierFlagCommand; continue; }
+        unsigned short code = c == '\r' ? 36 : c == 27 ? 53 : 0;
+        NSEventModifierFlags flags = held;
+        if (c >= 0xF700 && c <= 0xF703) {
+            code = (unsigned short[]){126, 125, 123, 124}[c - 0xF700];
+            flags |= NSEventModifierFlagFunction | NSEventModifierFlagNumericPad;
+        } else if (held && c >= 'a' && c <= 'z') {
+            code = (unsigned short[]){0,11,8,2,14,3,5,4,34,38,40,37,46,45,31,35,12,15,1,17,32,9,13,7,16,6}[c - 'a'];
+        }
         for (NSNumber *type in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)])
-            [window sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:c == '\r' ? 36 : c == 27 ? 53 : 0]];
+            [NSApp sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:code]];
+        held = 0;
     }
 }
 

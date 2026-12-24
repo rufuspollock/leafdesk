@@ -630,18 +630,39 @@
     if (wide) {
       const x = column.right - origin.left + 32,
         width = Math.max(160, Math.min(240, origin.right - origin.left - x - 12));
-      let floor = -Infinity;
       for (const item of shown) {
         const node = item.node;
         node.style.left = x + "px";
         node.style.width = width + (node.classList.contains("edit") ? 10 : 0) + "px";
+        const body = node.querySelector(".body");
+        if (body) body.style.webkitLineClamp = "";
+        node.classList.remove("clamped");
         fitArea(node);
-        const size = parseFloat(getComputedStyle(node).fontSize) || 14.5;
+        item.line = (parseFloat(getComputedStyle(node).fontSize) || 14.5) * 1.45;
         // Level means the middles of the two first lines agree.
-        item.level = (item.top + item.bottom) / 2 - origin.top - (size * 1.45) / 2;
-        item.y = Math.max(item.level, floor);
-        floor = item.y + node.offsetHeight + 10;
+        item.level = (item.top + item.bottom) / 2 - origin.top - item.line / 2;
       }
+      // A long note that would push the next one down is cut short, as in the margin of a
+      // shared document, so the next sits level with its own line. Pointing at it shows the
+      // rest; the note being written is never cut.
+      let floor = -Infinity;
+      shown.forEach((item, i) => {
+        const node = item.node,
+          body = node.querySelector(".body"),
+          next = shown[i + 1];
+        item.y = Math.max(item.level, floor);
+        let height = node.offsetHeight;
+        if (body && next && editing !== item.note.id) {
+          const room = next.level - 10 - item.y,
+            lines = Math.max(3, Math.floor((room - (height - body.offsetHeight)) / item.line));
+          if (body.offsetHeight > lines * item.line + 1) {
+            body.style.webkitLineClamp = String(lines);
+            node.classList.add("clamped");
+            height = node.offsetHeight;
+          }
+        }
+        floor = item.y + height + 10;
+      });
       for (const { node, y, level } of shown) {
         node.style.top = y + "px";
         // A note moved by its neighbour keeps a tick that leans back to its own line.
@@ -723,7 +744,7 @@
     const node = noteNodes.get(editing),
       note = notes.find((n) => n.id === editing);
     if (!node || !note) return;
-    const body = node.querySelector("textarea").value.trim();
+    const body = node.querySelector("textarea").value.replace(/[\uF700-\uF8FF]/g, "").trim();
     if (body !== (note.body || "")) {
       note.body = body;
       send(note, body);
@@ -1516,9 +1537,12 @@
         post({ action: "themes" });
         break;
       case "copy": {
-        const copied = marked
-          ? notes.find((n) => n.id === marked)?.exact
-          : getSelection().toString();
+        const range = marked ? locations.get(marked) : null;
+        const copied = range
+          ? plainText(range)
+          : marked
+            ? notes.find((n) => n.id === marked)?.exact
+            : getSelection().toString();
         if (copied) post({ action: "copy", text: copied });
         hideTools();
         break;
@@ -1660,6 +1684,32 @@
       },
       { passive: true },
     );
+  // A range's own text runs paragraphs together. Read it as a selection, which keeps the
+  // breaks between paragraphs, then put back what the reader had selected.
+  function plainText(range) {
+    const selection = getSelection();
+    const kept = Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const words = selection.toString();
+    selection.removeAllRanges();
+    for (const r of kept) selection.addRange(r);
+    return words;
+  }
+  // Tell the window when a note or the find bar has the caret, so it hands the page the
+  // keyboard, ⌘V and ⌘C included.
+  const typingIn = (node) => !!node?.matches?.("textarea,input");
+  document.addEventListener("focusin", (e) => {
+    if (typingIn(e.target)) post({ action: "typing", on: true });
+  });
+  document.addEventListener("focusout", (e) => {
+    if (typingIn(e.target) && !typingIn(e.relatedTarget)) post({ action: "typing", on: false });
+  });
+  // AppKit gives arrow and other function keys characters from U+F700 to U+F8FF. They must
+  // never be typed into a note as text.
+  document.addEventListener("beforeinput", (e) => {
+    if (e.data && /[\uF700-\uF8FF]/.test(e.data)) e.preventDefault();
+  });
   document.addEventListener("keydown", (e) => {
     const typing = e.target.closest?.("textarea,input");
     if ((e.metaKey || e.ctrlKey) && ["=", "+", "-"].includes(e.key)) {

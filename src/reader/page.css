@@ -461,6 +461,20 @@ body.narrow #page {
   transform-origin: 100% 50%;
   pointer-events: none;
 }
+.mnote.clamped .body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* Pointing at a cut-short note shows all of it, over the notes below. */
+.mnote.clamped:hover {
+  z-index: 1;
+  background: var(--paper);
+  box-shadow: 0 0 0 8px var(--paper);
+}
+.mnote.clamped:hover .body {
+  -webkit-line-clamp: unset !important;
+}
 .mnote.fold {
   border-left: 1.5px solid var(--tick);
   padding-left: 12px;

@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
+#import <objc/message.h>
 
 typedef void (*Receive)(void *, const char *);
 typedef void (*Release)(void *);
@@ -36,6 +37,9 @@ static NSRect readerFrame(NSView *parent, CGFloat x, CGFloat y, CGFloat w, CGFlo
 @property(nonatomic) void *context;
 @property(nonatomic) Receive receive;
 @property(nonatomic) Release releaseContext;
+// The page says when a note or the find bar has the caret.
+@property(nonatomic) BOOL typing;
+@property(nonatomic, strong) id keys;
 @end
 @implementation LDReaderHost
 - (void)send:(id)object {
@@ -44,6 +48,10 @@ static NSRect readerFrame(NSView *parent, CGFloat x, CGFloat y, CGFloat w, CGFlo
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
     if (!message.frameInfo.mainFrame || ![message.body isKindOfClass:NSDictionary.class]) return;
+    if ([message.body[@"action"] isEqual:@"typing"]) {
+        self.typing = [message.body[@"on"] boolValue];
+        return;
+    }
     if ([message.body[@"action"] isEqual:@"external"]) {
         NSString *s = message.body[@"url"];
         if (![s isKindOfClass:NSString.class]) return;
@@ -83,6 +91,39 @@ void *ld_reader_create(void *nsView, const char *html, const char *script, void 
     __weak LDReaderHost *weakHost = host;
     web.receiveFile = ^(NSURL *url) { if (url.path) [weakHost send:@{@"action":@"open",@"path":url.path}]; };
     [web registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    // While a note or the find bar has the caret, the keyboard belongs to the page. GPUI's
+    // view sees every key first as a key equivalent and would otherwise take ⌘V for adding
+    // a book and keep the page from cutting, copying, pasting or undoing, and it runs arrow
+    // keys through its own text input. Other ⌘ shortcuts still reach the app.
+    host.keys = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        LDReaderHost *strong = weakHost;
+        LDReaderView *page = strong.web;
+        NSResponder *first = page.window.firstResponder;
+        if (!strong.typing || event.window != page.window || page.hidden ||
+            ![first isKindOfClass:NSView.class] || ![(NSView *)first isDescendantOf:page]) return event;
+        NSEventModifierFlags mods = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+        if (!(mods & NSEventModifierFlagCommand)) {
+            [page keyDown:event];
+            return nil;
+        }
+        if ((mods & (NSEventModifierFlagControl | NSEventModifierFlagOption)) == 0) {
+            NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+            BOOL shift = (mods & NSEventModifierFlagShift) != 0;
+            // Straight to the page: through the responder chain an unanswered action would
+            // reach GPUI's application delegate, which takes it for a menu item.
+            if ([key isEqual:@"z"]) {
+                if (shift) [page.undoManager redo]; else [page.undoManager undo];
+                return nil;
+            }
+            SEL edit = [key isEqual:@"v"] ? @selector(paste:) : [key isEqual:@"c"] ? @selector(copy:)
+                : [key isEqual:@"x"] ? @selector(cut:) : [key isEqual:@"a"] ? @selector(selectAll:) : NULL;
+            if (edit && [page respondsToSelector:edit]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(page, edit, page);
+                return nil;
+            }
+        }
+        return event;
+    }];
     NSView *parent = (__bridge NSView *)nsView;
     [parent addSubview:web];
     [web loadHTMLString:[NSString stringWithUTF8String:html] baseURL:nil];
@@ -113,6 +154,8 @@ void ld_reader_eval(void *view, const char *script) {
 }
 void ld_reader_destroy(void *view) {
     LDReaderHost *host = (__bridge_transfer LDReaderHost *)view;
+    if (host.keys) [NSEvent removeMonitor:host.keys];
+    host.keys = nil;
     [host.web.configuration.userContentController removeScriptMessageHandlerForName:@"leafdesk"];
     [host.web stopLoading];
     [host.web removeFromSuperview];
