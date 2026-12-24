@@ -1,9 +1,11 @@
 ---
 title: "You can share a line from a book. Can you share your notes on it?"
-status: draft, not published, needs Rufus's yes
+description: "What Kindle, Apple Books, Readwise, Glasp, Hypothesis, BookFusion and Readest let you share of your highlights and notes, and the gap I want LeafDesk to fill."
+date: 2026-12-24
 ---
 
-I write notes as I read, and then want to send them to someone. One line is easy. A whole book's worth is not: I end up finding a file, tidying it and typing in the title and page numbers. So I looked at what reading tools offer. I am building one, [LeafDesk](https://leafdesk.app), so weigh what I say with that in mind.
+
+I write notes as I read, and then want to send them to someone. One line is easy. A whole book's worth is not: I end up finding a file, tidying it and typing in the title and page numbers. So I looked at what reading tools offer. I am building one, [LeafDesk](/), so weigh what I say with that in mind.
 
 I have not tried these sharing features hands-on. This comes from help pages, project pages, one blog report and user forums, checked in December 2026, some of it only through search results.
 
