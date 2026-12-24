@@ -23,6 +23,7 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk vault [FOLDER]    Show or choose your managed library folder
   leafdesk capture SOURCE   Save a book path, URL, ISBN or DOI to the vault
   leafdesk covers on|off     Enable or disable Open Library cover lookup
+  leafdesk lookup on|off     Enable or disable looking up a new book's title and authors
   leafdesk attachments push REMOTE:PATH [--dry-run]
   leafdesk attachments pull REMOTE:PATH [--dry-run]
                             Copy vault attachments with rclone (Drive, R2 or other remote)
@@ -102,6 +103,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 eprintln!("{warning}");
             }
             output.flush()?;
+            let _ = library::details::fill(&result.record);
             let _ = library::covers::cache_capture(&result);
             for error in library::index_path(&crate::library::capture::folder(
                 &root,
@@ -121,6 +123,15 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 _ => bail!("Use leafdesk covers on|off."),
             };
             library::covers::set_enabled(enabled)?;
+        }
+        Some("lookup") => {
+            ensure!(args.len() == 2, "Use leafdesk lookup on|off.");
+            let enabled = match args[1].to_str() {
+                Some("on") => true,
+                Some("off") => false,
+                _ => bail!("Use leafdesk lookup on|off."),
+            };
+            library::details::set_enabled(enabled)?;
         }
         Some("attachments") => {
             ensure!(

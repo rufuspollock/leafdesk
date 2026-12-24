@@ -634,6 +634,9 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
         && let Ok(record) = book::load_for_search(path)
     {
         book.title = record.title;
+        if !record.author.is_empty() {
+            book.author = record.author;
+        }
     }
     let mut text = String::new();
     let mut spine = Vec::with_capacity(book.chapters.len());

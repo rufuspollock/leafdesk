@@ -20,6 +20,7 @@ pub const SHORTEST_PDF: usize = 8;
 /// The largest file capture accepts.
 const LIMIT: u64 = 64 * 1024 * 1024;
 const STATE: &str = "downloads.json";
+const WAY: u8 = 1;
 
 /// A file in Downloads that could be added.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +38,9 @@ pub struct Offer {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Seen {
+    /// How it was read: files read by an earlier way are read again.
+    #[serde(default)]
+    way: u8,
     size: u64,
     modified: u64,
     hash: String,
@@ -102,11 +106,21 @@ fn sha256(path: &Path) -> Result<String> {
 fn inspect(path: &Path, format: &str, size: u64, modified: u64) -> Result<Seen> {
     let hash = sha256(path)?;
     let (title, author, pages) = match crate::book::load_for_search(path) {
-        Ok(book) => (book.title, book.author, book.chapters.len()),
+        Ok(book) => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let own = super::details::local(&book, &name);
+            let author = if book.author.trim().is_empty() {
+                own.authors.join(", ")
+            } else {
+                book.author
+            };
+            (own.title, author, book.chapters.len())
+        }
         // Unreadable: remembered, so it is not read again, and never offered.
         Err(_) => (String::new(), String::new(), 0),
     };
     Ok(Seen {
+        way: WAY,
         size,
         modified,
         hash,
@@ -163,7 +177,7 @@ pub fn scan(root: &Path, data: &Path, downloads: &Path, now: SystemTime) -> Resu
             continue;
         }
         let seen = match state.seen.get(&path) {
-            Some(s) if s.size == meta.len() && s.modified == modified => s.clone(),
+            Some(s) if s.way == WAY && s.size == meta.len() && s.modified == modified => s.clone(),
             _ => match inspect(&path, format, meta.len(), modified) {
                 Ok(s) => {
                     changed = true;
@@ -228,14 +242,16 @@ pub fn trash(path: &Path) -> Result<()> {
 }
 #[cfg(not(target_os = "macos"))]
 pub fn trash(path: &Path) -> Result<()> {
-    anyhow::bail!("Moving {} to the Trash works on the Mac only", path.display())
+    anyhow::bail!(
+        "Moving {} to the Trash works on the Mac only",
+        path.display()
+    )
 }
 
 /// Where downloads land.
 pub fn folder() -> Option<PathBuf> {
     dirs::download_dir()
 }
-
 
 #[cfg(test)]
 mod tests {

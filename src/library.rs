@@ -8,7 +8,7 @@ mod browser_drop;
 mod clipboard_files;
 mod field;
 pub use leafdesk_core::library::{
-    capture, collections as filing, covers, identifiers, index, titles,
+    capture, collections as filing, covers, details, identifiers, index, titles,
 };
 mod offers;
 mod parts;
@@ -432,6 +432,7 @@ impl Library {
         library.read(cx);
         library.offer_zotero_once(cx);
         library.watch_downloads(cx);
+        library.fill_waiting_details(cx);
         library
     }
 
@@ -1278,12 +1279,23 @@ impl Library {
                     Ok((vault, saved)) => {
                         let cache = cx.background_executor().spawn({
                             let saved = saved.clone();
-                            async move { covers::cache_capture(&saved) }
+                            async move {
+                                let changed = details::fill(&saved.record).unwrap_or(false);
+                                // The ISBN just found can bring a cover too.
+                                let cover = covers::cache_capture(&saved).is_ok();
+                                (changed, cover)
+                            }
                         });
                         cx.spawn(async move |this, cx| {
-                            if cache.await.is_ok() {
-                                let _ = this.update(cx, |this, cx| this.read(cx));
-                            }
+                            let (changed, cover) = cache.await;
+                            let _ = this.update(cx, |this, cx| {
+                                if changed {
+                                    this.read_sources_again(cx);
+                                }
+                                if changed || cover {
+                                    this.read(cx);
+                                }
+                            });
                         })
                         .detach();
                         match saved.warning {
@@ -1325,6 +1337,29 @@ impl Library {
         })
         .detach();
         cx.notify();
+    }
+    /// The library's records changed on disk: index them again.
+    fn read_sources_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(root) = inbox() {
+            let next = (capture::folder(&root, capture::SOURCES), true);
+            // Queued even while that folder is being read: this record may have been passed.
+            if !self.pending.contains(&next) {
+                self.pending.push_back(next);
+            }
+            self.advance(cx);
+        }
+    }
+    /// Books added before, or while offline, whose details were never looked up.
+    fn fill_waiting_details(&mut self, cx: &mut Context<Self>) {
+        let work = cx.background_executor().spawn(async move {
+            capture::vault_root().map_or(0, |root| details::fill_waiting(&root))
+        });
+        cx.spawn(async move |this, cx| {
+            if work.await > 0 {
+                let _ = this.update(cx, |this, cx| this.read_sources_again(cx));
+            }
+        })
+        .detach();
     }
     fn queue(&mut self, path: PathBuf, collection: bool) {
         if self.indexing.as_ref() != Some(&path)

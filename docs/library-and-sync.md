@@ -12,6 +12,8 @@ leafdesk capture https://www.gutenberg.org/ebooks/23
 
 By default, the managed vault is `~/.leafdesk/library`: a Git repository of records, with the books in its `files/` folder, which Git ignores and which is only a cache when storage is set up. `leafdesk vault FOLDER` chooses another place. Older libraries named the folders `Sources/`, `Files/` and `Collections/`; Leafdesk still reads those. When available, the library shows an embedded EPUB cover, or looks for a cover by exact ISBN on Open Library when you capture a source. Covers are cached on this device. Use `leafdesk covers off` to disable online cover lookup and `leafdesk covers on` to enable it again. [Open Library Covers API](https://openlibrary.org/dev/docs/api/covers)
 
+When you add a book or paper, its title, authors, year and publisher are filled in. The file and its name come first, so "McAdam - Freedom Summer (1988).pdf" gives an author, a title and a year. Then an ISBN printed in it is looked up at Open Library, or a DOI at Crossref. Only the ISBN or DOI is sent, never the file's name or its text, and the answer is used only when its title matches the file's name or opening pages. The record's `details` field says where each value came from. To correct one, edit the record's front matter; it is not looked up again. A lookup that could not reach the catalogue is tried again the next time Leafdesk opens. Records brought from Zotero or Apple Books are left as they are. `leafdesk lookup off` turns this off, and so does `leafdesk covers off`.
+
 The first command prints the vault location. The second selects a folder. You can open that folder directly as an Obsidian vault. Each captured source has a readable Markdown record and an attachment link when a document is available.
 
 ```text

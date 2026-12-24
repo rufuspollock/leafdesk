@@ -14,18 +14,18 @@ const LIMIT: u64 = 64 * 1024 * 1024;
 const TYPE: &str = "leafdesk-source";
 
 #[derive(Serialize, Deserialize)]
-struct Record {
+pub(super) struct Record {
     #[serde(rename = "type")]
-    kind: String,
-    id: String,
-    title: String,
-    source: String,
+    pub(super) kind: String,
+    pub(super) id: String,
+    pub(super) title: String,
+    pub(super) source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
+    pub(super) url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    attachment: Option<String>,
+    pub(super) attachment: Option<String>,
     #[serde(flatten, default)]
-    extra: std::collections::BTreeMap<String, serde_yaml_ng::Value>,
+    pub(super) extra: std::collections::BTreeMap<String, serde_yaml_ng::Value>,
 }
 
 #[derive(Clone)]
@@ -215,8 +215,14 @@ pub fn is_unfiled(path: &Path) -> bool {
     })
 }
 
-/// Take a record out of Unfiled. Its body, notes and other fields stay as they are.
-pub fn mark_filed(path: &Path) -> Result<()> {
+/// A library record's fields.
+pub(super) fn record(path: &Path) -> Result<Record> {
+    Ok(read_record(path)?.0)
+}
+
+/// Change a record's fields in place, when `change` says it did. Its body stays as it is, but
+/// for the heading that repeats the title.
+pub(super) fn revise(path: &Path, change: impl FnOnce(&mut Record) -> bool) -> Result<bool> {
     let root = path
         .parent()
         .and_then(Path::parent)
@@ -232,13 +238,25 @@ pub fn mark_filed(path: &Path) -> Result<()> {
         f
     };
     let (mut record, mut reader) = read_record(path)?;
-    if record.extra.remove(UNFILED).is_none() {
-        return Ok(());
+    let title = record.title.clone();
+    if !change(&mut record) {
+        return Ok(false);
     }
     let mut body = String::new();
     reader.read_to_string(&mut body)?;
+    if record.title != title
+        && let Some(rest) = body.strip_prefix(&format!("\n# {title}\n"))
+    {
+        body = format!("\n# {}\n{rest}", record.title);
+    }
     let yaml = serde_yaml_ng::to_string(&record)?;
-    write_atomic(path, format!("---\n{yaml}---\n{body}").as_bytes())
+    write_atomic(path, format!("---\n{yaml}---\n{body}").as_bytes())?;
+    Ok(true)
+}
+
+/// Take a record out of Unfiled. Its body, notes and other fields stay as they are.
+pub fn mark_filed(path: &Path) -> Result<()> {
+    revise(path, |record| record.extra.remove(UNFILED).is_some()).map(|_| ())
 }
 
 pub fn record_isbn(path: &Path) -> Option<String> {

@@ -1,7 +1,7 @@
 //! New books in Downloads, offered and never added by themselves. A quiet count on the home
 //! screen opens a list: tick what to add, or add them all; what is added waits in Unfiled, and
 //! then the Downloads copies can go to the Trash.
-use super::{Library, capture, covers, parts};
+use super::{Library, capture, covers, details, parts};
 use crate::ui::{Skin, count};
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
 use leafdesk_core::library::downloads::{self, Offer};
@@ -21,7 +21,10 @@ enum Step {
     Choosing,
     Adding,
     /// Added; the Downloads copies could now go to the Trash.
-    Added { titles: usize, files: Vec<PathBuf> },
+    Added {
+        titles: usize,
+        files: Vec<PathBuf>,
+    },
 }
 
 fn size(bytes: u64) -> String {
@@ -62,7 +65,10 @@ impl Library {
     pub(super) fn watch_downloads(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                if this.update(cx, |this, cx| this.look_in_downloads(cx)).is_err() {
+                if this
+                    .update(cx, |this, cx| this.look_in_downloads(cx))
+                    .is_err()
+                {
                     break;
                 }
                 cx.background_executor().timer(EVERY).await;
@@ -99,10 +105,7 @@ impl Library {
         cx.notify();
     }
     pub(super) fn close_offers(&mut self, cx: &mut Context<Self>) {
-        if !matches!(
-            self.offers.as_ref().map(|o| &o.state),
-            Some(Step::Adding)
-        ) {
+        if !matches!(self.offers.as_ref().map(|o| &o.state), Some(Step::Adding)) {
             self.offers = None;
             cx.notify();
         }
@@ -142,23 +145,24 @@ impl Library {
                 let _ = downloads::decline(&data, path);
             }
             let mut added = Vec::new();
+            let mut records = Vec::new();
             let mut failed = Vec::new();
             for path in add {
                 match capture::capture_file(&root, &path) {
                     Ok(saved) => {
-                        let _ = covers::cache_capture(&saved);
+                        records.push(saved);
                         added.push(path);
                     }
                     Err(e) => failed.push(format!("{}: {e:#}", path.display())),
                 }
             }
-            anyhow::Ok((root, added, failed))
+            anyhow::Ok((root, added, records, failed))
         });
         cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 match result {
-                    Ok((root, added, failed)) => {
+                    Ok((root, added, records, failed)) => {
                         let n = added.len();
                         if n == 0 && failed.is_empty() {
                             this.say("Those won’t be offered again.", cx);
@@ -191,6 +195,7 @@ impl Library {
                                 files: added,
                             },
                         });
+                        this.look_up(records, cx);
                         this.queue(capture::folder(&root, capture::SOURCES), true);
                         this.advance(cx);
                         this.read(cx);
@@ -206,6 +211,23 @@ impl Library {
         })
         .detach();
         cx.notify();
+    }
+    /// Titles, authors and covers for what was just added, without holding up the adding.
+    fn look_up(&mut self, records: Vec<capture::Capture>, cx: &mut Context<Self>) {
+        let work = cx.background_executor().spawn(async move {
+            for saved in &records {
+                let _ = details::fill(&saved.record);
+                let _ = covers::cache_capture(saved);
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.read_sources_again(cx);
+                this.read(cx);
+            });
+        })
+        .detach();
     }
     /// The Downloads copies of what was just added go to the Trash, where they can be put back.
     fn trash_added(&mut self, cx: &mut Context<Self>) {
@@ -398,7 +420,11 @@ impl Library {
                                             .font_weight(skin.title_weight)
                                             .text_size(px(15.))
                                             .line_height(px(19.))
-                                            .text_color(rgb(if on { skin.c.print } else { skin.c.faint }))
+                                            .text_color(rgb(if on {
+                                                skin.c.print
+                                            } else {
+                                                skin.c.faint
+                                            }))
                                             .child(offer.title.clone()),
                                     )
                                     .child(

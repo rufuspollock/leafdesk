@@ -11,7 +11,7 @@ Done when (guess, for Rufus to correct):
 - Newly added things wait in Unfiled until he deals with them, and nothing asks him to file anything on the way in.
 - Adding something already in the library does not make a second copy of it.
 
-Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4) > what arrives in a normal week, measured 2026-12-23 (leaf-06t.3) > Downloads offered, never added, built 2026-12-23 (leaf-06t.5)
+Planning: brief (signed off 2026-12-22) > first branch answered: guessing collections, measured 2026-12-22 > Rufus's answers 2026-12-22: adding first, filing later > next actions filed 2026-12-22 > Unfiled built 2026-12-22 (leaf-06t.1) > every drop lands in Unfiled and arrivals show on Home, 2026-12-22 (leaf-06t.2) > batch filing built 2026-12-23 (leaf-06t.4) > what arrives in a normal week, measured 2026-12-23 (leaf-06t.3) > Downloads offered, never added, built 2026-12-23 (leaf-06t.5) > title, author and year lookup built 2026-12-24 (leaf-5zx.5; 19 of 23 recent downloads found, AI pass left out)
 
 ## SCQ
 
@@ -82,7 +82,7 @@ Question tree:
   - Do collections still matter to Rufus, or is search enough for most books? — answered: search finds most books; collections are made by hand for a purpose (read next, a paper's bibliography), and filing is done in batches into one collection at a time
   - If LeafDesk guesses, does it file the book and say so, or suggest and wait? — proposed: suggest only, never file on its own (see Findings)
   - How often would a guess be right? — answered: for a new book, about 1 time in 5 with plain word matching (see Findings)
-- How does it get a proper title, author and cover? — open; partly planned as `leaf-5zx.5`
+- How does it get a proper title, author and cover? — answered: the file and its name, then its ISBN or DOI looked up (`leaf-5zx.5`)
 - What if it is already here? — decided: one record per work, with several files (Rufus, 19 December 2026); planned as `leaf-5zx.14`, which does not yet cover books in listed folders
 
 ## Findings

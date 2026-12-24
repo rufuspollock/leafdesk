@@ -3,6 +3,7 @@
 pub mod capture;
 pub mod collections;
 pub mod covers;
+pub mod details;
 pub mod downloads;
 pub mod identifiers;
 pub mod index;
