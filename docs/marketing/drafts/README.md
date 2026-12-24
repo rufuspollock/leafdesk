@@ -13,6 +13,7 @@ Links use the site's address, `https://leafdesk.app`. Words in [square brackets]
 | 5 | [MobileRead and Reddit](05-mobileread-and-reddit.md) | MobileRead; r/macapps and r/ObsidianMD threads (optional) | Stage 2 | Draft; Reddit rules unchecked |
 | 6 | [Listings](06-listings.md) | awesome-gpui, the two Mac lists, Local-First News | Stages 1 and 2 | Draft |
 | 7 | [Note to an editor](07-notes-to-editors.md) | This Week in Obsidian | Stage 2 | Draft |
+| 8 | [Sharing notes: what reading apps do](2026-12-sharing-notes-landscape.md) | Blog post; venue not chosen | Not set | Draft. Before posting: check the Flowershow wording and what LeafDesk can share by then |
 
 ## Two things only Rufus can write
 
