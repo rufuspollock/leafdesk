@@ -88,6 +88,11 @@ impl Doc {
             ..Self::default()
         }
     }
+
+    /// The block id a note has on the page (`6f1c2a9e`), if it has one yet.
+    pub fn tag(&self, id: &str) -> Option<&str> {
+        self.tags.get(id).map(String::as_str)
+    }
 }
 
 /// What the locator file says about the annotated work.

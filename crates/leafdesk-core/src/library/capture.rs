@@ -285,6 +285,56 @@ pub fn record_isbn(path: &Path) -> Option<String> {
     super::identifiers::isbn(u.path().strip_prefix("/isbn/")?.trim_end_matches('/'))
 }
 
+/// What a record says about its work, for a source line: who wrote it, when, and the
+/// identifiers that lead to a copy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Citation {
+    pub title: String,
+    pub authors: Vec<String>,
+    pub year: Option<u64>,
+    pub doi: Option<String>,
+    pub isbn: Option<String>,
+    pub url: Option<String>,
+}
+
+/// The citation in a record under a library's sources.
+pub fn record_citation(path: &Path) -> Option<Citation> {
+    if !is_folder(Some(path.parent()?.file_name()?), SOURCES) || path.extension()? != "md" {
+        return None;
+    }
+    let (record, _) = read_record(path).ok()?;
+    let text = |key: &str| {
+        record.extra.get(key).and_then(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+        })
+    };
+    let authors = match record.extra.get("authors") {
+        Some(serde_yaml_ng::Value::Sequence(list)) => list
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        Some(serde_yaml_ng::Value::String(one)) if !one.trim().is_empty() => {
+            vec![one.trim().to_owned()]
+        }
+        _ => Vec::new(),
+    };
+    let year = text("year").and_then(|y| y.get(..4).and_then(|y| y.parse().ok()));
+    Some(Citation {
+        title: record.title.clone(),
+        authors,
+        year,
+        doi: text("doi"),
+        isbn: record_isbn(path),
+        url: record.url.clone().filter(|u| web_url(u).is_some()),
+    })
+}
+
 /// The file's name from a record's `attachment: ../files/NAME` (or the older `../Files/NAME`).
 pub fn attachment_name(attachment: &str) -> Option<&str> {
     let (dir, name) = attachment.strip_prefix("../")?.split_once('/')?;

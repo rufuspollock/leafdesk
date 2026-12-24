@@ -42,6 +42,8 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk markdown PATH    Write a reading copy to standard output
   leafdesk notes PATH       Write quoted passages and notes as Markdown
   leafdesk anki PATH        Export written notes as two-column Anki TSV
+  leafdesk share PATH [--note TAG] [--html]
+                            Print a book's notes, or one note, with its source, ready to share
   leafdesk sync [on | off | resume]
                             Send and fetch the library's notes and records through its Git
                             remote now; the app also does this on its own
@@ -242,6 +244,41 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             }
         }
         Some("notes-convert") => crate::notes::cli(&args[1..], &mut output)?,
+        Some("share") => {
+            let usage = "Use leafdesk share PATH [--note TAG] [--html].";
+            let (mut path, mut tag, mut html) = (None, None, false);
+            let mut rest = args[1..].iter();
+            while let Some(arg) = rest.next() {
+                match arg.to_str() {
+                    Some("--html") => html = true,
+                    Some("--note") => tag = Some(rest.next().context(usage)?.to_string_lossy()),
+                    Some(flag) if flag.starts_with("--") => bail!("Unknown flag {flag}. {usage}"),
+                    _ if path.is_none() => path = Some(PathBuf::from(arg)),
+                    _ => bail!("{usage}"),
+                }
+            }
+            let path = path.context(usage)?;
+            let path = library::capture::reading_path(&path).unwrap_or(path);
+            let book = book::load(&path)?;
+            let quotes = crate::share::quotes(&book)?;
+            let source = crate::share::Source::of(&book);
+            let shared = match tag {
+                Some(tag) => crate::share::note(
+                    &source,
+                    crate::share::find(&quotes, &tag)
+                        .with_context(|| format!("No note {tag} in {}.", book.title))?,
+                ),
+                None => {
+                    ensure!(!quotes.is_empty(), "{} has no notes yet.", book.title);
+                    crate::share::notes(&source, &quotes)
+                }
+            };
+            write!(
+                output,
+                "{}",
+                if html { shared.html } else { shared.markdown }
+            )?;
+        }
         Some("cite" | "markdown" | "notes" | "anki") => {
             let book = book::load(&path()?)?;
             match command.to_str().unwrap() {

@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 pub mod book;
 pub mod library;
 pub mod notes;
+pub mod share;
 pub mod storage;
 pub mod store;
 pub mod sync;

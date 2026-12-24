@@ -7,7 +7,7 @@ mod remote;
 mod theme;
 // The engine lives in its own crate, shared with the phone app; its modules keep their old
 // paths here.
-pub use leafdesk_core::{DATA_DIR, book, data_dir, notes, storage, store, sync};
+pub use leafdesk_core::{DATA_DIR, book, data_dir, notes, share, storage, store, sync};
 mod zotero;
 
 mod ui;
