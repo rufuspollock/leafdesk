@@ -1,6 +1,6 @@
 ---
 title: "LeafDesk — Read and annotate your books where they already live"
-description: "A light, beautiful reader for the books and papers you own. Read and annotate them where they sit on disk, with every note kept as Markdown beside the book."
+description: "A light, beautiful reader for the books and papers you own. Read and annotate them where they sit on disk, with every note kept as Markdown beside the book. Free and open source."
 layout: plain
 showToc: false
 image: /reader.jpg
@@ -12,7 +12,7 @@ image: /reader.jpg
 <h1>Read and annotate your books, where they already live.</h1>
 <p>LeafDesk is a light, beautiful reader for the books and papers you own. Open them where they sit on disk, mark what matters, and every note you make is kept as Markdown beside the book.</p>
 <div class="ld-cta"><a class="ld-btn" href="#download">Download for Mac</a><a href="/vision">Read the vision</a></div>
-<p class="ld-state">An early alpha, built to replace Zotero and Apple Books. Free and open source.</p>
+<p class="ld-state">Free and <a href="https://github.com/rufuspollock/leafdesk">open source</a>. An early alpha, built to replace Zotero and Apple Books.</p>
 </section>
 <div class="ld-win" role="img" aria-label="The LeafDesk reading page: a chapter of Walden with one sentence highlighted and a note in the margin beside it.">
 <div class="ld-lights"><i></i><i></i><i></i></div>
@@ -80,7 +80,7 @@ Deliberately: the same word he gives for why he went to the woods.</pre></div>
 <section class="ld-build" id="download">
 <div>
 <h2>Download for Mac</h2>
-<p>LeafDesk is an early alpha for Macs with Apple silicon. <a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download it from the releases page</a>, open the disk image and drag LeafDesk to Applications.</p>
+<p>LeafDesk is free and open source, under the Apache 2.0 licence: <a href="https://github.com/rufuspollock/leafdesk">the code is on GitHub</a>. It is an early alpha for Macs with Apple silicon. <a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download it from the releases page</a>, open the disk image and drag LeafDesk to Applications.</p>
 <p class="ld-aside">It is not yet notarised by Apple, so the first time you open it macOS will stop it. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway. A Linux build is on the same page. To build it yourself instead, install Rust and the Xcode command line tools and run the lines beside this.</p>
 <div class="ld-links"><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a><a href="https://github.com/rufuspollock/leafdesk">Source on GitHub</a><a href="/roadmap">Roadmap</a><a href="/product">Product guide</a></div>
 </div>

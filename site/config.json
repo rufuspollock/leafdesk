@@ -29,6 +29,16 @@
       "href": "/#download"
     }
   },
+  "social": [
+    {
+      "label": "github",
+      "href": "https://github.com/rufuspollock/leafdesk"
+    }
+  ],
+  "umami": {
+    "websiteId": "22400541-2fc8-4e63-90d4-6fcbefc5040c",
+    "src": "https://umami.lifeitself.org/script.js"
+  },
   "theme": {
     "defaultMode": "light",
     "showModeSwitch": false
