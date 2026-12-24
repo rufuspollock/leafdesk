@@ -146,7 +146,7 @@ If there are only two days: do the readers, the three replies, the Obsidian thre
 
 Not doing, and why:
 
-- **Product Hunt.** Wrong crowd, and it rewards a day of canvassing.
+- **Product Hunt, for now.** It is free, but the app should be more mature first: signed, with the first readers' fixes in. Look again in March or April 2027 ([details](channels.md#product-hunt)).
 - **Press and YouTube pitches** (MacStories, How-To Geek, 9to5Mac, the Obsidian YouTubers). Not for a first version. They are recorded in the channel list for a later run.
 - **Paid ads, a Discord, a newsletter of our own.** Nothing to sustain them yet.
 - **Zotero's forum and r/Zotero.** Secondary audience, and bad manners.

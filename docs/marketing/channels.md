@@ -33,6 +33,30 @@ Ranked by return for each minute of Rufus's time. "Stage" refers to the calendar
 
 Not in this run, kept in the tables below for a later one: press and video (How-To Geek, MacStories, the Obsidian YouTubers), the directories that need an account, and the Zettelkasten Forum, which is a good room only for someone who takes part first.
 
+## Free catalogues
+
+Checked 24 December 2026 by a research agent reading the pages. Nothing was submitted. Listings bring a slow trickle and help search, so they are worth an agent's time but little of Rufus's.
+
+| Catalogue | Cost and method | When | Notes |
+|---|---|---|---|
+| [AlternativeTo](https://alternativeto.net/faq/) | Free (priority review is paid); account and web form | At public beta | The most useful one: people look there for alternatives to Apple Books. "Early access apps aren't accepted. Open or public betas may be." So not while we say "early alpha". |
+| [MobileRead wiki, E-book software](https://wiki.mobileread.com/wiki/E-book_software) | Free; wiki edit | Stage 2, with the MobileRead thread | On topic, small. Rules on listing your own app not checked. |
+| [OpenAlternative](https://openalternative.co/submit) | Account and form; price not shown until signed in | Stage 2 | Open-source alternatives to known apps. Stop if it asks for payment. |
+| [SaaSHub](https://www.saashub.com/submit) | Free; account and form | Stage 2 | Low to medium value. |
+| [MacUpdate](https://www.macupdate.com/help/submit-app) | Form; whether a free route exists is unclear | Once signed | Stop if it asks for payment. |
+| [Uneed](https://www.uneed.best/pricing) | Free; the date is given "at least 50 days out" | Once signed | Needs votes to stay listed. |
+| [LibHunt](https://www.libhunt.com/repo/submit) | Form; price not stated | Any time | Low value. |
+| [Homebrew Cask](https://docs.brew.sh/Package-Acceptance-Policy) | Free; pull request | Once signed and known | When you submit your own app it needs 225 stars, 90 forks or 90 watchers, and it must open without bypassing Gatekeeper. |
+| [awesome-rust](https://github.com/rust-unofficial/awesome-rust/blob/main/CONTRIBUTING.md) | Free; pull request | Later | Needs 50 stars or 2,000 downloads. |
+
+Left out as weak or unconfirmed: TinyLaunch, BetaList, DevHunt, Fazier, MicroLaunch, Peerlist, Indie Hackers, Softpedia, Slant. Wikidata needs outside coverage first.
+
+## Product Hunt
+
+Free: "Submitting a launch, commenting, and reaching Product of the Day are all free" ([FAQ](https://help.producthunt.com/en/articles/17734646-8-launch-faq-and-myths)). Only advertising costs money. Rufus posts it himself from a personal account; new accounts have to wait for posting access. More than two months after a launch you can simply [launch again](https://help.producthunt.com/en/articles/17734411-7-relaunch-your-product).
+
+Hold it until the app is more mature: a signed Mac build, the stage 1 fixes in, a short recording, and a few people who already use it. The earliest sensible date is March or April 2027, after the forum launch.
+
 ## Segment 1: Mac readers who annotate and keep notes in Obsidian
 
 | Channel | Platform | Size | Last activity (22 Dec 2026) | Rules | Ease | Fit and notes |
