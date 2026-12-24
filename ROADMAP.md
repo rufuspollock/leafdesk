@@ -43,7 +43,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 - iPhone: read and annotate offline, with notes from both devices kept. Plan and recommendation in [docs/research/iphone-app.md](docs/research/iphone-app.md) (Beads `leaf-42u`); its first step, a safer merge of notes from two devices, is done and helps two Macs too.
 - Publish a library, or part of one, as a website.
 - Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).
-- Share a passage with your note attached.
+- Share a note, or a book's notes, as a link, copy a quote with its source, and make quote cards: hosted on Flowershow first, leafdesk.app later. Plan in [docs/plans/2026-12-24-sharing-notes.md](docs/plans/2026-12-24-sharing-notes.md); first version under way.
 - Read along: share your annotated copy of a book with friends and family (Beads `leaf-6n7`, to investigate).
 - Spaced repetition from questions written in the margin (a basic Anki export exists).
 
