@@ -191,7 +191,8 @@ The app was built to this design in phase 3 by improving the prototype in place.
 - **Contents** is the book's own, nested as the book has it. We number chapters only when a book has no contents.
 - **Notes** is set like the list in Apple Books (Rufus, December 2026): the passage in the highlighter's colour, the note in bold, then the date, with a rule between. Choosing one goes to it. While the list is open the margin notes step aside.
 - **Mono in dark** as described under Themes.
-- **Switching themes** is in the Aa panel and in the View menu (Switch Theme ⇧⌘T). Both themes switch while a book is open.
+- **Switching themes** is in the Aa panel, as small "Aa" tiles in each theme's own paper, ink and face, and in the View menu (Switch Theme ⇧⌘T). Themes switch while a book is open.
+- **Your own themes** (24 December 2026): a theme file may end with a `[css]` section, CSS for the reading page only. Double-clicking or dropping a `.theme` file installs it and switches to it. Three ship: Margin, Warm (pale cream, looser lines; see [the directions](mockups/reading-themes.html)) and Mono. Format for people and AIs: [docs/themes.md](../themes.md); gallery: site/themes.md.
 - **Light or dark** follows the Mac and takes no room on screen (Rufus, 21 December 2026). The one switch is in the View menu (Switch Light or Dark ⇧⌘D): it turns the page to the other, and switching back returns to following the Mac.
 - **Theme files** are plain `name: value` text files in the app's settings folder under `themes`. Margin and Mono are written there on first run; copy one, change the values and it appears in Aa. A theme can set colours for light and dark, the two faces, the radii, the note style and face, and whether floating things get a shadow or an outline.
 - **A book with no cover** gets its title set in the reading face on paper, never a grey box.

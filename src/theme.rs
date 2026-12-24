@@ -8,7 +8,8 @@ use std::path::Path;
 
 pub const MARGIN: &str = include_str!("../assets/themes/margin.theme");
 pub const MONO: &str = include_str!("../assets/themes/mono.theme");
-const BUILT_IN: [(&str, &str); 2] = [("margin", MARGIN), ("mono", MONO)];
+pub const WARM: &str = include_str!("../assets/themes/warm.theme");
+const BUILT_IN: [(&str, &str); 3] = [("margin", MARGIN), ("warm", WARM), ("mono", MONO)];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
 const PREVIOUS: [(&str, &str); 5] = [
@@ -114,6 +115,9 @@ pub struct Theme {
     pub heading_weight: f32,
     pub light: Colors,
     pub dark: Colors,
+    /// CSS for the reading page: everything after a `[css]` line. Styling only; the window
+    /// around the page takes the colours above.
+    pub css: String,
 }
 
 fn hex(value: &str) -> Option<u32> {
@@ -167,17 +171,28 @@ impl Theme {
             heading_weight: 500.,
             light: blank,
             dark: blank,
+            css: String::new(),
         });
         theme.id = id.to_owned();
         theme.name = id.to_owned().into();
+        theme.css = String::new();
         let mut section = "";
-        for line in source.lines() {
-            let line = line.trim();
+        let mut lines = source.trim_start_matches('\u{feff}').lines();
+        while let Some(raw) = lines.next() {
+            let line = raw.trim();
+            let css = line
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .is_some_and(|s| s.trim().eq_ignore_ascii_case("css"));
+            if css {
+                theme.css = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
+                break;
+            }
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-                section = match name.trim() {
+                section = match name.trim().to_ascii_lowercase().as_str() {
                     "light" => "light",
                     "dark" => "dark",
                     _ => "?",
@@ -315,6 +330,65 @@ impl Look {
         )
     }
 
+    /// Copies a theme file someone gave you into `themes/` and returns its id. A file named
+    /// like one already there, with different contents, is kept under a new name, so an
+    /// install never overwrites a built-in theme or one you made.
+    pub fn install(directory: &Path, file: &Path) -> anyhow::Result<String> {
+        let source = std::fs::read_to_string(file)
+            .map_err(|e| anyhow::anyhow!("Couldn’t read {}: {e}", file.display()))?;
+        // A browser may save a download as `name.theme.txt`.
+        let file_name = file.file_name().and_then(|s| s.to_str()).unwrap_or("theme");
+        let lower = file_name.to_lowercase();
+        let stem = lower
+            .strip_suffix(".txt")
+            .unwrap_or(&lower)
+            .strip_suffix(".theme")
+            .unwrap_or(&lower)
+            .to_owned();
+        let mut base: String = stem
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>()
+            .trim_matches('-')
+            .to_owned();
+        if base.is_empty() {
+            base = "theme".into();
+        }
+        let folder = directory.join("themes");
+        std::fs::create_dir_all(&folder)?;
+        let name = Theme::parse(&base, &source).name;
+        let mut id = base.clone();
+        for n in 2.. {
+            let path = folder.join(format!("{id}.theme"));
+            let taken = BUILT_IN.iter().any(|(built, _)| *built == id);
+            match std::fs::read_to_string(&path) {
+                Ok(old) if old == source => return Ok(id),
+                // A new version of a theme you installed before replaces it.
+                Ok(old) if !taken && Theme::parse(&id, &old).name == name => {
+                    std::fs::write(&path, &source)?;
+                    return Ok(id);
+                }
+                Err(_) if !taken => {
+                    std::fs::write(&path, &source)?;
+                    return Ok(id);
+                }
+                _ => id = format!("{base}-{n}"),
+            }
+        }
+        unreachable!()
+    }
+
+    /// Reads the themes folder again and chooses `id`, keeping light or dark as it was.
+    pub fn reload_choosing(&self, directory: &Path, id: &str) -> Self {
+        let mut look = Self::load(directory);
+        look.mode = self.mode;
+        look.system_dark = self.system_dark;
+        if let Some(at) = look.themes.iter().position(|t| t.id == id) {
+            look.current = at;
+        }
+        look
+    }
+
     pub fn theme(&self) -> &Theme {
         &self.themes[self.current]
     }
@@ -409,7 +483,18 @@ impl Look {
             "vars": vars,
             "dark": self.dark(),
             "theme": theme.id,
-            "themes": self.themes.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name.as_ref()})).collect::<Vec<_>>(),
+            "css": theme.css,
+            // Each theme's own page, so the Aa panel can show it as a tile in its colours.
+            "themes": self.themes.iter().map(|t| {
+                let c = if self.dark() { t.dark } else { t.light };
+                serde_json::json!({
+                    "id": t.id,
+                    "name": t.name.as_ref(),
+                    "paper": format!("#{:06x}", c.paper),
+                    "print": format!("#{:06x}", c.print),
+                    "read": face(&t.read),
+                })
+            }).collect::<Vec<_>>(),
         })
     }
 }
@@ -503,7 +588,7 @@ mod tests {
         assert!(!look.themes[0].note_italic);
         assert_eq!(look.themes[0].light.tick, 0x808288);
         // An edited copy is the reader's own and stays as it is.
-        assert_eq!(look.themes[1].name.as_ref(), "Mine");
+        assert_eq!(look.themes[2].name.as_ref(), "Mine");
     }
 
     #[test]
@@ -532,15 +617,15 @@ mod tests {
             "name: Sepia\n[light]\npaper: #F4ECD8\n",
         )
         .unwrap();
-        look.current = 1;
+        look.current = 2;
         look.mode = Mode::Dark;
         look.save(dir.path()).unwrap();
         let look = Look::load(dir.path());
         assert_eq!(look.theme().id, "mono");
         assert!(look.dark());
         assert_eq!(look.colors().paper, 0x0f0f0f);
-        assert_eq!(look.themes.len(), 3);
-        assert_eq!(look.themes[2].light.paper, 0xf4ecd8);
+        assert_eq!(look.themes.len(), 4);
+        assert_eq!(look.themes[3].light.paper, 0xf4ecd8);
         // An older preference file from the prototype falls back to the default.
         std::fs::write(dir.path().join("appearance.json"), b"\"serif\"").unwrap();
         assert_eq!(Look::load(dir.path()).theme().id, "margin");
@@ -575,7 +660,7 @@ mod tests {
         assert_eq!(page["vars"]["--note-style"], "normal");
         assert_eq!(page["vars"]["--note-size"], "12.5px");
         assert_eq!(page["dark"], false);
-        look.current = 1;
+        look.current = 2;
         let page = look.page();
         assert_eq!(page["vars"]["--wash"], "#ffef9f");
         assert_eq!(page["vars"]["--r-pop"], "0px");
@@ -585,6 +670,99 @@ mod tests {
                 .unwrap()
                 .contains("IBM Plex Mono")
         );
-        assert_eq!(page["themes"][1]["name"], "Mono");
+        assert_eq!(page["themes"][2]["name"], "Mono");
+        assert_eq!(page["themes"][2]["paper"], "#ffffff");
+        assert_eq!(page["css"], "");
+        look.current = 1;
+        assert!(look.page()["css"].as_str().unwrap().contains("#text"));
+    }
+
+    #[test]
+    fn warm_ships_with_page_css_and_readable_highlights() {
+        let warm = Theme::parse("warm", WARM);
+        assert_eq!(warm.name.as_ref(), "Warm");
+        assert_eq!(warm.light.paper, 0xf3f0e8);
+        assert!(warm.css.starts_with("/*") && warm.css.contains("line-height"));
+        // The [css] section is CSS, not tokens: nothing in it leaks into the colours.
+        assert_eq!(warm.dark.wash, 0x5c4b1c);
+        for (text, wash) in [
+            (warm.light.print, warm.light.wash),
+            (warm.dark.print, warm.dark.wash),
+        ] {
+            assert!(contrast(text, wash) >= 4.5, "{text:06x} on {wash:06x}");
+        }
+    }
+
+    fn contrast(a: u32, b: u32) -> f32 {
+        let lum = |c: u32| {
+            let ch = |v: u32| {
+                let v = v as f32 / 255.;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * ch(c >> 16 & 255) + 0.7152 * ch(c >> 8 & 255) + 0.0722 * ch(c & 255)
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn installing_a_theme_copies_it_in_and_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let look = Look::load(dir.path());
+        let file = elsewhere.path().join("Night Owl.theme");
+        std::fs::write(
+            &file,
+            "name: Night Owl\n[light]\npaper: #102030\n[css]\n#text { letter-spacing: .01em }\n",
+        )
+        .unwrap();
+        let id = Look::install(dir.path(), &file).unwrap();
+        assert_eq!(id, "night-owl");
+        let look = look.reload_choosing(dir.path(), &id);
+        assert_eq!(look.theme().name.as_ref(), "Night Owl");
+        assert_eq!(look.colors().paper, 0x102030);
+        assert!(
+            look.page()["css"]
+                .as_str()
+                .unwrap()
+                .contains("letter-spacing")
+        );
+        // The same file again is the same theme, not a copy.
+        assert_eq!(Look::install(dir.path(), &file).unwrap(), "night-owl");
+        // A file named like a built-in theme is kept beside it, not over it.
+        let clash = elsewhere.path().join("margin.theme");
+        std::fs::write(&clash, "name: Not Margin\n").unwrap();
+        assert_eq!(Look::install(dir.path(), &clash).unwrap(), "margin-2");
+        assert_eq!(Look::load(dir.path()).themes[0].name.as_ref(), "Margin");
+        // A new version of an installed theme, saved by a browser as .txt, updates it.
+        let update = elsewhere.path().join("night-owl.theme.txt");
+        std::fs::write(&update, "name: Night Owl\n[light]\npaper: #203040\n").unwrap();
+        assert_eq!(Look::install(dir.path(), &update).unwrap(), "night-owl");
+        let look = Look::load(dir.path());
+        assert_eq!(
+            look.themes
+                .iter()
+                .filter(|t| t.name.as_ref() == "Night Owl")
+                .count(),
+            1
+        );
+        // A different theme that happens to share the file name is kept beside it.
+        std::fs::write(&update, "name: Owl Two\n").unwrap();
+        assert_eq!(Look::install(dir.path(), &update).unwrap(), "night-owl-2");
+    }
+
+    #[test]
+    fn a_theme_written_on_another_system_still_reads() {
+        let theme = Theme::parse(
+            "mine",
+            "\u{feff}name: Mine\r\n[ Light ]\r\npaper: #102030\r\n[ CSS ]\r\n#text { color: red }\r\n",
+        );
+        assert_eq!(theme.name.as_ref(), "Mine");
+        assert_eq!(theme.light.paper, 0x102030);
+        assert!(theme.css.contains("color: red"));
     }
 }

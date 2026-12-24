@@ -56,6 +56,16 @@ fn example() -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
+fn is_theme(path: &std::path::Path) -> bool {
+    // A browser may save a download as `name.theme.txt`.
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    path.is_file() && (name.ends_with(".theme") || name.ends_with(".theme.txt"))
+}
+
 fn is_dark(appearance: WindowAppearance) -> bool {
     matches!(
         appearance,
@@ -164,6 +174,22 @@ impl Desk {
         self.library.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
+    /// A theme file dropped on the window or opened: copy it into the themes folder and
+    /// switch to it, so trying someone's theme is one step.
+    fn install_theme(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let directory = data_dir();
+        match Look::install(&directory, path) {
+            Ok(id) => {
+                self.change_look(cx, |look| *look = look.reload_choosing(&directory, &id));
+                let name = cx.global::<Look>().theme().name.clone();
+                self.say(
+                    format!("Installed the theme {name}. Switch themes in Aa or with ⇧⌘T."),
+                    cx,
+                );
+            }
+            Err(error) => self.say(format!("Couldn’t install that theme. {error:#}"), cx),
+        }
+    }
     /// The test aid's own verbs; see remote.rs.
     #[cfg(target_os = "macos")]
     fn remote(
@@ -190,6 +216,14 @@ impl Desk {
     /// Files dropped on the window. On the library they are added; while reading, a book is
     /// added the same way, so it waits in Unfiled, and then opens. A folder is listed.
     fn dropped(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let (themes, paths): (Vec<_>, Vec<_>) = paths.iter().cloned().partition(|p| is_theme(p));
+        for theme in themes {
+            self.install_theme(&theme, cx);
+        }
+        if paths.is_empty() {
+            return;
+        }
+        let paths = &paths[..];
         if self.show_library {
             self.library.update(cx, |v, cx| v.capture_drops(paths, cx));
         } else if let Some(path) = paths.first() {
@@ -355,7 +389,9 @@ impl Desk {
             .update(cx, |library, cx| library.add_folder(path, cx));
     }
     fn open(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if path.is_dir()
+        if is_theme(&path) {
+            self.install_theme(&path, cx);
+        } else if path.is_dir()
             && !path.join("SUMMARY.md").is_file()
             && !path.join("src/SUMMARY.md").is_file()
         {
@@ -469,12 +505,10 @@ impl Desk {
                                 reader::ReaderEvent::NotesChanged => this.notes_saved(cx),
                                 reader::ReaderEvent::Look { theme } => {
                                     let theme = theme.clone();
+                                    // Read the folder again, so an edited theme shows.
+                                    let directory = data_dir();
                                     this.change_look(cx, |look| {
-                                        if let Some(at) =
-                                            look.themes.iter().position(|t| t.id == theme)
-                                        {
-                                            look.current = at;
-                                        }
+                                        *look = look.reload_choosing(&directory, &theme)
                                     })
                                 }
                             },
@@ -604,8 +638,11 @@ impl Render for Desk {
                 this.set_reading_size(ReadingSize(ReadingSize::DEFAULT), cx)
             }))
             .on_action(cx.listener(|this, _: &SwitchTheme, _, cx| {
+                let directory = data_dir();
                 this.change_look(cx, |look| {
-                    look.current = (look.current + 1) % look.themes.len()
+                    let mut fresh = look.reload_choosing(&directory, &look.theme().id);
+                    fresh.current = (fresh.current + 1) % fresh.themes.len();
+                    *look = fresh;
                 })
             }))
             .on_action(cx.listener(|this, _: &SwitchMode, _, cx| {

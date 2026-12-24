@@ -614,6 +614,48 @@ body.narrow #page {
   align-items: flex-start;
   padding-top: 8px;
 }
+/* Themes as small "Aa" tiles, each in its own paper, ink and reading face. */
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+.tiles button {
+  width: 56px;
+  height: 50px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--tile-paper, var(--paper));
+  color: var(--tile-print, var(--print));
+  box-shadow: 0 0 0 1px var(--rule);
+  cursor: pointer;
+}
+.tiles button:hover {
+  box-shadow: 0 0 0 1px var(--faint);
+}
+.tiles button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--print);
+}
+.tile-aa {
+  font-size: 19px;
+  line-height: 1;
+}
+.tile-name {
+  margin-top: 5px;
+  max-width: 52px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ui);
+  font-size: 10.5px;
+  opacity: 0.72;
+}
 .seg {
   display: flex;
   align-items: center;

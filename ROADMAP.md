@@ -36,7 +36,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 | A Markdown copy of every book, kept in the library's repository | Everything is plain text | Export of one EPUB at a time works. |
 | Links between texts: citations and footnotes that open the cited work | Texts connect | New. |
 | Citation keys and BibTeX export, enough to write with Obsidian and Pandoc (stays in Next: Rufus does not cite from Zotero much today; he would like it if it is very easy to integrate, and it is not important) | A way out of Zotero | A simple `cite` command exists. |
-| Themes and layouts you can edit yourself | Yours to change | Themes are text files you can copy and edit (Margin and Mono ship). Layouts are fixed. |
+| Themes and layouts you can edit yourself | Yours to change | Themes are text files that can carry CSS for the reading page; three ship (Margin, Warm, Mono). A double-click installs one, an AI can write one from [the format page](docs/themes.md), and the site has a [gallery](https://leafdesk.app/themes). Layouts are fixed; changing them waits for plugins. |
 
 ## Later
 

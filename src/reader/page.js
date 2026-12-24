@@ -1807,10 +1807,28 @@
     for (const [name, value] of Object.entries(look.vars)) root.style.setProperty(name, value);
     root.classList.toggle("dark", !!look.dark);
     root.dataset.theme = look.theme;
+    // The theme's own CSS, after the page's, so it can restyle the book text.
+    let style = document.getElementById("themeCss");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "themeCss";
+      document.head.appendChild(style);
+    }
+    if (style.textContent !== (look.css || "")) style.textContent = look.css || "";
+    // Each theme is a small "Aa" tile in its own paper, ink and typeface.
     $("themeChoice").replaceChildren(
       ...look.themes.map((theme) => {
-        const button = element("button", theme.name);
+        const button = element("button");
+        const aa = element("span", "Aa");
+        aa.className = "tile-aa";
+        const name = element("span", theme.name);
+        name.className = "tile-name";
+        button.append(aa, name);
+        button.title = theme.name;
         button.dataset.themeId = theme.id;
+        if (theme.paper) button.style.setProperty("--tile-paper", theme.paper);
+        if (theme.print) button.style.setProperty("--tile-print", theme.print);
+        if (theme.read) aa.style.fontFamily = theme.read;
         button.setAttribute("aria-pressed", String(theme.id === look.theme));
         return button;
       }),

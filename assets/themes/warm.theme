@@ -1,0 +1,52 @@
+# Warm: a pale cream page and a little more air between the lines, for long reading.
+# It shows the two halves of a theme: the values below colour the whole app, and the
+# [css] section at the end styles the reading page only. Copy the file and edit it.
+name: Warm
+read: Literata
+ui: Source Sans 3
+note-style: normal
+note-face: read
+r-control: 2
+r-pop: 4
+r-cover: 1
+float: shadow
+ui-scale: 1
+title-weight: 400
+heading-weight: 500
+
+[light]
+paper: #F3F0E8
+desk: #EAE6DC
+side: #F3F0E8
+print: #2A2723
+quiet: #625C53
+faint: #7D776D
+rule: #DCD6C9
+ink: #9A4A1E
+tick: #7D776D
+wash: #F3CF52
+wash-soft: #F1E4D6
+select: #EDCDB2
+warn: #8A5A00
+stop: #A1271A
+
+[dark]
+paper: #252320
+desk: #1C1A18
+side: #252320
+print: #E2DCD1
+quiet: #ADA699
+faint: #857E73
+rule: #3A3631
+ink: #E4A27A
+tick: #857E73
+wash: #5C4B1C
+wash-soft: #3A2E26
+select: #6A4530
+warn: #D9A441
+stop: #E5766A
+
+[css]
+/* Everything after [css] is CSS for the reading page. Book text is #text. */
+#text { line-height: 1.72; }
+#text p { margin-bottom: 0.9em; }
