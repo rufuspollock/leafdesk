@@ -122,7 +122,7 @@ A theme is the token list and nothing else: colours, the two typefaces, the thre
 | | Margin (default) | Mono |
 | --- | --- | --- |
 | Idea | A printed page with your notes small in the margin | Clean and computery: white, black, square |
-| Book text | Literata | Source Sans 3 |
+| Book text | Literata | iA Writer Quattro S (Source Sans 3 until 25 December 2026) |
 | Labels | Source Sans 3 | IBM Plex Mono (open licence, bundled) |
 | Your mark | Blue wash `#DFE6FA`, notes in small black type | Soft yellow wash `#FFEF9F`, notes in black monospace beside a yellow tick `#E0B400` |
 | Paper | `#FBFBF8` | `#FFFFFF` |
@@ -192,7 +192,7 @@ The app was built to this design in phase 3 by improving the prototype in place.
 - **Notes** is set like the list in Apple Books (Rufus, December 2026): the passage in the highlighter's colour, the note in bold, then the date, with a rule between. Choosing one goes to it. While the list is open the margin notes step aside.
 - **Mono in dark** as described under Themes.
 - **Switching themes** is in the Aa panel, as small "Aa" tiles in each theme's own paper, ink and face, and in the View menu (Switch Theme ⇧⌘T). Themes switch while a book is open.
-- **Your own themes** (24 December 2026): a theme file may end with a `[css]` section, CSS for the reading page only. Double-clicking or dropping a `.theme` file installs it and switches to it. Three ship: Margin, Warm (pale cream, looser lines; see [the directions](mockups/reading-themes.html)) and Mono. Format for people and AIs: [docs/themes.md](../themes.md); gallery: site/themes.md.
+- **Your own themes** (24 December 2026): a theme file may end with a `[css]` section, CSS for the reading page only. Double-clicking or dropping a `.theme` file installs it and switches to it. Four ship: Margin, Tufte (25 December 2026: a near-copy of Tufte CSS in ET Book, Rufus: "yes on tufte"), Warm (pale cream, looser lines; see [the directions](mockups/reading-themes.html)) and Mono (reworked 25 December 2026 after iA Writer: books in iA Writer Quattro, Markdown `#` marks hanging before headings). Format for people and AIs: [docs/themes.md](../themes.md); gallery: site/themes.md.
 - **Light or dark** follows the Mac and takes no room on screen (Rufus, 21 December 2026). The one switch is in the View menu (Switch Light or Dark ⇧⌘D): it turns the page to the other, and switching back returns to following the Mac.
 - **Theme files** are plain `name: value` text files in the app's settings folder under `themes`. Margin and Mono are written there on first run; copy one, change the values and it appears in Aa. A theme can set colours for light and dark, the two faces, the radii, the note style and face, and whether floating things get a shadow or an outline.
 - **A book with no cover** gets its title set in the reading face on paper, never a grey box.
@@ -209,7 +209,7 @@ The app was built to this design in phase 3 by improving the prototype in place.
 **Building notes**
 
 - GPUI only shortens text with an ellipsis when the element has a definite width, so titles, paths and sidebar names are given one computed from the window.
-- The three faces are bundled as static cuts with their licences: Literata, Source Sans 3 and IBM Plex Mono.
+- The faces are bundled as static cuts with their licences: Literata, Source Sans 3 and IBM Plex Mono, and, for the Tufte and Mono themes, ET Book (MIT) and iA Writer Quattro S (OFL).
 - Setting `LEAFDESK_REMOTE` to a folder turns on a small test remote (`src/remote.rs`) that takes typed commands and saves screenshots of the app's own window, so the interface can be checked unattended. It does nothing unless that variable is set.
 
 ## What is not designed yet

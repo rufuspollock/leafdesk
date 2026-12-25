@@ -24,3 +24,15 @@ The full candidate list behind the mood board on the [brief page](index.html). O
 - `img/gloss.jpg`: *Alexandreis* with gloss, DPLA, public domain, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Alexandreis_with_gloss_-_in_Latin_-_DPLA_-_98b56ea1ebec780d88ec0bdfa6750159_(page_63).jpg).
 - `img/eagle.jpg`, `things.jpg`, `ia.jpg`, `tufte.jpg`, `secovers.jpg`: screenshots of the publishers' own sites, kept for private design reference.
 - `img/zotero.jpg`, `readest.jpg`: from `research/screenshots/`, publisher-supplied.
+
+## Reading themes, round 1 (24–25 December 2026)
+
+Brief and first board: https://claude.ai/artifact/6RCYYWTMfdioYinyKzjTbw (Tufte CSS, the *Alexandreis* gloss, Doves Press Bible, Gwern.net at night, Practical Typography, Robin Sloan; anti: Apple Books themes).
+
+Rufus, 25 December 2026: "yes on tufte", develop the existing Mono, and "i'm not really convinced fully by moodboard and we need more variety / exemplars. i would say robin sloan is an anti-reference and that apple books is actually a reference (anything by apple is probably done really well)."
+
+| Reference | Status now | Why |
+| --- | --- | --- |
+| Apple Books reading themes | Reference (was anti, then held) | Rufus: anything by Apple is probably done really well. The sepia colour alone stays a cliché to handle with care; the finish, tiles and type are references. |
+| Robin Sloan, Specifying Spring '83 | Anti-reference | Rufus, 25 December 2026. |
+| Tufte CSS | Kept, built as the Tufte theme | Rufus: "yes on tufte". |
