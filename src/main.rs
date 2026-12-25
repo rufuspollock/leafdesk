@@ -471,6 +471,12 @@ impl Desk {
                                     .to_string(),
                                 cx,
                             );
+                        } else if store::shared_record(&book).is_some() {
+                            this.say(
+                                "This is another copy of a book in your library, so it shares that book's notes."
+                                    .to_string(),
+                                cx,
+                            );
                         }
                         // The library's title for the work, where the file's own is often
                         // the name of the program that made it.

@@ -21,6 +21,7 @@
     continued = [], // files that carry on the chapter before them
     contents = [], // the book's own table of contents
     notes = [],
+    copy = false, // another copy of a library book, sharing that book's notes
     selection = null,
     marked = null, // the highlight the tools are open on
     editing = null, // id of the note being typed
@@ -202,9 +203,30 @@
         tied = false;
       } else if (left + right === high) tied = true;
     }
-    return winner < 0 || tied
-      ? null
-      : rangeAt(part, winner, winner + note.exact.length);
+    if (winner >= 0 && !tied) return rangeAt(part, winner, winner + note.exact.length);
+    return winner < 0 ? looseMatch(part, note.exact) : null;
+  }
+  // Another copy of the book may space its paragraphs differently: match the words alone,
+  // and only where they appear once.
+  function looseMatch(part, exact) {
+    const { cached } = part;
+    if (!cached.loose) {
+      const chars = [],
+        map = [];
+      const all = cached.joined;
+      for (let i = 0; i < all.length; i++)
+        if (!/\s/.test(all[i])) {
+          chars.push(all[i]);
+          map.push(i);
+        }
+      cached.loose = { text: chars.join(""), map };
+    }
+    const want = exact.replace(/\s+/g, "");
+    if (!want) return null;
+    const { text, map } = cached.loose;
+    const at = text.indexOf(want);
+    if (at < 0 || text.indexOf(want, at + 1) !== -1) return null;
+    return rangeAt(part, map[at], map[at + want.length - 1] + 1);
   }
   // The boxes of the text itself, line by line. Whole element boxes can include margins or
   // the unselected ends of lines when a range crosses paragraphs.
@@ -254,11 +276,14 @@
     }
     return lines;
   }
+  // The chapter a note's words are in here: its own, or, for a note made in another copy of
+  // the book whose chapters have other names, the one that has the same words.
+  const chapterOf = (note) => note.here || note.chapter;
   function paint() {
     locations.clear();
     const shown = new Map(parts.map((p) => [ids[p.index], p]));
     for (const note of notes) {
-      const part = shown.get(note.chapter);
+      const part = shown.get(chapterOf(note));
       const range = part && resolve(note, part);
       if (range) locations.set(note.id, range);
     }
@@ -919,7 +944,7 @@
       list.append(
         element("p", "Select a passage, then press H to highlight it or N to write beside it.", "empty"),
       );
-    const order = (n) => [ids.indexOf(n.chapter), n.start];
+    const order = (n) => [ids.indexOf(chapterOf(n)), n.start];
     const sorted = [...notes].sort((a, b) => {
       const [ca, sa] = order(a),
         [cb, sb] = order(b);
@@ -928,9 +953,9 @@
     let under = null;
     for (const note of sorted) {
       const item = element("button", undefined, "item");
-      const idx = ids.indexOf(note.chapter);
+      const idx = ids.indexOf(chapterOf(note));
       // A chapter is named once, above its notes, even when the book cuts it into files.
-      const name = titles[idx] || "Chapter no longer in the book";
+      const name = titles[idx] || (copy ? "Not found in this copy" : "Chapter no longer in the book");
       if (name !== under) list.append(element("div", name, "chapter"));
       under = name;
       const quote = element("div", undefined, "quote");
@@ -940,7 +965,12 @@
       const date = dateLine(note);
       if (date) item.append(date);
       item.onclick = () => {
-        if (idx === -1) return status("This chapter is missing. Your note is still saved.");
+        if (idx === -1)
+          return status(
+            copy
+              ? "This copy doesn't have these words. Your note is still saved."
+              : "This chapter is missing. Your note is still saved.",
+          );
         if (!wide) showPanel(null);
         requestChapter(idx, { note: note.id });
       };
@@ -1879,6 +1909,7 @@
       continued = data.continued || [];
       contents = data.contents || [];
       notes = data.notes;
+      copy = !!data.copy;
       savedLine = data.savedLine || "";
       savedWhere = data.savedWhere || "";
       chapterPage(data.page);

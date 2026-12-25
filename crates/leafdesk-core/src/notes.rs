@@ -110,19 +110,39 @@ impl Meta {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        let mut edition = book.id.clone();
         let source = if book.path.is_dir() {
             ".".into()
         } else if crate::library::capture::managed_record(&book.path).is_some() {
             format!("../files/{name}")
+        } else if let Some(record) = crate::store::shared_record(book) {
+            // Notes shared with a library book keep saying they are on the book's own file.
+            let page = record.with_extension(&SUFFIX[1..]);
+            if let Some(theirs) = header_edition(&locator_path(&page)) {
+                edition = theirs;
+            }
+            let file = crate::library::capture::reading_path(&record);
+            let file = file
+                .as_deref()
+                .and_then(Path::file_name)
+                .unwrap_or_default();
+            format!("../files/{}", file.to_string_lossy())
         } else {
             name
         };
         Self {
             source,
-            edition: book.id.clone(),
+            edition,
             title: book.title.split_whitespace().collect::<Vec<_>>().join(" "),
         }
     }
+}
+
+/// The edition a locator file names in its first line, if it has one.
+fn header_edition(locators: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(locators).ok()?;
+    let head: serde_json::Value = serde_json::from_str(text.lines().next()?).ok()?;
+    Some(head.get("edition")?.as_str()?.to_owned())
 }
 
 /// The locator file that belongs to a notes page.

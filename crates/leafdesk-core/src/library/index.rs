@@ -860,6 +860,26 @@ pub struct OtherFile {
     pub notes: usize,
 }
 
+/// The library book a file elsewhere on disk is likely a copy of, as the catalog last found it.
+/// Read only, so a reader opening a file never waits on or changes the catalog.
+pub fn twin_of(path: &Path) -> Option<PathBuf> {
+    let db = crate::data_dir().join("catalog.sqlite3");
+    let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    twin_in(&conn, path)
+}
+
+fn twin_in(conn: &Connection, path: &Path) -> Option<PathBuf> {
+    let twin: String = conn
+        .query_row(
+            "SELECT twin FROM works WHERE path=?1 AND twin IS NOT NULL",
+            [path.to_string_lossy()],
+            |r| r.get(0),
+        )
+        .ok()?;
+    let twin = PathBuf::from(twin);
+    twin.is_file().then_some(twin)
+}
+
 /// A library record's other files: copies elsewhere on disk that fold onto it.
 pub fn other_files(conn: &Connection, record: &Path) -> Result<Vec<OtherFile>> {
     let mut rows = conn.prepare(
@@ -1301,6 +1321,14 @@ mod tests {
         );
         assert!(paths.contains(&record));
         assert!(paths.iter().any(|p| p.ends_with("namesake.epub")));
+        // The copy knows its book, so it can share the book's notes; the namesake does not.
+        let copy = books
+            .join("acemoglu-narrow-corridor.epub")
+            .canonicalize()
+            .unwrap();
+        assert_eq!(twin_in(&db, &copy), Some(record.clone()));
+        let namesake = books.join("namesake.epub").canonicalize().unwrap();
+        assert_eq!(twin_in(&db, &namesake), None);
         // The box on Home finds it once too.
         let (found, total) = super::super::titles::find(&db, "narrow corridor", 10).unwrap();
         assert_eq!(total, 2);

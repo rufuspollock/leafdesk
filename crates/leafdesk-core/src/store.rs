@@ -173,6 +173,18 @@ pub fn legacy_sidecar_path(book: &Book) -> PathBuf {
 /// Chooses the notes file: beside the work, or in the library's `Notes` folder when one is
 /// already there or, for a write, when the work's own folder cannot be written to.
 fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
+    resolve_with(book, library, for_write, || {
+        crate::library::index::twin_of(&book.path)
+    })
+}
+
+/// As `resolve`, given how to find the library book the work is likely a copy of.
+fn resolve_with(
+    book: &Book,
+    library: Option<&Path>,
+    for_write: bool,
+    twin: impl FnOnce() -> Option<PathBuf>,
+) -> PathBuf {
     let near = beside(book, crate::notes::FOLDER_FILE, crate::notes::SUFFIX);
     let exists = |page: &Path| page.exists() || crate::notes::locator_path(page).exists();
     if exists(&near) {
@@ -188,11 +200,21 @@ fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
         near.parent()
             .is_some_and(|d| tempfile::tempfile_in(d).is_ok())
     };
-    if exists(&away) || (for_write && !writable()) {
-        away
-    } else {
-        near
+    if exists(&away) {
+        return away;
     }
+    // A likely copy of a library book with no notes of its own shares the book's notes.
+    if let Some(record) = twin() {
+        return record.with_extension(&crate::notes::SUFFIX[1..]);
+    }
+    if for_write && !writable() { away } else { near }
+}
+
+/// The library book whose notes a work shares: a likely copy of it, elsewhere on disk, that
+/// has no notes file of its own.
+pub fn shared_record(book: &Book) -> Option<PathBuf> {
+    let record = crate::library::index::twin_of(&book.path)?;
+    (sidecar_path(book) == record.with_extension(&crate::notes::SUFFIX[1..])).then_some(record)
 }
 
 /// The Markdown notes file for a work.
@@ -648,5 +670,33 @@ mod tests {
         assert_eq!(resolve(&book, Some(&library), false), away);
         std::fs::write(&near, "").unwrap();
         assert_eq!(resolve(&book, Some(&library), true), near);
+    }
+
+    #[test]
+    fn a_likely_copy_shares_the_library_books_notes_unless_it_has_its_own() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (shelf, library) = (tmp.path().join("shelf"), tmp.path().join("library"));
+        std::fs::create_dir_all(&shelf).unwrap();
+        std::fs::create_dir_all(library.join("sources")).unwrap();
+        std::fs::write(
+            shelf.join("corridor.md"),
+            "# The Narrow Corridor\n\nLiberty.",
+        )
+        .unwrap();
+        let record = library.join("sources").join("the-narrow-corridor-a1.md");
+        std::fs::write(&record, "---\ntype: leafdesk-source\n---\n").unwrap();
+        let copy = crate::book::load(&shelf.join("corridor.md")).unwrap();
+        let shared = library
+            .join("sources")
+            .join("the-narrow-corridor-a1.notes.md");
+        let twin = || Some(record.clone());
+        assert_eq!(resolve_with(&copy, Some(&library), false, twin), shared);
+        assert_eq!(resolve_with(&copy, Some(&library), true, twin), shared);
+        // Not a copy of anything: notes beside it, as before.
+        let near = copy.path.with_file_name("corridor.md.notes.md");
+        assert_eq!(resolve_with(&copy, Some(&library), true, || None), near);
+        // Notes it already has stay its own.
+        std::fs::write(&near, "").unwrap();
+        assert_eq!(resolve_with(&copy, Some(&library), false, twin), near);
     }
 }

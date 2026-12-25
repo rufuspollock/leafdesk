@@ -2442,6 +2442,8 @@ impl Library {
                     }
                 );
                 match other.notes {
+                    // Another copy with no notes of its own shares this book's.
+                    0 if !other.same => what.push_str(", shares this book's notes"),
                     0 => {}
                     1 => what.push_str(", 1 note on it"),
                     n => what.push_str(&format!(", {} notes on it", count(n))),

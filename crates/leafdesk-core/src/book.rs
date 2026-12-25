@@ -50,6 +50,33 @@ pub struct Chapter {
     pub continued: bool,
 }
 
+/// Where this book holds the words of each note made in another copy of it, whose chapters
+/// have other names, matching the words and ignoring spaces: the chapter that has the words, or None when the note's own chapter is
+/// here (the reader finds the words in it) or no chapter has them. In the notes' order.
+pub fn placed_elsewhere(book: &Book, notes: &[crate::store::Note]) -> Vec<Option<String>> {
+    // Copies of a book space their paragraphs differently, so spaces are not compared.
+    fn squash(text: &str) -> String {
+        text.split_whitespace().collect()
+    }
+    let mut texts: Vec<Option<String>> = vec![None; book.chapters.len()];
+    notes
+        .iter()
+        .map(|note| {
+            if book.chapters.iter().any(|c| c.id == note.chapter) {
+                return None;
+            }
+            let words = squash(&note.exact);
+            if words.is_empty() {
+                return None;
+            }
+            (0..book.chapters.len()).find_map(|i| {
+                let text = texts[i].get_or_insert_with(|| squash(&book.chapters[i].text));
+                text.contains(&words).then(|| book.chapters[i].id.clone())
+            })
+        })
+        .collect()
+}
+
 pub fn load(path: &Path) -> Result<Book> {
     open(path, true, true)
 }
@@ -145,4 +172,59 @@ pub fn to_markdown(book: &Book) -> String {
         out.push_str("\n\n");
     }
     out
+}
+
+#[cfg(test)]
+mod placed_tests {
+    use super::*;
+    use crate::store::Note;
+
+    fn chapter(id: &str, text: &str) -> Chapter {
+        Chapter {
+            id: id.into(),
+            title: id.into(),
+            html: String::new(),
+            text: text.into(),
+            continued: false,
+        }
+    }
+
+    #[test]
+    fn a_note_from_another_copy_is_placed_by_its_words() {
+        let book = Book {
+            path: PathBuf::from("/copy.epub"),
+            title: "T".into(),
+            author: String::new(),
+            chapters: vec![
+                chapter("ch01.xhtml", "It begins here."),
+                chapter("ch02.xhtml", "The state and society\n  run a race."),
+            ],
+            id: "copy".into(),
+            format: "EPUB".into(),
+            contents: Vec::new(),
+        };
+        let note = |chapter: &str, exact: &str| {
+            Note::new(
+                chapter.into(),
+                exact.into(),
+                String::new(),
+                String::new(),
+                0,
+                1,
+                String::new(),
+            )
+        };
+        let notes = [
+            // Made in the library's file, whose chapters have other names.
+            note("OEBPS/xhtml/09_Chapter_2.xhtml", "society run a race"),
+            // Its own chapter is here: the reader finds the words in it.
+            note("ch01.xhtml", "It begins"),
+            // Words this copy does not have.
+            note("OEBPS/xhtml/10_Chapter_3.xhtml", "Not in this copy"),
+        ];
+        assert_eq!(
+            placed_elsewhere(&book, &notes),
+            vec![Some("ch02.xhtml".to_string()), None, None]
+        );
+    }
 }

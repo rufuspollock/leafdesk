@@ -150,6 +150,25 @@ pub struct Reader {
     stirred: u64,
     last_stir: std::time::Instant,
 }
+/// The notes as the page gets them: each with `here`, the chapter of this book that holds its
+/// words, when it was made in another copy whose chapters have other names.
+fn shown(book: &Book, notes: &[Note]) -> Value {
+    let places = crate::book::placed_elsewhere(book, notes);
+    Value::Array(
+        notes
+            .iter()
+            .zip(places)
+            .map(|(note, here)| {
+                let mut value = json!(note);
+                if let (Some(here), Some(map)) = (here, value.as_object_mut()) {
+                    map.insert("here".into(), json!(here));
+                }
+                value
+            })
+            .collect(),
+    )
+}
+
 impl Reader {
     pub fn new(book: Book, cx: &mut Context<Self>) -> Self {
         let (tx, rx) = async_channel::unbounded::<String>();
@@ -221,7 +240,7 @@ impl Reader {
         // Keep this Mac's place: a save from here should not move it to the other device's.
         fresh.keep_position(state.position);
         *state = fresh;
-        let notes = json!({"id":null,"notes":state.notes});
+        let notes = json!({"id":null,"notes":shown(&self.book, &state.notes)});
         if self.ready {
             self.eval("saved", notes);
         }
@@ -450,9 +469,13 @@ impl Reader {
                     .map(|c| &c.title)
                     .collect::<Vec<_>>();
                 let continued: Vec<bool> = self.book.chapters.iter().map(|c| c.continued).collect();
-                let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
+                let notes = shown(
+                    &self.book,
+                    self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice()),
+                );
+                let copy = crate::store::shared_record(&self.book).is_some();
                 let (saved_line, saved_where) = self.saved_to();
-                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"copy":copy,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }
@@ -527,9 +550,11 @@ impl Reader {
                 end,
                 body,
             } => {
+                // A note being written again may have been made in another copy of the book,
+                // whose chapters have other names. A new one must be in this one.
                 if exact.trim().is_empty()
                     || start >= end
-                    || !self.book.chapters.iter().any(|c| c.id == chapter)
+                    || (id.is_empty() && !self.book.chapters.iter().any(|c| c.id == chapter))
                 {
                     self.eval("error", json!("Select a passage first."));
                     return;
@@ -557,7 +582,7 @@ impl Reader {
                     state.notes = old;
                     self.eval("error", json!(format!("Couldn’t save the note: {error:#}")));
                 } else {
-                    let data = json!({"id":saved_id,"notes":state.notes});
+                    let data = json!({"id":saved_id,"notes":shown(&self.book, &state.notes)});
                     self.eval("saved", data);
                     cx.emit(ReaderEvent::NotesChanged);
                     cx.notify();
@@ -578,7 +603,7 @@ impl Reader {
                         json!(format!("Couldn’t remove the note: {error:#}")),
                     );
                 } else {
-                    let data = json!({"id":null,"notes":state.notes});
+                    let data = json!({"id":null,"notes":shown(&self.book, &state.notes)});
                     self.eval("saved", data);
                     cx.emit(ReaderEvent::NotesChanged);
                     cx.notify();
