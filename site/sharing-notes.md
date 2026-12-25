@@ -2,6 +2,8 @@
 title: "You can share a line from a book. Can you share your notes on it?"
 description: "What Kindle, Apple Books, Readwise, Glasp, Hypothesis, BookFusion and Readest let you share of your highlights and notes, and the gap I want LeafDesk to fill."
 date: 2026-12-24
+authors:
+  - rufus-pollock
 ---
 
 

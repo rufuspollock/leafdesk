@@ -44,6 +44,11 @@ def page(path, base):
         body = subprocess.run(["pandoc", "--from=gfm", "--to=html5", "--wrap=none"], input=body, capture_output=True, text=True, check=True).stdout
         body = re.sub(r"<p>(<img[^>]*>)</p>", r"\1", body)  # Flowershow lifts a picture out of its paragraph
         date = f'<div class="page-header-metadata-container"><div class="page-header-date"><time>{meta["date"]}</time></div></div>' if "date" in meta else ""
+        who = re.search(r"^authors:\n  - (.+)$", (SITE / f"{path}.md").read_text(), re.M)
+        if who:
+            person, _ = front_matter((SITE / "people" / f"{who[1]}.md").read_text())
+            byline = f'<div class="page-header-authors-container"><div class="page-header-authors-avatars-container"><img class="page-header-author-avatar" src="{person["avatar"]}" alt=""></div><div class="page-header-authors-names-container"><a class="page-header-author-name" href="/people/{who[1]}">{person["title"]}</a></div></div>'
+            date = date.replace('container">', 'container">' + byline, 1)
         main = f'<div class="layout-inner"><div class="layout-inner-center"><main class="page-main"><header class="page-header"><h1 class="page-header-title">{escape(meta["title"])}</h1><p class="page-header-description">{escape(meta.get("description", ""))}</p>{date}</header><div class="page-body"><div class="rendered-mdx mdxpage">{body}</div></div></main></div></div>'
 
     def links(kind):
@@ -71,7 +76,7 @@ class Preview(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path.strip("/") or "index"
-        if "/" in path or not (SITE / f"{path}.md").is_file():
+        if not (SITE / f"{path}.md").is_file():
             return super().do_GET()
         payload = page(path, self.base).encode()
         self.send_response(200)

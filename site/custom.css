@@ -53,7 +53,11 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 .mobile-nav-links-container, .mobile-nav-social-links-container { border-color: var(--ld-rule); padding: 12px var(--ld-pad); }
 .mobile-nav-link, .mobile-nav-social-link { font: 400 19px/1.3 var(--ld-ui); padding: 11px 0; color: var(--ld-print); text-decoration: none; }
 .mobile-nav-link:hover, .mobile-nav-social-link:hover { font-weight: 400; color: var(--ld-ink); }
-.mobile-nav-cta-button { display: inline-block; margin: 12px var(--ld-pad); padding: 14px 24px; border-radius: var(--ld-corner); font: 500 17px/1.2 var(--ld-ui); box-shadow: none; }
+/* Flowershow's own Download button leaves the phone menu open over the page it goes to. A link in the list closes it, so Download is also the last link:
+   drawn as a button on a phone, left out of the row on a wide screen. */
+.mobile-nav-cta-button, .site-navbar-link[href="/#download"] { display: none; }
+.mobile-nav-link[href="/#download"] { width: fit-content; margin: 14px 0 6px; padding: 14px 24px; border-radius: var(--ld-corner); background: var(--ld-print); color: var(--ld-paper); font: 500 17px/1.2 var(--ld-ui); }
+.mobile-nav-link[href="/#download"]:hover { font-weight: 500; background: var(--ld-ink); color: var(--ld-paper); }
 @media (min-width: 800px) {
   .site-navbar-links-container, .site-navbar-social-links-container { display: flex; }
   .site-navbar-cta-button { display: inline-block; }
@@ -73,15 +77,21 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 /* keyboard focus */
 :is(.ld-home, .leaf-guide, .page-main, .site-navbar, .site-footer, .mobile-nav) :focus-visible { outline: 2px solid var(--ld-ink); outline-offset: 3px; }
 
-/* essays: Flowershow's own page, on the same left edge as the menu. A 680px column of words, the date in the margin, pictures full width. */
+/* essays: Flowershow's own page, on the same left edge as the menu. A 680px column of words, who and when under the description, pictures full width. */
 .layout-inner { max-width: var(--ld-width); margin-top: 0; padding: clamp(40px, 6vw, 80px) var(--ld-pad) 0; box-sizing: border-box; }
 .page-main { color: var(--ld-print); }
-.page-header { display: grid; grid-template-columns: minmax(0, 680px) minmax(0, 1fr); gap: 18px 56px; border-bottom: 0; margin-bottom: 40px; padding-bottom: 0; }
-.page-header > * + * { margin-top: 0; }
+.page-header { max-width: 680px; border-bottom: 0; margin-bottom: 44px; padding-bottom: 0; }
+.page-header > * + * { margin-top: 18px; }
 .page-header-title { font: 400 clamp(36px, 4.6vw, 54px)/1.08 var(--ld-read); letter-spacing: -0.012em; color: var(--ld-print); text-wrap: balance; }
-.page-header-description { grid-row: 2; font: 400 clamp(19px, 1.8vw, 21px)/1.5 var(--ld-ui); color: var(--ld-quiet); }
-.page-header-metadata-container { grid-column: 2; grid-row: 2; font: 400 16px/1.5 var(--ld-ui); text-transform: none; align-items: flex-start; padding-top: 3px; }
+.page-header-description { font: 400 clamp(19px, 1.8vw, 21px)/1.5 var(--ld-ui); color: var(--ld-quiet); }
+.page-header-metadata-container { flex-wrap: wrap; font: 400 16px/1.4 var(--ld-ui); text-transform: none; color: var(--ld-quiet); }
+.page-header-metadata-container > * + * { margin-left: 0; }
+.page-header-author-avatar { width: 36px; height: 36px; outline: 0; object-fit: cover; }
+.page-header-author-avatar:last-child { margin-right: 11px; }
+.page-header-author-name { color: var(--ld-print); font-weight: 500; text-decoration: none; }
+.page-header-authors-container + .page-header-date::before { content: "·"; margin: 0 9px; }
 .page-header-date { color: var(--ld-quiet); }
+.page-header-date-icon { display: none; }
 .page-body .rendered-mdx { max-width: none; font: 400 18px/1.62 var(--ld-read); color: var(--ld-print); }
 .page-body .rendered-mdx > :not(img, table, pre, .ld-full) { max-width: 680px; }
 .page-body .rendered-mdx :is(p, ul, ol) { margin: 0 0 16px; }
@@ -91,16 +101,12 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 .page-body .rendered-mdx a { color: inherit; font-weight: inherit; text-decoration: underline; text-decoration-color: var(--ld-faint); text-underline-offset: 4px; }
 .page-body .rendered-mdx a:hover { color: var(--ld-ink); text-decoration-color: var(--ld-ink); }
 .page-body .rendered-mdx strong { font-weight: 500; color: inherit; }
-.page-body .rendered-mdx img { display: block; width: 100%; height: auto; margin: 32px 0 14px; border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); }
+.page-body .rendered-mdx img { display: block; width: 100%; height: auto; margin: 32px 0 14px !important; /* Flowershow centres each picture inline */ border-radius: 10px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); }
 .page-body .rendered-mdx img + p:has(> em:first-child) { font: 400 16px/1.5 var(--ld-ui); color: var(--ld-quiet); margin-bottom: 32px; } /* a line in italics under a picture is its caption */
 .page-body .rendered-mdx table { font: 400 16px/1.45 var(--ld-ui); }
 @media (max-width: 760px) { .page-body .rendered-mdx table { display: block; overflow-x: auto; } .page-body .rendered-mdx :is(th, td) { min-width: 9em; } }
 .page-body .rendered-mdx .ld-next { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--ld-rule); }
 .ld-next span { font: 400 16px/1.5 var(--ld-ui); color: var(--ld-quiet); }
-@media (max-width: 900px) {
-  .page-header { grid-template-columns: minmax(0, 1fr); }
-  .page-header-metadata-container { grid-column: 1; grid-row: 3; padding-top: 0; }
-}
 
 /* reading pages: vision, story, roadmap, prototype guide, market study. Set like a book page. */
 .leaf-guide { box-sizing: border-box; max-width: var(--ld-width); margin: 0 auto; padding: clamp(40px, 6vw, 80px) var(--ld-pad) 0; color: var(--ld-print); }
@@ -127,7 +133,8 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 .leaf-guide img { max-width: 100%; height: auto; }
 @media (max-width: 700px) { .leaf-guide table { display: block; overflow-x: auto; } }
 
-/* Writing and Themes */
+/* Writing, Themes and the author's page */
+.leaf-guide .ld-portrait { width: 112px; height: 112px; border-radius: 50%; margin-bottom: 24px; }
 .ld-writing .ld-list { margin-top: 40px; }
 .ld-writing .ld-list span { max-width: 680px; }
 .leaf-guide .ld-list a { text-decoration: none; }

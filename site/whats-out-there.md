@@ -2,6 +2,8 @@
 title: "What's out there for reading and keeping books and papers (2026)"
 description: "A first-person tour of the apps for keeping and reading books and papers, from Zotero to Apple Books to Readest: what each does well, what it costs, and where your highlights end up."
 date: 2026-12-18
+authors:
+  - rufus-pollock
 ---
 
 ## Why I went looking

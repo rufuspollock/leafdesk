@@ -2,6 +2,8 @@
 title: "One column is enough"
 description: "We built two-column pages for LeafDesk one evening and took them out the same evening. Why simplicity won over a feature I liked."
 date: 2026-12-21
+authors:
+  - rufus-pollock
 image: /assets/one-column/margin.png
 ---
 
