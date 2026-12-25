@@ -1,7 +1,7 @@
 //! Finding a work by its title and authors, as the box on Home does. A library's titles are
 //! few enough to look at every one, so what counts as a match, and
 //! which comes first, is decided here rather than by a full-text index.
-use super::index::{COLS, LOOSE, SearchHit, hit};
+use super::index::{COLS, FOLDED, LOOSE, SearchHit, hit};
 use crate::book::find::fold;
 use anyhow::Result;
 use rusqlite::Connection;
@@ -158,7 +158,7 @@ pub fn find(conn: &Connection, query: &str, limit: usize) -> Result<(Vec<SearchH
     };
     let works = conn
         .prepare_cached(&format!(
-            "SELECT works.id,catalog.title,catalog.author,coalesce(works.opened,0),{LOOSE} FROM catalog JOIN works ON works.id=catalog.rowid"
+            "SELECT works.id,catalog.title,catalog.author,coalesce(works.opened,0),{LOOSE} FROM catalog JOIN works ON works.id=catalog.rowid WHERE NOT {FOLDED}"
         ))?
         .query_map([], |r| {
             Ok((

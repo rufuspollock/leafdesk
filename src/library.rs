@@ -256,6 +256,8 @@ pub struct Library {
     more_collections: bool,
     chosen: Option<PathBuf>,
     latest: Vec<(String, String)>,
+    /// The chosen book's other files, elsewhere on disk: the same bytes, or likely the same book.
+    others: Vec<index::OtherFile>,
     find: Option<Find>,
     find_task: Option<Task<()>>,
     status: Option<Status>,
@@ -404,6 +406,7 @@ impl Library {
             more_collections: false,
             chosen: None,
             latest: Vec::new(),
+            others: Vec::new(),
             find: Some(Find::default()),
             find_task: None,
             status: None,
@@ -651,20 +654,25 @@ impl Library {
     fn choose(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.receipt = None;
         self.latest.clear();
+        self.others.clear();
         self.chosen = Some(path.clone());
         self.load_latest(path, cx);
         cx.notify();
     }
     fn load_latest(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let wanted = path.clone();
-        let work = cx
-            .background_executor()
-            .spawn(async move { index::latest_notes(&path, 3) });
+        let work = cx.background_executor().spawn(async move {
+            let others = index::connect()
+                .and_then(|conn| index::other_files(&conn, &path))
+                .unwrap_or_default();
+            (index::latest_notes(&path, 3), others)
+        });
         cx.spawn(async move |this, cx| {
-            let latest = work.await;
+            let (latest, others) = work.await;
             let _ = this.update(cx, |this, cx| {
                 if this.chosen.as_ref() == Some(&wanted) {
                     this.latest = latest;
+                    this.others = others;
                     cx.notify();
                 }
             });
@@ -1270,13 +1278,31 @@ impl Library {
                 SourceInput::File(path) => capture::capture_file(&vault, &path)?,
                 SourceInput::Markdown(text) => capture::capture_markdown(&vault, &text)?,
             };
-            anyhow::Ok((vault, saved))
+            // Something new that looks like a book already here: same title, an author in
+            // common. Said, not acted on: it stays in Unfiled as added.
+            let likely = (!saved.existing)
+                .then(|| {
+                    let file = saved
+                        .attachment
+                        .clone()
+                        .unwrap_or_else(|| saved.record.clone());
+                    let author = book::load_for_search(&file)
+                        .map(|b| b.author)
+                        .unwrap_or_default();
+                    let conn = index::connect().ok()?;
+                    let record = saved.record.canonicalize().unwrap_or(saved.record.clone());
+                    index::likely_copy(&conn, &record, &saved.title, &author)
+                        .ok()
+                        .flatten()
+                })
+                .flatten();
+            anyhow::Ok((vault, saved, likely))
         });
         cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 match result {
-                    Ok((vault, saved)) => {
+                    Ok((vault, saved, likely)) => {
                         let cache = cx.background_executor().spawn({
                             let saved = saved.clone();
                             async move {
@@ -1309,14 +1335,26 @@ impl Library {
                                 ],
                                 cx,
                             ),
-                            None => this.settle(
-                                vec![
-                                    ("Added ".into(), false),
-                                    (saved.title.clone(), true),
-                                    (" to Unfiled.".into(), false),
-                                ],
-                                cx,
-                            ),
+                            None => match &likely {
+                                Some((_, title)) => this.settle(
+                                    vec![
+                                        ("Added ".into(), false),
+                                        (saved.title.clone(), true),
+                                        (" to Unfiled. It looks like ".into(), false),
+                                        (title.clone(), true),
+                                        (", which you already have.".into(), false),
+                                    ],
+                                    cx,
+                                ),
+                                None => this.settle(
+                                    vec![
+                                        ("Added ".into(), false),
+                                        (saved.title.clone(), true),
+                                        (" to Unfiled.".into(), false),
+                                    ],
+                                    cx,
+                                ),
+                            },
                         }
                         this.chosen = Some(saved.record.clone());
                         if open {
@@ -2374,6 +2412,77 @@ impl Library {
                     })
                     .child(kv("Notes", div().child(notes_line).into_any_element())),
             );
+        // The same book elsewhere on disk. Read and annotate the library's file; these are
+        // shown so nothing is hidden, each a click from Finder or from reading it as it is.
+        if !self.others.is_empty() {
+            let mut files = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .text_size(skin.label(13.))
+                .line_height(px(18.))
+                .text_color(rgb(skin.c.quiet))
+                .child(
+                    div()
+                        .text_color(rgb(skin.c.faint))
+                        .child(if self.others.len() == 1 {
+                            "Also on this Mac".to_owned()
+                        } else {
+                            format!("Also on this Mac, {} files", self.others.len())
+                        }),
+                );
+            for (i, other) in self.others.iter().enumerate() {
+                let mut what = format!(
+                    "{}, {}",
+                    other.format,
+                    if other.same {
+                        "the same file"
+                    } else {
+                        "another copy"
+                    }
+                );
+                match other.notes {
+                    0 => {}
+                    1 => what.push_str(", 1 note on it"),
+                    n => what.push_str(&format!(", {} notes on it", count(n))),
+                }
+                let (show, open, title) =
+                    (other.path.clone(), other.path.clone(), hit.title.clone());
+                files = files.child(
+                    div()
+                        .id(("other-row", i))
+                        .child(what)
+                        .child(
+                            div()
+                                .id(("other-file", i))
+                                .cursor_pointer()
+                                .text_size(skin.label(12.))
+                                .text_color(rgb(skin.c.faint))
+                                .hover(move |s| s.text_color(rgb(print)))
+                                .child(tilde(&show))
+                                .on_click(cx.listener(move |_, _, _, cx| cx.reveal_path(&show))),
+                        )
+                        .when(!other.same, |d| {
+                            d.child(
+                                div().mt(px(4.)).flex().child(
+                                    parts::button(
+                                        "read-other",
+                                        "Read this copy",
+                                        parts::Kind::Ghost,
+                                        skin,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |_, _, _, cx| {
+                                            cx.emit(OpenBook(open.clone(), None, title.clone()))
+                                        },
+                                    )),
+                                ),
+                            )
+                        }),
+                );
+            }
+            margin = margin.child(files);
+        }
         if !self.latest.is_empty() {
             let mut hand = div().flex().flex_col().gap(px(10.));
             for (quote, body) in &self.latest {

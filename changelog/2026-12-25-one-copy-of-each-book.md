@@ -10,6 +10,8 @@ LeafDesk now treats the very same file as one book, wherever it sits:
 
 - **Adding a book you already have adds nothing.** Drop or paste it, even one that came in from Zotero or Apple Books, and LeafDesk says "You already have it" instead of making a second copy. The Downloads offer stops suggesting books you hold.
 - **Folders of books fold into your library.** A folder you've added is still read in place, but a book in it that is the same file as one in your library shows once in search and on your shelves, as your library's book.
+- **Likely copies fold in too, and you can see them.** Another download of the same book, with the same title and author but different bytes, shows as one book. Its side panel lists the other files under "Also on this Mac", each a click from Finder or from reading. Your notes go to one file, the library's.
 - **Open any copy and your notes are there.** Double-click the same file anywhere on your Mac and it opens as your library's book, with your highlights and your place.
+- **Adding something that looks familiar says so.** "It looks like The Narrow Corridor, which you already have."
 
-Next: spotting a likely copy that isn't byte-for-byte identical (another download, or an EPUB and a PDF of the same book), and merging the duplicates already in the library into one record per book. The thinking is in [the duplicates plan](https://github.com/rufuspollock/leafdesk/blob/main/docs/plans/2026-12-25-duplicates.md).
+In Rufus's own library, 31 of the 41 books in his reading folder now fold into the library instead of showing twice. Next: making a likely copy you add another file of the book you have, and merging the duplicates already in the library into one record per book. The thinking is in [the duplicates plan](https://github.com/rufuspollock/leafdesk/blob/main/docs/plans/2026-12-25-duplicates.md).

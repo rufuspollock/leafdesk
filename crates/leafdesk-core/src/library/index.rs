@@ -69,8 +69,11 @@ pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.au
 /// A book that is the very same file as a library record, found somewhere else (an indexed
 /// folder, a file opened from Finder, the library's own `files/`): the record stands for it,
 /// so the copy is left out of search and the shelves. Opening it opens the record anyway.
-pub(super) const FOLDED: &str = "(works.path NOT LIKE '%/sources/%.md' AND coalesce(works.sha,'') <> ''
-    AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))";
+/// A likely copy (same title and author, other bytes: another download, an EPUB beside a PDF)
+/// folds the same way; the record's margin lists it among the book's other files.
+pub(super) const FOLDED: &str = "(works.path NOT LIKE '%/sources/%.md' AND (
+    (coalesce(works.sha,'') <> '' AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))
+    OR (works.twin IS NOT NULL AND EXISTS (SELECT 1 FROM works lib WHERE lib.path=works.twin))))";
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
 fn now() -> i64 {
@@ -111,13 +114,17 @@ fn setup(conn: &Connection) -> Result<()> {
     }
     // The SHA-256 of the book's file, so a copy elsewhere on disk folds onto the library's
     // record (see FOLDED). '' once looked at and none found; NULL not yet looked at.
-    let known: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name='sha')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !known {
-        conn.execute_batch("ALTER TABLE works ADD COLUMN sha TEXT")?;
+    // tkey: the title as a key for spotting a likely copy (see title_key); twin: the library
+    // record a copy elsewhere is likely a copy of, by title and author.
+    for column in ["sha", "tkey", "twin"] {
+        let known: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name=?1)",
+            [column],
+            |r| r.get(0),
+        )?;
+        if !known {
+            conn.execute_batch(&format!("ALTER TABLE works ADD COLUMN {column} TEXT"))?;
+        }
     }
     conn.execute_batch("CREATE INDEX IF NOT EXISTS works_sha ON works(sha)")?;
     Ok(())
@@ -646,15 +653,27 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
             "INSERT OR IGNORE INTO members(root,work) VALUES(?1,?2)",
             params![root, id],
         )?;
-        // Indexed before hashes were kept: look once.
-        let unknown: bool =
-            conn.query_row("SELECT sha IS NULL FROM works WHERE id=?1", [id], |r| {
-                r.get(0)
-            })?;
-        if unknown {
+        // Indexed before hashes and title keys were kept: work them out once.
+        let (no_sha, no_key): (bool, bool) = conn.query_row(
+            "SELECT sha IS NULL,tkey IS NULL FROM works WHERE id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if no_sha {
             conn.execute(
                 "UPDATE works SET sha=?2 WHERE id=?1",
                 params![id, file_hash(path)],
+            )?;
+        }
+        if no_key {
+            let title: String = conn
+                .query_row("SELECT title FROM catalog WHERE rowid=?1", [id], |r| {
+                    r.get(0)
+                })
+                .unwrap_or_default();
+            conn.execute(
+                "UPDATE works SET tkey=?2 WHERE id=?1",
+                params![id, title_key(&title)],
             )?;
         }
         conn.execute(
@@ -687,7 +706,7 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     let spine = serde_json::to_string(&spine)?;
     let sha = file_hash(path);
     let tx = conn.transaction()?;
-    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added,unfiled,sha) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format,unfiled=excluded.unfiled,sha=excluded.sha RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now(),unfiled,sha], |r|r.get(0))?;
+    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added,unfiled,sha,tkey) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format,unfiled=excluded.unfiled,sha=excluded.sha,tkey=excluded.tkey RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now(),unfiled,sha,title_key(&book.title)], |r|r.get(0))?;
     tx.execute(
         "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
         params![id, cover.as_ref().and_then(|p| p.to_str())],
@@ -707,6 +726,202 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     )?;
     tx.commit()?;
     Ok(())
+}
+
+/// A title as a key for spotting the same book in two files: the main title (before a colon
+/// or dash), folded, without a leading article, with any volume number kept. A match by key
+/// also needs an author in common, so one-word titles count too.
+pub fn title_key(title: &str) -> String {
+    let title = regex::Regex::new(r"(?i)\s*\([^)]*\.(pdf|epub|docx?|djvu|mobi|azw3?)\)\s*$")
+        .unwrap()
+        .replace(title, "");
+    let folded = crate::book::find::fold(&title);
+    let volume = regex::Regex::new(r"\b(?:vol(?:ume)?|part|book|tome)\.?\s*([0-9]+|[ivx]+)\b")
+        .unwrap()
+        .captures(&folded)
+        .map(|c| c[1].to_owned());
+    let main = folded
+        .split([':', '—', '–', ';', '('])
+        .next()
+        .unwrap_or_default()
+        .split(" - ")
+        .next()
+        .unwrap_or_default();
+    let mut words: Vec<&str> = main
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if matches!(words.first(), Some(&("the" | "a" | "an"))) {
+        words.remove(0);
+    }
+    let key = words.join(" ");
+    match volume {
+        Some(v) => format!("{key} #{v}"),
+        None => key,
+    }
+}
+
+/// Whether two lists of authors share a name: a word of three letters or more in both, so
+/// "Acemoglu, Daron" and "Daron Acemoglu and James Robinson" agree. An unknown author agrees
+/// with nothing.
+pub fn same_author(a: &str, b: &str) -> bool {
+    const NOT_NAMES: [&str; 8] = [
+        "and",
+        "the",
+        "eds",
+        "editor",
+        "editors",
+        "unknown",
+        "translator",
+        "trans",
+    ];
+    let names = |s: &str| -> std::collections::HashSet<String> {
+        crate::book::find::fold(s)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 3 && !NOT_NAMES.contains(w))
+            .map(str::to_owned)
+            .collect()
+    };
+    !names(a).is_disjoint(&names(b))
+}
+
+/// For each book found through `root` outside the library, the library record it is likely a
+/// copy of: the same title key and an author in common. Remembered as `twin`, so the copy folds
+/// onto the record and shows among its files.
+fn find_twins(conn: &Connection, root: &str) -> Result<()> {
+    let mut library: std::collections::HashMap<String, Vec<(String, String)>> = Default::default();
+    let mut rows = conn.prepare(
+        "SELECT works.path,works.tkey,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
+         WHERE works.path LIKE '%/sources/%.md' AND coalesce(works.tkey,'')<>''",
+    )?;
+    for row in rows.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })? {
+        let (path, key, author) = row?;
+        library.entry(key).or_default().push((path, author));
+    }
+    let mut copies = conn.prepare(
+        "SELECT works.id,coalesce(works.tkey,''),catalog.author,works.twin FROM works
+         JOIN members ON members.work=works.id JOIN catalog ON catalog.rowid=works.id
+         WHERE members.root=?1 AND works.path NOT LIKE '%/sources/%.md'",
+    )?;
+    let found = copies
+        .query_map([root], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, key, author, was) in found {
+        let by_author = |records: &Vec<(String, String)>| {
+            records
+                .iter()
+                .find(|(_, a)| same_author(a, &author))
+                .map(|(path, _)| path.clone())
+        };
+        // The same main title; or, failing that, one title that starts with the whole of the
+        // other, for a title whose subtitle lost its colon ("Sex, Ecology, Spirituality The
+        // Spirit of Evolution"). Two words at least, and an author in common either way.
+        let twin = library.get(&key).and_then(by_author).or_else(|| {
+            if key.split(' ').count() < 2 {
+                return None;
+            }
+            library
+                .iter()
+                .filter(|(other, _)| {
+                    other.split(' ').count() >= 2
+                        && (other.starts_with(&format!("{key} "))
+                            || key.starts_with(&format!("{other} ")))
+                })
+                .find_map(|(_, records)| by_author(records))
+        });
+        if twin != was {
+            conn.execute("UPDATE works SET twin=?2 WHERE id=?1", params![id, twin])?;
+        }
+    }
+    Ok(())
+}
+
+/// Another file of a library book, found elsewhere on disk: the very same bytes, or likely the
+/// same book by its title and author.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OtherFile {
+    pub path: PathBuf,
+    pub format: String,
+    /// The very same bytes as the library's file.
+    pub same: bool,
+    pub notes: usize,
+}
+
+/// A library record's other files: copies elsewhere on disk that fold onto it.
+pub fn other_files(conn: &Connection, record: &Path) -> Result<Vec<OtherFile>> {
+    let mut rows = conn.prepare(
+        "SELECT w.path,w.format,(coalesce(r.sha,'')<>'' AND w.sha=r.sha),coalesce(marks.notes,0)
+         FROM works r JOIN works w ON w.id<>r.id AND w.path NOT LIKE '%/sources/%.md'
+           AND ((coalesce(r.sha,'')<>'' AND w.sha=r.sha) OR w.twin=r.path)
+         LEFT JOIN marks ON marks.work=w.id
+         WHERE r.path=?1 ORDER BY w.path",
+    )?;
+    let found = rows
+        .query_map([record.to_string_lossy()], |r| {
+            Ok(OtherFile {
+                path: PathBuf::from(r.get::<_, String>(0)?),
+                format: r.get(1)?,
+                same: r.get(2)?,
+                notes: r.get::<_, i64>(3)? as usize,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    // The record's own file in the library's files/, opened by itself once, is not another.
+    Ok(found
+        .into_iter()
+        .filter(|f| super::capture::managed_record(&f.path).as_deref() != Some(record))
+        .collect())
+}
+
+/// For something just added, a book already in the library that it is likely a copy of: the
+/// same title key and an author in common (or no author known on the new one).
+pub fn likely_copy(
+    conn: &Connection,
+    record: &Path,
+    title: &str,
+    author: &str,
+) -> Result<Option<(PathBuf, String)>> {
+    let key = title_key(title);
+    if key.is_empty() {
+        return Ok(None);
+    }
+    let mut rows = conn.prepare(
+        "SELECT works.path,catalog.title,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
+         WHERE works.tkey=?1 AND works.path LIKE '%/sources/%.md' AND works.path<>?2",
+    )?;
+    let found = rows
+        .query_map(params![key, record.to_string_lossy()], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(found
+        .into_iter()
+        // With no author to go by, only a long title is telling enough.
+        .find(|(_, _, a)| {
+            if author.trim().is_empty() {
+                key.split(' ').count() >= 3
+            } else {
+                same_author(a, author)
+            }
+        })
+        .map(|(p, t, _)| (PathBuf::from(p), t)))
 }
 
 /// The SHA-256 of a work's book file: for a library record, the one its front matter names;
@@ -850,6 +1065,7 @@ pub fn index_as(
         }
     }
     tx.commit()?;
+    find_twins(conn, root)?;
     Ok(errors)
 }
 
@@ -894,7 +1110,15 @@ mod tests {
     }
     /// A one-chapter EPUB, since a folder only gives up EPUBs and PDFs.
     fn epub(path: &Path, title: &str, body: &str) {
+        epub_by(path, title, "", body)
+    }
+    fn epub_by(path: &Path, title: &str, author: &str, body: &str) {
         use std::io::Write;
+        let creator = if author.is_empty() {
+            String::new()
+        } else {
+            format!("<dc:creator>{author}</dc:creator>")
+        };
         let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
         let plain = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored);
@@ -906,7 +1130,7 @@ mod tests {
             ),
             (
                 "content.opf",
-                format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:test:{title}</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#),
+                format!(r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:test:{title}</dc:identifier><dc:title>{title}</dc:title>{creator}<dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#),
             ),
             (
                 "ch.xhtml",
@@ -1017,6 +1241,112 @@ mod tests {
         index(&mut db, &vault).unwrap();
         index(&mut db, &books).unwrap();
         assert_eq!(results(&db, "", None, None).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_likely_copy_folds_onto_the_library_book_and_is_listed_among_its_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().join("vault");
+        let sources = vault.join("sources");
+        fs::create_dir_all(&sources).unwrap();
+        fs::create_dir_all(vault.join("files")).unwrap();
+        // The library's book: its file away in storage, so its hash is all we have.
+        let record = sources.join("the-narrow-corridor-a1.md");
+        fs::write(
+            &record,
+            format!("---\ntype: leafdesk-source\nid: a1\ntitle: The Narrow Corridor\nsource: apple-books\nauthors:\n- Daron Acemoglu\nattachment: ../files/the-narrow-corridor-a1.epub\nattachment_sha256: {}\n---\n\n# The Narrow Corridor\n", "a".repeat(64)),
+        )
+        .unwrap();
+        let books = tmp.path().join("books");
+        fs::create_dir_all(&books).unwrap();
+        // Another download of the same book, and another book of the same name.
+        epub_by(
+            &books.join("acemoglu-narrow-corridor.epub"),
+            "The Narrow Corridor: States, Societies, and the Fate of Liberty",
+            "Acemoglu, Daron; Robinson, James A.",
+            "Liberty is hardly the natural order of things.",
+        );
+        epub_by(
+            &books.join("namesake.epub"),
+            "The Narrow Corridor",
+            "Ann Novelist",
+            "A novel.",
+        );
+        // A title whose subtitle lost its colon still finds the book.
+        let wilber = sources.join("sex-ecology-spirituality-w1.md");
+        fs::write(
+            &wilber,
+            format!("---\ntype: leafdesk-source\nid: w1\ntitle: Sex, Ecology, Spirituality The Spirit of Evolution, Second Edition.\nsource: zotero\nauthors:\n- Ken Wilber\nattachment: ../files/sex-ecology-spirituality-w1.epub\nattachment_sha256: {}\n---\n", "b".repeat(64)),
+        )
+        .unwrap();
+        epub_by(
+            &books.join("wilber-ses.epub"),
+            "Sex, Ecology, Spirituality",
+            "Ken Wilber",
+            "Kosmos.",
+        );
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &vault).unwrap();
+        index(&mut db, &books).unwrap();
+        let record = record.canonicalize().unwrap();
+        let all = results(&db, "", None, None).unwrap();
+        let paths: Vec<_> = all.iter().map(|h| h.path.clone()).collect();
+        assert_eq!(all.len(), 3, "{paths:?}");
+        assert_eq!(
+            other_files(&db, &wilber.canonicalize().unwrap())
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(paths.contains(&record));
+        assert!(paths.iter().any(|p| p.ends_with("namesake.epub")));
+        // The box on Home finds it once too.
+        let (found, total) = super::super::titles::find(&db, "narrow corridor", 10).unwrap();
+        assert_eq!(total, 2);
+        assert!(found.iter().any(|h| h.path == record));
+        // The library book lists the other file, as another copy rather than the same bytes.
+        let others = other_files(&db, &record).unwrap();
+        assert_eq!(others.len(), 1, "{others:?}");
+        assert!(others[0].path.ends_with("acemoglu-narrow-corridor.epub"));
+        assert!(!others[0].same);
+        // Something just added that looks like it.
+        let added = sources.join("narrow-corridor-new.md");
+        let likely = likely_copy(&db, &added, "The narrow corridor", "Daron Acemoglu").unwrap();
+        assert_eq!(likely.map(|(p, _)| p), Some(record.clone()));
+        assert_eq!(
+            likely_copy(&db, &added, "The narrow corridor", "Someone Else").unwrap(),
+            None
+        );
+        assert_eq!(
+            likely_copy(&db, &record, "The narrow corridor", "Daron Acemoglu").unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn title_keys_keep_the_main_title_and_the_volume() {
+        assert_eq!(
+            title_key("The Narrow Corridor: States, Societies"),
+            "narrow corridor"
+        );
+        assert_eq!(
+            title_key("Superintelligence: Paths, Dangers, Strategies"),
+            "superintelligence"
+        );
+        assert_eq!(
+            title_key("A pattern language (Alexander et al. - 1977 - A pattern language.pdf)"),
+            "pattern language"
+        );
+        assert_ne!(
+            title_key("The Kibbutz Movement, Volume 1: Origins"),
+            title_key("The Kibbutz Movement, Volume 2: Crisis")
+        );
+        assert!(same_author(
+            "Acemoglu, Daron",
+            "Daron Acemoglu, James A. Robinson"
+        ));
+        assert!(!same_author("Unknown", "Unknown"));
     }
 
     #[test]
