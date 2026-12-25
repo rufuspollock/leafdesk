@@ -44,6 +44,11 @@ const HELP: &str = "Leafdesk — a desktop reader for books and papers
   leafdesk anki PATH        Export written notes as two-column Anki TSV
   leafdesk share PATH [--note TAG] [--html]
                             Print a book's notes, or one note, with its source, ready to share
+  leafdesk share PATH --link [--note TAG] [--site NAME] [--dry-run]
+                            Publish them as a page on your Flowershow shares site and print the link
+  leafdesk unshare PAGE [--site NAME]
+                            Take a shared page down (PAGE as leafdesk shares lists it)
+  leafdesk shares           List what you have shared
   leafdesk sync [on | off | resume]
                             Send and fetch the library's notes and records through its Git
                             remote now; the app also does this on its own
@@ -244,13 +249,49 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             }
         }
         Some("notes-convert") => crate::notes::cli(&args[1..], &mut output)?,
+        Some("shares") => {
+            let library = library::capture::vault_root()?;
+            let events = crate::share::site::events(&library)?;
+            for (page, s) in crate::share::site::current(&events) {
+                writeln!(output, "{page}\t{}\t{} notes", s.url, s.count)?;
+            }
+        }
+        Some("unshare") => {
+            let usage = "Use leafdesk unshare PAGE [--site NAME].";
+            let page = args.get(1).context(usage)?.to_string_lossy().into_owned();
+            let site = match (args.get(2).and_then(|a| a.to_str()), args.get(3)) {
+                (Some("--site"), Some(name)) => name.to_string_lossy().into_owned(),
+                (None, None) => crate::share::site::SITE.to_owned(),
+                _ => bail!("{usage}"),
+            };
+            let library = library::capture::vault_root()?;
+            let events = crate::share::site::events(&library)?;
+            ensure!(
+                crate::share::site::current(&events).contains_key(&page),
+                "{page} is not shared. See leafdesk shares."
+            );
+            let done = crate::share::site::unshare(&library, &site, &page)?;
+            writeln!(
+                output,
+                "Took down {} in {:.1}s.",
+                done.url,
+                done.took.as_secs_f32()
+            )?;
+        }
         Some("share") => {
-            let usage = "Use leafdesk share PATH [--note TAG] [--html].";
+            let usage =
+                "Use leafdesk share PATH [--note TAG] [--html | --link [--site NAME] [--dry-run]].";
             let (mut path, mut tag, mut html) = (None, None, false);
+            let (mut link, mut dry, mut site) = (false, false, crate::share::site::SITE.to_owned());
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
                 match arg.to_str() {
                     Some("--html") => html = true,
+                    Some("--link") => link = true,
+                    Some("--dry-run") => dry = true,
+                    Some("--site") => {
+                        site = rest.next().context(usage)?.to_string_lossy().into_owned()
+                    }
                     Some("--note") => tag = Some(rest.next().context(usage)?.to_string_lossy()),
                     Some(flag) if flag.starts_with("--") => bail!("Unknown flag {flag}. {usage}"),
                     _ if path.is_none() => path = Some(PathBuf::from(arg)),
@@ -262,22 +303,61 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             let book = book::load(&path)?;
             let quotes = crate::share::quotes(&book)?;
             let source = crate::share::Source::of(&book);
-            let shared = match tag {
-                Some(tag) => crate::share::note(
-                    &source,
-                    crate::share::find(&quotes, &tag)
-                        .with_context(|| format!("No note {tag} in {}.", book.title))?,
-                ),
+            let (shared, note_id) = match tag {
+                Some(tag) => {
+                    let quote = crate::share::find(&quotes, &tag)
+                        .with_context(|| format!("No note {tag} in {}.", book.title))?;
+                    (crate::share::note(&source, quote), Some(quote.id.clone()))
+                }
                 None => {
                     ensure!(!quotes.is_empty(), "{} has no notes yet.", book.title);
-                    crate::share::notes(&source, &quotes)
+                    (crate::share::notes(&source, &quotes), None)
                 }
             };
-            write!(
-                output,
-                "{}",
-                if html { shared.html } else { shared.markdown }
-            )?;
+            if !link {
+                write!(
+                    output,
+                    "{}",
+                    if html { shared.html } else { shared.markdown }
+                )?;
+            } else {
+                use crate::share::site;
+                let library = library::capture::vault_root()?;
+                if dry {
+                    let (folder, entry, pages) =
+                        site::prepare(&library, &site, &book, &shared, note_id.as_deref())?;
+                    writeln!(
+                        output,
+                        "Would send {} to the site {site}:",
+                        folder.display()
+                    )?;
+                    for page in pages {
+                        let mark = if page == entry.page {
+                            "  (this share)"
+                        } else {
+                            ""
+                        };
+                        writeln!(output, "  {page}{mark}")?;
+                    }
+                    writeln!(output, "  robots.txt, config.json, custom.css, index.md")?;
+                } else {
+                    let done = site::share(&library, &site, &book, &shared, note_id.as_deref())?;
+                    writeln!(output, "{}", done.url)?;
+                    eprintln!(
+                        "{} in {:.1}s{}",
+                        match done.count {
+                            1 => "1 note".to_owned(),
+                            n => format!("{n} notes"),
+                        },
+                        done.took.as_secs_f32(),
+                        if done.up {
+                            ""
+                        } else {
+                            " (not up yet: try the link in a minute)"
+                        }
+                    );
+                }
+            }
         }
         Some("cite" | "markdown" | "notes" | "anki") => {
             let book = book::load(&path()?)?;

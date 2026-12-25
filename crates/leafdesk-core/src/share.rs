@@ -7,6 +7,7 @@ use crate::book::Book;
 use anyhow::{Context, Result};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
+pub mod site;
 #[cfg(test)]
 mod tests;
 
