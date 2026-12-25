@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(mono.light.wash, 0xffef9f);
         assert_eq!(mono.light.tick, 0xe0b400);
         assert_eq!(mono.r_control, 0.);
-        assert!(!mono.note_italic && !mono.shadow && mono.note_ui);
+        assert!(!mono.note_italic && !mono.shadow && !mono.note_ui);
         // The reader's colour is never the label colour's job in Margin.
         assert_ne!(margin.light.ink, margin.light.print);
     }
@@ -706,7 +706,7 @@ mod tests {
         );
         assert_eq!(page["themes"][3]["name"], "Mono");
         assert_eq!(page["themes"][3]["paper"], "#ffffff");
-        assert!(page["css"].as_str().unwrap().contains("# "));
+        assert!(page["css"].as_str().unwrap().contains("::before"));
         look.current = 0;
         assert_eq!(look.page()["css"], "");
         look.current = 1;

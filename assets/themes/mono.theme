@@ -1,12 +1,12 @@
-# Mono: clean and computery, after iA Writer. Books in iA Writer Quattro, a face
-# with the feel of a typewriter that still reads like a book; labels in IBM Plex Mono;
+# Mono: clean and computery, after iA Writer. Books and notes in iA Writer Quattro, a
+# face with the feel of a typewriter that still reads like a book; labels in IBM Plex Mono;
 # white, black and square; headings marked with the # of the Markdown they could be;
 # a soft yellow highlighter as the reader's one colour.
 name: Mono
 read: iA Writer Quattro S
 ui: IBM Plex Mono
 note-style: normal
-note-face: ui
+note-face: read
 r-control: 0
 r-pop: 0
 r-cover: 0
@@ -27,7 +27,7 @@ ink: #1A1A1A
 tick: #E0B400
 wash: #FFEF9F
 wash-soft: #FFF8D6
-select: #FFE066
+select: #BDEBFF
 warn: #8A5A00
 stop: #A1271A
 
@@ -41,28 +41,29 @@ faint: #707070
 rule: #2A2A2A
 ink: #E6E6E6
 tick: #E0B400
-wash: #5A4A00
+wash: #4A4000
 wash-soft: #2B2600
-select: #7A6500
+select: #1E4A5C
 warn: #D9A441
 stop: #E5766A
 
 [css]
 /* iA Writer: open lines, no indents, a blank line between paragraphs. */
-#text { line-height: 1.66; font-feature-settings: "kern"; hyphens: manual; }
+#text { line-height: 1.75; font-feature-settings: "kern"; hyphens: manual; }
 #text p { margin: 0 0 1.1em; }
 /* Headings in bold book face, with their Markdown mark hanging in the left margin. */
-#text h1, #text h2, #text h3, #text h4 { font-weight: 700; line-height: 1.3; }
+#text h1, #text h2, #text h3, #text h4 { font-weight: 700; line-height: 1.3; word-spacing: -0.12em; }
 #text h1 { font-size: 1.3em; }
 #text h2 { font-size: 1.15em; }
 #text h3, #text h4 { font-size: 1em; }
-#text h1::before, #text h2::before, #text h3::before, #text h4::before { font-family: var(--ui); font-weight: 400; color: var(--faint); }
-#text h1::before { content: "# "; }
-#text h2::before { content: "## "; }
-#text h3::before, #text h4::before { content: "### "; }
-#text .title { font-weight: 700; font-size: 1.6em; line-height: 1.25; }
+#text h1::before, #text h2::before, #text h3::before, #text h4::before { font-weight: 400; color: var(--faint); opacity: 0.6; }
+#text h1::before { content: "#\a0"; }
+#text h2::before { content: "##\a0"; }
+#text h3::before, #text h4::before { content: "###\a0"; }
+#text .title { font-weight: 700; font-size: 1.3em; line-height: 1.3; word-spacing: -0.12em; }
 #text .eyebrow { font-family: var(--ui); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: calc(12px * var(--ui-scale) / 0.88); }
 #text blockquote { color: var(--quiet); }
 #text a { color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 0.15em; }
 #text hr { border: 0; text-align: center; }
+.mnote { font-size: calc(var(--type) * 0.76); line-height: 1.5; }
 #text hr::after { content: "* * *"; font-family: var(--ui); color: var(--faint); }
