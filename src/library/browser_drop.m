@@ -72,9 +72,15 @@ void ld_install_source_drop(void *view, void *context, LDReceiveURL receive, LDR
     host.releaseContext = release;
     host.autoresizingMask = child.autoresizingMask;
     [host registerForDraggedTypes:@[NSPasteboardTypeURL, NSPasteboardTypeString]];
+    NSWindow *window = child.window;
+    BOOL hadKeyboard = window && window.firstResponder == child;
     [child.superview replaceSubview:child with:host];
     child.frame = host.bounds;
     [host addSubview:child];
+    // The move takes the keyboard away from GPUI's view. Give it back now: when the window
+    // is already key it will not become key again, so the observer below would never run and
+    // the search box would show a caret but take no typing.
+    if (hadKeyboard) [window makeFirstResponder:child];
     // Moving GPUI's view under the drop host leaves the window as first responder
     // once it becomes key, so plain key-downs (all typed text) never reach GPUI;
     // only key equivalents do. Hand first responder back to GPUI's view. The
