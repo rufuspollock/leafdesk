@@ -114,7 +114,8 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>, 
             ))
         })
         .collect();
-    let links = contents(&mut archive, &items);
+    let mut links = contents(&mut archive, &items);
+    indent_flat(&mut links);
     let titles = file_titles(&links);
     let mut inset = HashSet::new();
     for item in items.values().filter(|i| i.kind == "text/css") {
@@ -409,6 +410,49 @@ fn contents(archive: &mut Archive, items: &HashMap<&str, Item>) -> Vec<Link> {
     found
 }
 
+/// Some converted books list chapters and their sections at one level. There, an entry for the
+/// top of a file is a chapter, and those after it that point inside the same file are its
+/// sections. Contents with levels of their own are left alone, and so are flat ones where this
+/// reading would put numbered chapters under another entry, or everything under one title.
+fn indent_flat(links: &mut [Link]) {
+    if links.iter().any(|l| l.depth > 0) {
+        return;
+    }
+    let mut sections = Vec::new();
+    let mut parents = 0;
+    let mut top: Option<usize> = None;
+    for (i, link) in links.iter().enumerate() {
+        if link.fragment.is_empty() {
+            top = Some(i);
+        } else if let Some(at) = top.filter(|&at| links[at].path == link.path) {
+            if numbered_chapter(&link.title) {
+                return;
+            }
+            parents += usize::from(at + 1 == i);
+            sections.push(i);
+        } else {
+            top = None;
+        }
+    }
+    if parents > 1 {
+        for i in sections {
+            links[i].depth = 1;
+        }
+    }
+}
+
+/// "Chapter 3", "PART TWO", "7. Title", "IV" or "12", but not a section's "3.1 Title".
+fn numbered_chapter(title: &str) -> bool {
+    let first = title.split_whitespace().next().unwrap_or("");
+    let bare = first.trim_end_matches(['.', ':', ')']);
+    let lower = bare.to_lowercase();
+    matches!(lower.as_str(), "chapter" | "part" | "book")
+        || (!bare.is_empty()
+            && (bare.chars().all(|c| c.is_ascii_digit())
+                || (bare.chars().all(|c| "IVXLC".contains(c))
+                    && (bare != first || bare == title.trim()))))
+}
+
 /// What each file is called: its first entry in the contents. Two entries for the top of one
 /// file ("PART ONE", "Dawns and Ends") are a number and a name, and are read together.
 fn file_titles(links: &[Link]) -> HashMap<String, String> {
@@ -427,4 +471,58 @@ fn file_titles(links: &[Link]) -> HashMap<String, String> {
         }
     }
     titles
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn depths(lines: &[(&str, &str, usize)]) -> Vec<usize> {
+        let mut links: Vec<Link> = lines
+            .iter()
+            .map(|(title, href, depth)| {
+                let (path, fragment) = href.split_once('#').unwrap_or((href, ""));
+                Link {
+                    title: title.to_string(),
+                    path: path.into(),
+                    fragment: fragment.into(),
+                    depth: *depth,
+                }
+            })
+            .collect();
+        indent_flat(&mut links);
+        links.iter().map(|l| l.depth).collect()
+    }
+
+    #[test]
+    fn flat_contents_put_sections_under_their_chapter() {
+        let crunch = [
+            ("14. The strategic picture", "a", 0),
+            ("Collaboration", "a#1", 0),
+            ("Working together", "a#2", 0),
+            ("15. Crunch time", "b", 0),
+            ("15.1 What is to be done?", "b#1", 0),
+            ("Notes", "c", 0),
+        ];
+        assert_eq!(depths(&crunch), [0, 1, 1, 0, 1, 0]);
+        // Chapters that share a file with another entry are not its sections.
+        let shared = [
+            ("Preface", "a", 0),
+            ("Chapter 1", "a#1", 0),
+            ("II. Roots", "b", 0),
+            ("III. Leaves", "b#1", 0),
+        ];
+        assert_eq!(depths(&shared), [0; 4]);
+        // One file for the whole book says nothing about levels.
+        let single = [("Title", "a", 0), ("Seeds", "a#1", 0), ("Roots", "a#2", 0)];
+        assert_eq!(depths(&single), [0; 3]);
+        // The book's own levels stand.
+        let own = [
+            ("Part", "a", 0),
+            ("Seeds", "a#1", 1),
+            ("Roots", "b", 0),
+            ("Sap", "b#1", 0),
+        ];
+        assert_eq!(depths(&own), [0, 1, 0, 0]);
+    }
 }
