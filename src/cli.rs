@@ -261,7 +261,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             let page = args.get(1).context(usage)?.to_string_lossy().into_owned();
             let site = match (args.get(2).and_then(|a| a.to_str()), args.get(3)) {
                 (Some("--site"), Some(name)) => name.to_string_lossy().into_owned(),
-                (None, None) => crate::share::site::SITE.to_owned(),
+                (None, None) => crate::share::site::site_name(),
                 _ => bail!("{usage}"),
             };
             let library = library::capture::vault_root()?;
@@ -282,7 +282,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             let usage =
                 "Use leafdesk share PATH [--note TAG] [--html | --link [--site NAME] [--dry-run]].";
             let (mut path, mut tag, mut html) = (None, None, false);
-            let (mut link, mut dry, mut site) = (false, false, crate::share::site::SITE.to_owned());
+            let (mut link, mut dry, mut site) = (false, false, crate::share::site::site_name());
             let mut rest = args[1..].iter();
             while let Some(arg) = rest.next() {
                 match arg.to_str() {
@@ -324,8 +324,13 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 use crate::share::site;
                 let library = library::capture::vault_root()?;
                 if dry {
-                    let (folder, entry, pages) =
-                        site::prepare(&library, &site, &book, &shared, note_id.as_deref())?;
+                    let (folder, entry, pages) = site::prepare(
+                        &library,
+                        &site,
+                        &site::Book::of(&book),
+                        &shared,
+                        note_id.as_deref(),
+                    )?;
                     writeln!(
                         output,
                         "Would send {} to the site {site}:",
@@ -341,7 +346,13 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                     }
                     writeln!(output, "  robots.txt, config.json, custom.css, index.md")?;
                 } else {
-                    let done = site::share(&library, &site, &book, &shared, note_id.as_deref())?;
+                    let done = site::share(
+                        &library,
+                        &site,
+                        &site::Book::of(&book),
+                        &shared,
+                        note_id.as_deref(),
+                    )?;
                     writeln!(output, "{}", done.url)?;
                     eprintln!(
                         "{} in {:.1}s{}",

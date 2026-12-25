@@ -76,13 +76,31 @@
     return node;
   }
   function status(message) {
-    $("status").textContent = message;
-    $("status").hidden = !message;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => {
-      $("status").hidden = true;
-    }, 6500);
+    toast(message, []);
   }
+  // A message at the foot of the page, with buttons when there is something to do about it.
+  // A sticky one (publishing) stays until the next message.
+  function toast(message, actions, sticky) {
+    const box = $("status");
+    box.replaceChildren(element("span", message));
+    box.classList.toggle("busy", !!sticky);
+    for (const [label, act] of actions) {
+      const b = element("button", label);
+      b.onclick = () => {
+        box.hidden = true;
+        act();
+      };
+      box.append(b);
+    }
+    box.hidden = !message;
+    clearTimeout(statusTimer);
+    if (!sticky)
+      statusTimer = setTimeout(() => {
+        box.hidden = true;
+      }, actions.length ? 12000 : 6500);
+  }
+  // Pages on the shares site: link by note id, the book's own page under "".
+  let shared = {};
 
   // ---- where a passage is: offsets into the chapter's text ----
   function indexText(part) {
@@ -938,6 +956,21 @@
       copyAll.title = "Copy every note on this book, with the book's details and a link to get it";
       copyAll.onclick = () => post({ action: "copysource" });
       head.append(copyAll);
+      const link = (label, action, title) => {
+        const b = element("button", label, "copyall");
+        b.title = title;
+        b.onclick = () => post({ action });
+        head.append(element("span", " · ", "dot"), b);
+      };
+      if (shared[""] !== undefined) {
+        link("Copy link", "copylink", "Copy the link to this book's shared notes");
+        link("Unshare", "unshare", "Take the shared page of this book's notes down");
+      } else
+        link(
+          "Share link",
+          "sharelink",
+          "Publish this book's notes as a page anyone with the link can read, and copy the link",
+        );
     }
     list.replaceChildren(head);
     if (!notes.length)
@@ -1601,6 +1634,12 @@
         hideTools();
         break;
       }
+      case "sharelink":
+      case "copylink":
+      case "unshare":
+        if (marked) post({ action: name, note: marked });
+        hideTools();
+        break;
       case "annotate":
         if (marked) return beginEdit(marked);
         if (selection || anchorSelection()) {
@@ -1701,6 +1740,12 @@
             ["remove", "Remove", "⌫"],
             ["copy", "Copy"],
             ["copysource", "Copy with source"],
+            ...(shared[id]
+              ? [
+                  ["copylink", "Copy link"],
+                  ["unshare", "Unshare"],
+                ]
+              : [["sharelink", "Share link"]]),
           ],
           { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 },
         );
@@ -1968,6 +2013,19 @@
       status(message);
     },
     status,
+    publishing(message) {
+      toast(message, [], true);
+    },
+    shares(map) {
+      shared = map || {};
+      updateList();
+    },
+    linked({ url, note, said }) {
+      toast(said, [
+        ["Open", () => post({ action: "external", url })],
+        ["Unshare", () => post({ action: "unshare", note })],
+      ]);
+    },
   };
   post({ action: "ready" });
 })();

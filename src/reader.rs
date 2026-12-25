@@ -105,6 +105,21 @@ enum Message {
     },
     /// Copy a note (by id), a selection (its words and chapter), or with neither every note
     /// on the book, with its source, as a formatted quote.
+    /// Publish a note (by id), or with none the book's notes, as a page on the shares site.
+    ShareLink {
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Take that page down again.
+    Unshare {
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Copy the link of a page already shared.
+    CopyLink {
+        #[serde(default)]
+        note: Option<String>,
+    },
     CopySource {
         #[serde(default)]
         note: Option<String>,
@@ -149,6 +164,8 @@ pub struct Reader {
     resting: bool,
     stirred: u64,
     last_stir: std::time::Instant,
+    /// A share or unshare under way, so a second click waits for it.
+    sharing: bool,
 }
 /// The notes as the page gets them: each with `here`, the chapter of this book that holds its
 /// words, when it was made in another copy whose chapters have other names.
@@ -210,6 +227,7 @@ impl Reader {
             resting: false,
             stirred: 0,
             last_stir: std::time::Instant::now() - std::time::Duration::from_secs(1),
+            sharing: false,
         };
         reader.stir(cx);
         reader
@@ -423,6 +441,117 @@ impl Reader {
         let _ = cx;
         self.eval("status", json!(said));
     }
+    /// This book's shared pages: link by note id, with the book's own page under "".
+    fn shares(&self) -> std::collections::HashMap<String, String> {
+        use crate::share::site;
+        let Ok(library) = crate::library::capture::vault_root() else {
+            return Default::default();
+        };
+        site::current(&site::events(&library).unwrap_or_default())
+            .into_values()
+            .filter(|s| s.book == self.book.id)
+            .map(|s| (s.note.unwrap_or_default(), s.url))
+            .collect()
+    }
+    /// Tells the page which notes, and whether the book, have links.
+    fn send_shares(&self) {
+        self.eval("shares", json!(self.shares()));
+    }
+    /// Publishes a note, or the book's notes, in the background; copies the link once the page
+    /// is up and offers to open it or take it down.
+    fn share_link(&mut self, note: Option<String>, cx: &mut Context<Self>) {
+        use crate::share;
+        if self.sharing {
+            return self.eval("status", json!("Still publishing the last one…"));
+        }
+        let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
+        let quotes = share::in_book_order(&self.book, notes);
+        let source = share::Source::of(&self.book);
+        let rendered = match &note {
+            Some(id) => match quotes.iter().find(|q| &q.id == id) {
+                Some(quote) => share::note(&source, quote),
+                None => return,
+            },
+            None if quotes.is_empty() => return,
+            None => share::notes(&source, &quotes),
+        };
+        let book = share::site::Book::of(&self.book);
+        self.sharing = true;
+        self.eval("publishing", json!("Publishing…"));
+        let job = cx.background_executor().spawn(async move {
+            let library = crate::library::capture::vault_root()?;
+            share::site::share(
+                &library,
+                &share::site::site_name(),
+                &book,
+                &rendered,
+                note.as_deref(),
+            )
+            .map(|done| (done, note))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.sharing = false;
+                match result {
+                    Ok((done, note)) => {
+                        cx.write_to_clipboard(ClipboardItem::new_string(done.url.clone()));
+                        let said = match (&note, done.count) {
+                            (Some(_), _) => "Link copied".to_owned(),
+                            (None, 1) => "Link to 1 note copied".to_owned(),
+                            (None, n) => format!("Link to {n} notes copied"),
+                        };
+                        let said = if done.up {
+                            said
+                        } else {
+                            format!("{said}. The page may take a minute to appear")
+                        };
+                        this.eval(
+                            "linked",
+                            json!({"url": done.url, "note": note, "said": said}),
+                        );
+                    }
+                    Err(e) => this.eval("error", json!(format!("Couldn’t share: {e:#}"))),
+                }
+                this.send_shares();
+            });
+        })
+        .detach();
+    }
+    fn unshare(&mut self, note: Option<String>, cx: &mut Context<Self>) {
+        use crate::share::site;
+        if self.sharing {
+            return self.eval("status", json!("Still publishing the last one…"));
+        }
+        let Ok(library) = crate::library::capture::vault_root() else {
+            return;
+        };
+        let current = site::current(&site::events(&library).unwrap_or_default());
+        let Some(page) = site::page_for(&current, &self.book.id, note.as_deref()) else {
+            return;
+        };
+        let page = page.page.clone();
+        self.sharing = true;
+        self.eval("publishing", json!("Taking the page down…"));
+        let job = cx
+            .background_executor()
+            .spawn(async move { site::unshare(&library, &site::site_name(), &page) });
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, _| {
+                this.sharing = false;
+                match result {
+                    Ok(_) => this.eval(
+                        "status",
+                        json!("Unshared. The page is gone, though copies people saw are not"),
+                    ),
+                    Err(e) => this.eval("error", json!(format!("Couldn’t unshare: {e:#}"))),
+                }
+                this.send_shares();
+            });
+        })
+        .detach();
+    }
     fn save_position(&mut self) {
         if let Some(state) = self.state.as_mut() {
             state.position.chapter = self.chapter;
@@ -455,6 +584,14 @@ impl Reader {
                 exact,
                 chapter,
             } => self.copy_source(note, exact, chapter, cx),
+            Message::ShareLink { note } => self.share_link(note, cx),
+            Message::Unshare { note } => self.unshare(note, cx),
+            Message::CopyLink { note } => {
+                if let Some(url) = self.shares().remove(&note.unwrap_or_default()) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(url));
+                    self.eval("status", json!("Link copied"));
+                }
+            }
             Message::Activity => self.stir(cx),
             Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),
             Message::Ready => {
@@ -476,6 +613,7 @@ impl Reader {
                 let copy = crate::store::shared_record(&self.book).is_some();
                 let (saved_line, saved_where) = self.saved_to();
                 self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"copy":copy,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
+                self.send_shares();
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }

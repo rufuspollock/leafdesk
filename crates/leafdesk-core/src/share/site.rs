@@ -18,6 +18,14 @@ pub const LIST: &str = "shares.jsonl";
 /// The reader's shares site. Its address is `https://<SITE>-<flowershow user>.flowershow.me`.
 /// Not `leafdesk`: that is the name of leafdesk.app itself.
 pub const SITE: &str = "leafdesk-notes";
+/// The shares site to use: `SITE`, or for tests the site named in `LEAFDESK_SHARES_SITE`, so a
+/// test never touches the reader's real site.
+pub fn site_name() -> String {
+    std::env::var("LEAFDESK_SHARES_SITE")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| SITE.to_owned())
+}
 /// Where the "Read with LeafDesk" line on each page points.
 const HOME: &str = "https://leafdesk.app";
 /// The pages the app writes, and the files it alone owns in the site's folder.
@@ -391,6 +399,22 @@ pub fn folder(library: &Path, site: &str) -> PathBuf {
         .join(site)
 }
 
+/// Which book a share is of: its edition and the title its page is named by.
+#[derive(Clone, Debug)]
+pub struct Book {
+    pub id: String,
+    pub title: String,
+}
+
+impl Book {
+    pub fn of(book: &crate::book::Book) -> Self {
+        Self {
+            id: book.id.clone(),
+            title: super::Source::of(book).title,
+        }
+    }
+}
+
 /// What a share or an unshare did.
 #[derive(Clone, Debug)]
 pub struct Done {
@@ -408,7 +432,7 @@ pub struct Done {
 pub fn prepare(
     library: &Path,
     site: &str,
-    book: &crate::book::Book,
+    book: &Book,
     rendered: &Rendered,
     note: Option<&str>,
 ) -> Result<(PathBuf, Shared, Vec<String>)> {
@@ -417,7 +441,7 @@ pub fn prepare(
     let page = match page_for(&shared, &book.id, note) {
         Some(old) => old.page.clone(),
         None if note.is_some() => note_page(&shared),
-        None => book_page(&shared, &super::Source::of(book).title, &book.id),
+        None => book_page(&shared, &book.title, &book.id),
     };
     let entry = Shared {
         page,
@@ -439,7 +463,7 @@ pub fn prepare(
 pub fn share(
     library: &Path,
     site: &str,
-    book: &crate::book::Book,
+    book: &Book,
     rendered: &Rendered,
     note: Option<&str>,
 ) -> Result<Done> {
