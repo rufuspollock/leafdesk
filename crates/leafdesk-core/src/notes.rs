@@ -113,8 +113,6 @@ impl Meta {
         let mut edition = book.id.clone();
         let source = if book.path.is_dir() {
             ".".into()
-        } else if crate::library::capture::managed_record(&book.path).is_some() {
-            format!("../files/{name}")
         } else if let Some(record) = crate::store::shared_record(book) {
             // Notes shared with a library book keep saying they are on the book's own file.
             let page = record.with_extension(&SUFFIX[1..]);
@@ -127,6 +125,8 @@ impl Meta {
                 .and_then(Path::file_name)
                 .unwrap_or_default();
             format!("../files/{}", file.to_string_lossy())
+        } else if crate::library::capture::managed_record(&book.path).is_some() {
+            format!("../files/{name}")
         } else {
             name
         };

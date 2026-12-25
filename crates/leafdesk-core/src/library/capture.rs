@@ -615,7 +615,13 @@ pub fn holding(root: &Path, sha256: &str) -> Option<PathBuf> {
 /// copy of a book never has two sets of notes. When the record's own file is away in storage,
 /// the bytes just opened are put in its place, since they are known to be the same.
 pub fn library_copy(path: &Path) -> Option<PathBuf> {
-    library_copy_in(&vault_root().ok()?, path)
+    library_copy_in(&vault_root().ok()?, path).map(standing)
+}
+
+/// Of several records of the same file, the one the library shows.
+fn standing(record: PathBuf) -> PathBuf {
+    let known = record.canonicalize().unwrap_or_else(|_| record.clone());
+    super::index::twin_of(&known).unwrap_or(record)
 }
 
 fn library_copy_in(root: &Path, path: &Path) -> Option<PathBuf> {
@@ -646,7 +652,7 @@ fn library_copy_in(root: &Path, path: &Path) -> Option<PathBuf> {
 /// A file already in the library, by its bytes: the record that holds it, as a capture that
 /// added nothing.
 fn already_held(root: &Path, doc: &Document) -> Option<Capture> {
-    let record = holding(root, &doc.hash)?;
+    let record = standing(holding(root, &doc.hash)?);
     let (fields, _) = read_record(&record).ok()?;
     Some(Capture {
         attachment: attachment_path(&record, &fields).filter(|p| p.exists()),

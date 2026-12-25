@@ -471,7 +471,10 @@ impl Desk {
                                     .to_string(),
                                 cx,
                             );
-                        } else if store::shared_record(&book).is_some() {
+                        } else if leafdesk_core::library::capture::managed_record(&book.path)
+                            .is_none()
+                            && store::shared_record(&book).is_some()
+                        {
                             this.say(
                                 "This is another copy of a book in your library, so it shares that book's notes."
                                     .to_string(),

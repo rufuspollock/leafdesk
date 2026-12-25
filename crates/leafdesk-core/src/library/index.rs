@@ -71,9 +71,12 @@ pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.au
 /// so the copy is left out of search and the shelves. Opening it opens the record anyway.
 /// A likely copy (same title and author, other bytes: another download, an EPUB beside a PDF)
 /// folds the same way; the record's margin lists it among the book's other files.
-pub(super) const FOLDED: &str = "(works.path NOT LIKE '%/sources/%.md' AND (
-    (coalesce(works.sha,'') <> '' AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))
-    OR (works.twin IS NOT NULL AND EXISTS (SELECT 1 FROM works lib WHERE lib.path=works.twin))))";
+/// So does a second library record of the same file (see `find_doubles`), unless it has notes:
+/// a record with notes is never left out.
+pub(super) const FOLDED: &str = "(
+    (works.path NOT LIKE '%/sources/%.md' AND coalesce(works.sha,'') <> '' AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))
+    OR (works.twin IS NOT NULL AND EXISTS (SELECT 1 FROM works lib WHERE lib.path=works.twin)
+        AND NOT (works.path LIKE '%/sources/%.md' AND EXISTS (SELECT 1 FROM marks own WHERE own.work=works.id AND own.notes > 0))))";
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
 fn now() -> i64 {
@@ -115,7 +118,8 @@ fn setup(conn: &Connection) -> Result<()> {
     // The SHA-256 of the book's file, so a copy elsewhere on disk folds onto the library's
     // record (see FOLDED). '' once looked at and none found; NULL not yet looked at.
     // tkey: the title as a key for spotting a likely copy (see title_key); twin: the library
-    // record a copy elsewhere is likely a copy of, by title and author.
+    // record a copy elsewhere is likely a copy of, by title and author, or the record that
+    // stands for a second record of the same file.
     for column in ["sha", "tkey", "twin"] {
         let known: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name=?1)",
@@ -792,6 +796,111 @@ pub fn same_author(a: &str, b: &str) -> bool {
     !names(a).is_disjoint(&names(b))
 }
 
+/// Whether two records of the very same file are the same work. The same bytes are not enough:
+/// the wrong file can be attached to a book, and chapters of one volume can share its file.
+/// Their titles must agree: the same main title, or one the start of the other, or one of them
+/// only a file's name that has the other's main title, or at least half its words.
+fn same_work(a: &Double, b: &Double) -> bool {
+    fn words(text: &str) -> Vec<String> {
+        crate::book::find::fold(text)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+    let (one, two) = (words(&a.key), words(&b.key));
+    if one.is_empty() || two.is_empty() {
+        return false;
+    }
+    if one == two {
+        return true;
+    }
+    if a.loose == b.loose {
+        return !a.loose
+            && same_author(&a.author, &b.author)
+            && !a.key.contains('#')
+            && !b.key.contains('#')
+            && (one.starts_with(&two) || two.starts_with(&one));
+    }
+    let (name, title) = if a.loose { (a, b) } else { (b, a) };
+    let name = words(&name.title);
+    let main = words(&title.key);
+    if main.len() > 1 && main.iter().all(|w| name.contains(w)) {
+        return true;
+    }
+    let title: Vec<String> = words(&title.title)
+        .into_iter()
+        .filter(|w| w.chars().count() > 2 && !matches!(w.as_str(), "the" | "and" | "for"))
+        .collect();
+    let shared = title.iter().filter(|w| name.contains(w)).count();
+    shared > 0 && shared * 2 >= title.len()
+}
+
+/// A library record whose file another record also holds.
+struct Double {
+    id: i64,
+    path: String,
+    sha: String,
+    key: String,
+    title: String,
+    author: String,
+    /// Named after its file, with no author: see LOOSE.
+    loose: bool,
+    notes: bool,
+    was: Option<String>,
+}
+
+/// Library records of the very same file and the same work, as Zotero makes when an item is
+/// saved twice or sits in two libraries: one stands for the rest, which get it as their
+/// `twin`. A record with proper details comes before one named after its file, then one with
+/// notes, then the one read most lately. Only the catalog changes, never the records.
+fn find_doubles(conn: &Connection) -> Result<()> {
+    let doubles = conn
+        .prepare(&format!(
+            "SELECT works.id,works.path,works.sha,coalesce(works.tkey,''),catalog.title,catalog.author,{LOOSE},coalesce(marks.notes,0)>0,works.twin
+             FROM works JOIN catalog ON catalog.rowid=works.id LEFT JOIN marks ON marks.work=works.id
+             WHERE works.path LIKE '%/sources/%.md' AND (works.twin IS NOT NULL OR (coalesce(works.sha,'')<>''
+               AND EXISTS (SELECT 1 FROM works o WHERE o.sha=works.sha AND o.id<>works.id AND o.path LIKE '%/sources/%.md')))
+             ORDER BY works.sha,{LOOSE},coalesce(marks.notes,0)>0 DESC,marks.progress IS NULL,coalesce(works.opened,0) DESC,works.path"
+        ))?
+        .query_map([], |r| {
+            Ok(Double {
+                id: r.get(0)?,
+                path: r.get(1)?,
+                sha: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                key: r.get(3)?,
+                title: r.get(4)?,
+                author: r.get(5)?,
+                loose: r.get(6)?,
+                notes: r.get(7)?,
+                was: r.get(8)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut leads: Vec<&Double> = Vec::new();
+    for record in &doubles {
+        let lead = leads
+            .iter()
+            .find(|l| {
+                !record.notes
+                    && !record.sha.is_empty()
+                    && l.sha == record.sha
+                    && same_work(l, record)
+            })
+            .map(|l| l.path.clone());
+        if lead.is_none() {
+            leads.push(record);
+        }
+        if lead != record.was {
+            conn.execute(
+                "UPDATE works SET twin=?2 WHERE id=?1",
+                params![record.id, lead],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// For each book found through `root` outside the library, the library record it is likely a
 /// copy of: the same title key and an author in common. Remembered as `twin`, so the copy folds
 /// onto the record and shows among its files.
@@ -799,7 +908,7 @@ fn find_twins(conn: &Connection, root: &str) -> Result<()> {
     let mut library: std::collections::HashMap<String, Vec<(String, String)>> = Default::default();
     let mut rows = conn.prepare(
         "SELECT works.path,works.tkey,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
-         WHERE works.path LIKE '%/sources/%.md' AND coalesce(works.tkey,'')<>''",
+         WHERE works.path LIKE '%/sources/%.md' AND coalesce(works.tkey,'')<>'' AND works.twin IS NULL",
     )?;
     for row in rows.query_map([], |r| {
         Ok((
@@ -878,7 +987,8 @@ pub fn twin_of(path: &Path) -> Option<PathBuf> {
 fn twin_in(conn: &Connection, path: &Path) -> Option<PathBuf> {
     let twin: String = conn
         .query_row(
-            "SELECT twin FROM works WHERE path=?1 AND twin IS NOT NULL",
+            "SELECT twin FROM works WHERE path=?1 AND twin IS NOT NULL
+             AND NOT (path LIKE '%/sources/%.md' AND EXISTS (SELECT 1 FROM marks WHERE marks.work=works.id AND marks.notes > 0))",
             [path.to_string_lossy()],
             |r| r.get(0),
         )
@@ -891,8 +1001,8 @@ fn twin_in(conn: &Connection, path: &Path) -> Option<PathBuf> {
 pub fn other_files(conn: &Connection, record: &Path) -> Result<Vec<OtherFile>> {
     let mut rows = conn.prepare(
         "SELECT w.path,w.format,(coalesce(r.sha,'')<>'' AND w.sha=r.sha),coalesce(marks.notes,0)
-         FROM works r JOIN works w ON w.id<>r.id AND w.path NOT LIKE '%/sources/%.md'
-           AND ((coalesce(r.sha,'')<>'' AND w.sha=r.sha) OR w.twin=r.path)
+         FROM works r JOIN works w ON w.id<>r.id
+           AND ((w.path NOT LIKE '%/sources/%.md' AND coalesce(r.sha,'')<>'' AND w.sha=r.sha) OR w.twin=r.path)
          LEFT JOIN marks ON marks.work=w.id
          WHERE r.path=?1 ORDER BY w.path",
     )?;
@@ -927,7 +1037,7 @@ pub fn likely_copy(
     }
     let mut rows = conn.prepare(
         "SELECT works.path,catalog.title,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
-         WHERE works.tkey=?1 AND works.path LIKE '%/sources/%.md' AND works.path<>?2",
+         WHERE works.tkey=?1 AND works.path LIKE '%/sources/%.md' AND works.path<>?2 AND works.twin IS NULL",
     )?;
     let found = rows
         .query_map(params![key, record.to_string_lossy()], |r| {
@@ -1092,6 +1202,7 @@ pub fn index_as(
         }
     }
     tx.commit()?;
+    find_doubles(conn)?;
     find_twins(conn, root)?;
     Ok(errors)
 }
@@ -1268,6 +1379,110 @@ mod tests {
         index(&mut db, &vault).unwrap();
         index(&mut db, &books).unwrap();
         assert_eq!(results(&db, "", None, None).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn library_records_of_the_same_file_and_work_are_listed_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().join("vault");
+        let sources = vault.join("sources");
+        fs::create_dir_all(&sources).unwrap();
+        fs::create_dir_all(vault.join("files")).unwrap();
+        let record = |id: &str, title: &str, author: &str, sha: &str| {
+            let path = sources.join(format!("{id}.md"));
+            let authors = if author.is_empty() {
+                String::new()
+            } else {
+                format!("authors:\n- {author}\n")
+            };
+            fs::write(
+                &path,
+                format!("---\ntype: leafdesk-source\nid: {id}\ntitle: '{title}'\nsource: zotero\n{authors}attachment: ../files/{id}.pdf\nattachment_sha256: {}\n---\n", sha.repeat(64)),
+            )
+            .unwrap();
+            path.canonicalize().unwrap()
+        };
+        // Saved twice, and once more as a bare file.
+        let first = record("plain-a", "A Darkling Plain", "Philip Reeve", "a");
+        let second = record("plain-b", "A Darkling Plain", "Philip Reeve", "a");
+        let bare = record("plain-c", "[Reeve_Philip]_A_Darkling_Plain.epub", "", "a");
+        // A file's name with the main title of a book whose subtitle is long.
+        record(
+            "coders",
+            "Coders at Work: Reflections on the Craft of Programming",
+            "Peter Seibel",
+            "c",
+        );
+        record(
+            "coders-b",
+            "[Peter_Seibel]_Coders_At_Work(BookZZ.org).pdf",
+            "",
+            "c",
+        );
+        // Two different books that someone gave the same file: both stay.
+        record(
+            "memory",
+            "Cultural Memory and Early Civilization",
+            "Jan Assmann",
+            "b",
+        );
+        record(
+            "transmission",
+            "Cultural Transmission and Evolution",
+            "Marcus Feldman",
+            "b",
+        );
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &vault).unwrap();
+        let shown = |db: &Connection| -> Vec<PathBuf> {
+            results(db, "darkling", None, None)
+                .unwrap()
+                .into_iter()
+                .map(|h| h.path)
+                .collect()
+        };
+        assert_eq!(shown(&db), [first.clone()]);
+        assert_eq!(results(&db, "cultural", None, None).unwrap().len(), 2);
+        assert_eq!(results(&db, "coders", None, None).unwrap().len(), 1);
+        assert_eq!(tally(&db).unwrap().all, 4);
+        assert_eq!(
+            super::super::titles::find(&db, "darkling plain", 10)
+                .unwrap()
+                .1,
+            1
+        );
+        // The others are listed with it, and know which record stands for them.
+        let others: Vec<_> = other_files(&db, &first)
+            .unwrap()
+            .into_iter()
+            .map(|o| (o.path, o.same))
+            .collect();
+        assert_eq!(others, [(second.clone(), true), (bare.clone(), true)]);
+        assert_eq!(twin_in(&db, &second), Some(first.clone()));
+
+        // Notes on one that was left out: it shows at once, and stands for the rest after the
+        // next pass.
+        let id: i64 = db
+            .query_row(
+                "SELECT id FROM works WHERE path=?1",
+                [second.to_string_lossy()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        db.execute(
+            "INSERT INTO marks(work,notes,progress,stamp,text) VALUES(?1,3,0.2,'','[]')",
+            [id],
+        )
+        .unwrap();
+        assert!(shown(&db).contains(&second));
+        assert_eq!(twin_in(&db, &second), None);
+        find_doubles(&db).unwrap();
+        assert_eq!(shown(&db), [second.clone()]);
+        // The one that stood for them goes away: another takes its place.
+        fs::remove_file(&second).unwrap();
+        index(&mut db, &vault).unwrap();
+        assert_eq!(shown(&db), [first]);
     }
 
     #[test]

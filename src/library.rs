@@ -2435,7 +2435,9 @@ impl Library {
                 let mut what = format!(
                     "{}, {}",
                     other.format,
-                    if other.same {
+                    if other.path.extension().is_some_and(|e| e == "md") {
+                        "the same file, saved again in your library"
+                    } else if other.same {
                         "the same file"
                     } else {
                         "another copy"

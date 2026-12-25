@@ -230,9 +230,14 @@ fn calibre_library_id(db: &Path) -> Option<String> {
 /// already there, when the work is in a Calibre library or, for a write, when the work's own
 /// folder cannot be written to.
 fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
-    resolve_with(book, library, for_write, || {
-        crate::library::index::twin_of(&book.path)
-    })
+    resolve_with(book, library, for_write, || stands_for(book))
+}
+
+/// The library record that stands for a work: for a likely copy elsewhere on disk, or for a
+/// second library record of the same file.
+fn stands_for(book: &Book) -> Option<PathBuf> {
+    let record = crate::library::capture::managed_record(&book.path);
+    crate::library::index::twin_of(record.as_deref().unwrap_or(&book.path))
 }
 
 /// As `resolve`, given how to find the library book the work is likely a copy of.
@@ -277,7 +282,7 @@ fn resolve_with(
 /// The library book whose notes a work shares: a likely copy of it, elsewhere on disk, that
 /// has no notes file of its own.
 pub fn shared_record(book: &Book) -> Option<PathBuf> {
-    let record = crate::library::index::twin_of(&book.path)?;
+    let record = stands_for(book)?;
     (sidecar_path(book) == record.with_extension(&crate::notes::SUFFIX[1..])).then_some(record)
 }
 
