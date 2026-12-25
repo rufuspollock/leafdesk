@@ -389,6 +389,11 @@ mod hosting {
         assert!(
             config.contains("\"enableRss\": false") && config.contains("\"enableLlmsTxt\": false")
         );
+        // A page must not lead to the others: no sidebar, search or breadcrumbs.
+        let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+        assert_eq!(config["showSidebar"], false);
+        assert_eq!(config["enableSearch"], false);
+        assert_eq!(config["showBreadcrumbs"], false);
     }
 
     #[test]

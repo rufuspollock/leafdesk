@@ -338,7 +338,7 @@ pub fn build(folder: &Path, events: &[Event]) -> Result<Vec<String>> {
     std::fs::write(folder.join("index.md"), INDEX)?;
     std::fs::write(
         folder.join("config.json"),
-        "{\n  \"siteName\": \"Shared notes\",\n  \"description\": \"Notes on books, shared with LeafDesk\",\n  \"enableRss\": false,\n  \"enableLlmsTxt\": false\n}\n",
+        "{\n  \"siteName\": \"Shared notes\",\n  \"description\": \"Notes on books, shared with LeafDesk\",\n  \"enableRss\": false,\n  \"enableLlmsTxt\": false,\n  \"enableSearch\": false,\n  \"showSidebar\": false,\n  \"showBreadcrumbs\": false,\n  \"showToc\": false,\n  \"contentHide\": [\"/n\", \"/b\"]\n}\n",
     )?;
     Ok(shared.into_keys().collect())
 }
@@ -425,6 +425,7 @@ fn ready(library: &Path, site: &str) -> Result<(PathBuf, PathBuf, Hold)> {
 fn keep_link(library: &Path, site: &str, folder: &Path) -> Result<()> {
     let link = folder.join(".flowershow");
     let copy = link_copy(library, site);
+    std::fs::create_dir_all(library)?;
     if let Ok(bytes) = std::fs::read(&link)
         && std::fs::read(&copy).ok().as_deref() != Some(bytes.as_slice())
     {
@@ -617,11 +618,11 @@ pub fn share(
     let (mut entry, all) = entry(&events, book, rendered, note);
     let pages = build(&folder, &all)?;
     let base = publish(&fl, &folder, site)?;
+    entry.url = page_url(&base, &entry.page);
+    // The site has it now, so the list must say so before anything else can fail.
+    record(library, &Event::Shared(entry.clone()))?;
     remember_sent(&folder, &pages)?;
     keep_link(library, site, &folder)?;
-    entry.url = page_url(&base, &entry.page);
-    // The site has it now, so the list must say so whether or not it is up yet.
-    record(library, &Event::Shared(entry.clone()))?;
     let up = wait_until_up(&entry.url, Duration::from_secs(90));
     Ok(Done {
         url: entry.url,
@@ -646,9 +647,9 @@ pub fn unshare(library: &Path, site: &str, page: &str) -> Result<Done> {
     all.push(gone.clone());
     let pages = build(&folder, &all)?;
     let base = publish(&fl, &folder, site)?;
+    record(library, &gone)?;
     remember_sent(&folder, &pages)?;
     keep_link(library, site, &folder)?;
-    record(library, &gone)?;
     Ok(Done {
         url: page_url(&base, page),
         page: page.to_owned(),

@@ -85,7 +85,7 @@ A PNG of the quote, or the quote and the comment, set in the reading page's own 
 
 ### Spike findings, 25 December 2026 (chunk 3)
 
-Checked before any publish; the timing line waits for the first test publish.
+Checked before any publish, then confirmed by a test publish (with Rufus's yes) of the repo's made-up test book to a throwaway site `leafdesk-share-test`, deleted afterwards.
 
 - **Calling `fl` from the app.** A Mac app started from the Dock has a short `PATH`, so the app looks for `fl` on `PATH` and then in `/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin` and `~/go/bin`, and runs it by that absolute path. On Rufus's Mac it is `/usr/local/bin/fl`, version 2.9.0. `fl --json` prints the site's `url` and implies `--yes`, so the app needs no prompts.
 - **Sign-in check.** `fl whoami` prints `Logged in as: <user>` and exits 0, or exits 1 when signed out. The app checks it before every publish and says "run fl login in Terminal" if not signed in; there is no in-app sign-in yet.
@@ -94,7 +94,9 @@ Checked before any publish; the timing line waits for the first test publish.
 - **Link previews.** Front matter `title` and `description` set the preview; the page uses the quote as the description.
 - **No publishing API.** Flowershow documents only `fl` (and its MCP connector), so the app uses `fl`.
 - **The list and the folder.** `shares.jsonl` lines carry the page text as published, so the site folder (`~/.leafdesk/shares/<site>/`) is rebuilt from the list alone on any Mac. The folder remembers which pages it last sent; a rebuild that would drop one without an `unshared` line is refused.
-- **Timing.** Not measured yet: needs the first test publish.
+- **Timing.** From the click to a live page: one note 11.9s, the book's notes 11.6–14.4s (that includes LeafDesk's own wait until the page answers). Unshare took 5.7–10s; the page then returns 404. So the app shows "Publishing…" for about 12 seconds, then copies the link.
+- **No path from one page to the others.** Flowershow's sidebar listed every shared page by default, so anyone with one link could browse the rest. The site's `config.json` now turns off the sidebar, search, breadcrumbs and contents, and hides `/n` and `/b`; the live test page then linked only to itself, the book and leafdesk.app. The sitemap still lists all pages (above).
+- **Link previews.** Confirmed: the page's title and quote become `og:title` and `og:description`, and Flowershow makes a preview image. Free sites show a small "Built with Flowershow" badge; a premium site hides it.
 
 ### Read along, privately
 

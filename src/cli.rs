@@ -253,7 +253,8 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
             let library = library::capture::vault_root()?;
             let events = crate::share::site::events(&library)?;
             for (page, s) in crate::share::site::current(&events) {
-                writeln!(output, "{page}\t{}\t{} notes", s.url, s.count)?;
+                let notes = if s.count == 1 { "note" } else { "notes" };
+                writeln!(output, "{page}\t{}\t{} {notes}", s.url, s.count)?;
             }
         }
         Some("unshare") => {
