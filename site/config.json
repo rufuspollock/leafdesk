@@ -60,6 +60,7 @@
   "showBuiltWithButton": false,
   "syntaxMode": "md",
   "head": "",
+  "showBreadcrumbs": false,
   "redirects": [
     {
       "from": "/writing",

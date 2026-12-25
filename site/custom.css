@@ -86,8 +86,8 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 .page-header-description { font: 400 clamp(19px, 1.8vw, 21px)/1.5 var(--ld-ui); color: var(--ld-quiet); }
 .page-header-metadata-container { flex-wrap: wrap; font: 400 16px/1.4 var(--ld-ui); text-transform: none; color: var(--ld-quiet); }
 .page-header-metadata-container > * + * { margin-left: 0; }
-.page-header-author-avatar { width: 36px; height: 36px; outline: 0; object-fit: cover; }
-.page-header-author-avatar:last-child { margin-right: 11px; }
+.page-header-author-avatar { width: 24px; height: 24px; outline: 0; object-fit: cover; }
+.page-header-author-avatar:last-child { margin-right: 8px; }
 .page-header-author-name { color: var(--ld-print); font-weight: 500; text-decoration: none; }
 .page-header-authors-container + .page-header-date::before { content: "·"; margin: 0 9px; }
 .page-header-date { color: var(--ld-quiet); }

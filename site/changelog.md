@@ -31,7 +31,7 @@ showToc: false
 <h2 id="2026-12-25-new-website-layout">A new layout for leafdesk.app</h2>
 <p><a href="/">leafdesk.app</a> now opens on the app itself, with short sections on your notes, syncing Apple Books highlights, bringing a Zotero library, and where your books and notes are kept. There is a <a href="/blog">blog</a> page for the essays, a <a href="/themes">themes gallery</a> that shows each theme in light and dark, and the whole site now fits a phone.</p>
 <h2 id="2026-12-25-leafdesk-0-3">LeafDesk 0.3: themes, sharing a quote, and one entry for each book</h2>
-<p>LeafDesk 0.3 is an early alpha for Macs with Apple silicon, with a Linux build too.</p>
+<p>LeafDesk 0.3 is for Macs with Apple silicon, with a Linux build too.</p>
 <ul>
 <li><strong>Themes.</strong> Margin, Warm, Tufte and Mono are built in, under Aa. A theme is one small text file you can make, install with a double-click and pass around. See the <a href="/themes">gallery</a>.</li>
 <li><strong>Copy with source.</strong> Copy a highlight, a note or any selection as a quote with the book's title and author attached.</li>

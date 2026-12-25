@@ -43,7 +43,7 @@ If you want to send one good line, you have several options. What I did not find
 
 You can do this by hand. LeafDesk saves your highlights and notes as a plain Markdown page beside the book (plus a small file that remembers where each one belongs), so you could publish that page with Obsidian Publish or Flowershow. What I want is to skip the finding, tidying and adding of title, author and page.
 
-LeafDesk is an early alpha, and **the shared page does not exist yet.** The plan is this. Choose Share on a note, or on a book's notes, and get a link. The page shows each quote, your comment, the book, the author, where in the book it is, and a way to get the book. Only your highlights and their comments go out, not the other things you wrote on your notes page. Nothing is published unless you click. Unshare removes the page, though it cannot recall copies people have already made.
+**In LeafDesk the shared page does not exist yet.** The plan is this. Choose Share on a note, or on a book's notes, and get a link. The page shows each quote, your comment, the book, the author, where in the book it is, and a way to get the book. Only your highlights and their comments go out, not the other things you wrote on your notes page. Nothing is published unless you click. Unshare removes the page, though it cannot recall copies people have already made.
 
 The first version will have limits. The page will live on your own site on [Flowershow](https://flowershow.app), a Markdown publishing service that I have a hand in. You will need a Flowershow account, and the first share will take some setting up. The page will be unlisted, not private: anyone with the link can read it, and someone who looks hard may find it without one. And the books need to be free of DRM.
 

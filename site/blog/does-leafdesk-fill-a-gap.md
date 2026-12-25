@@ -30,7 +30,7 @@ showToc: false
 <tr>
 <td>Local or user-operated transfer</td>
 <td>Foliate, Thorium Reader</td>
-<td>calibre, LeafDesk alpha</td>
+<td>calibre, LeafDesk</td>
 </tr>
 </tbody>
 </table>
@@ -73,7 +73,7 @@ showToc: false
 <h2 id="price-puts-a-limit-on-the-argument">Price puts a limit on the argument</h2>
 <p>Free is already the entry price for Zotero, calibre, Readest and several dedicated readers. BookFusion’s ten-book free tier leads to a listed US$18.99/year Casual plan. Readwise packages Reader with its review service at US$9.99/month billed annually. Paperpile charges eligible academic users US$5.75/month billed annually for Expert, which includes PDF annotation and library-wide PDF text search. These prices buy different things. They provide no estimate of what anyone would pay for LeafDesk. <a href="https://readest.com/pricing">Readest</a> · <a href="https://www.zotero.org/storage/">Zotero storage</a> · <a href="https://www.bookfusion.com/pricing">BookFusion</a> · <a href="https://readwise.io/upgrade?period=annual&amp;plan=full">Readwise</a> · <a href="https://paperpile.com/pricing/">Paperpile</a></p>
 <h2 id="put-the-experiment-against-an-incumbent">Put the experiment against an incumbent</h2>
-<p>The LeafDesk alpha has demonstrated direct paste of a DOI, a copied EPUB and multiline Markdown on Mac. A managed book gets a Markdown source record, a relative attachment link and JSON-LD annotations. A fresh local data directory can index the copied records after attachments are restored. Desktop transfers are manual. Mobile continuity, automatic merge of concurrent device edits and a full reference workflow are future work.</p>
+<p>LeafDesk has demonstrated direct paste of a DOI, a copied EPUB and multiline Markdown on Mac. A managed book gets a Markdown source record, a relative attachment link and JSON-LD annotations. A fresh local data directory can index the copied records after attachments are restored. Desktop transfers are manual. Mobile continuity, automatic merge of concurrent device edits and a full reference workflow are future work.</p>
 <p><strong>Proposed next trial.</strong> Recruit five people who already use Readest or Zotero with Obsidian. Use their configured tools and their own EPUB, DOI and Markdown note. Test DOI capture separately from reading, then annotate the same accessible EPUB in both apps. Include Readest’s in-place folder workflow and Obsidian sync when configuring the baseline. <a href="https://readest.com/docs/library">Readest library</a> · <a href="https://readest.com/docs/sync">Readest sync</a> Alternate which app each person uses first. Ask them to import the source, annotate a precise passage, use it in a real note the next day, and recover the passage after relocating a copy of the library. Record success, incorrect or orphaned notes, elapsed time, manual steps and the tool they choose the following week.</p>
 <p><strong>Decision rule proposed for this experiment.</strong> Continue investing in the folder workflow if at least three of five choose LeafDesk again and can restore all their test annotations. If their existing tools are equally convenient and retain their preference, pursue a smaller importer or exporter for those tools. Five readers can expose workflow failures and preferences. A broader demand claim needs evidence beyond this trial.</p>
 <h2 id="evidence-and-limits">Evidence and limits</h2>
