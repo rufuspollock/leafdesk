@@ -4,7 +4,7 @@ A free, open-source desktop reader for EPUBs, Markdown books and PDF papers. Ope
 
 [Vision](VISION.md) · [Story](STORY.md) · [Product requirements](REQUIREMENTS.md) · [Product guide](PRODUCT.md) · [Feature roadmap](ROADMAP.md) · [Reader market study](research/2026-12-10-market.md) · [App database](research/readers.json) · [Flowershow website source](site/index.md)
 
-![Leafdesk with a saved passage and its margin note](site/reader.jpg)
+![LeafDesk with two highlighted passages and their margin notes](site/assets/home/walden.jpg)
 
 The [reader project brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk.md) and [market-study brief](https://github.com/rufuspollock/planning/blob/main/projects/2612-leafdesk-market.md) record the decision questions and completion criteria.
 

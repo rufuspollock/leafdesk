@@ -3,7 +3,7 @@
   "description": "A Mac reader for the books and papers you own. Write in the margin, and keep your notes as Markdown.",
   "logo": "/icon.svg",
   "favicon": "/icon.svg",
-  "image": "/reader.jpg",
+  "image": "/assets/home/share.jpg",
   "nav": {
     "title": "LeafDesk",
     "links": [

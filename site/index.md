@@ -3,7 +3,7 @@ title: "LeafDesk: write in the margin, keep the notes"
 description: "A Mac reader for EPUB and PDF. Highlight a line, write beside it, and your notes are saved as Markdown you can open in Obsidian. Free and open source."
 layout: plain
 showToc: false
-image: /reader.jpg
+image: /assets/home/share.jpg
 ---
 
 <div class="ld-home">
