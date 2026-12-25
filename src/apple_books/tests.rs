@@ -611,3 +611,50 @@ fn a_protected_or_missing_book_gets_its_highlights_quoted_and_its_file_later() {
     assert!(text.contains("attachment:"), "{text}");
     assert_eq!(text.matches("Note.").count(), 1);
 }
+
+/// A passage may already carry a note from Zotero or the reader's own hand.
+#[test]
+fn a_comment_on_a_passage_already_noted_is_kept_once() {
+    for (own, expected) in [
+        ("", "From Apple."),
+        ("My own.", "My own.\n\nFrom Apple."),
+        ("From Apple.", "From Apple."),
+    ] {
+        let s = setup();
+        let book = s.books.join("Garden.epub");
+        unpacked(&book, "The Garden", "9780000000002", &GARDEN);
+        s.apple
+            .book("A1", "The Garden", "Ann Gardener", "", &book, "");
+        let passage = "a slow argument with the weather";
+        s.apple
+            .highlight("A1", "U1", "epubcfi(/6/2[c0]!/4)", passage, "");
+        run_import(&s);
+        let record = only_record(&s.root);
+        let file = s
+            .root
+            .join("files")
+            .join(record.with_extension("epub").file_name().unwrap());
+        let loaded = crate::book::load_for_search(&file).unwrap();
+        // The same passage, as a note that did not come from Apple Books.
+        let mut state = State::load(&loaded).unwrap();
+        let mut mine = state.notes.remove(0);
+        mine.id = "urn:uuid:mine".into();
+        mine.body = own.into();
+        state.save(&loaded).unwrap();
+        state.notes.push(mine);
+        state.save(&loaded).unwrap();
+        s.apple
+            .highlight("A1", "U2", "epubcfi(/6/2[c0]!/4)", passage, "From Apple.");
+        run_import(&s);
+        let notes = State::load(&loaded).unwrap().notes;
+        assert_eq!(notes.len(), 1);
+        assert_eq!(
+            (notes[0].id.as_str(), notes[0].body.as_str()),
+            ("urn:uuid:mine", expected)
+        );
+        // Nothing is added again when the import record is lost.
+        fs::remove_file(s.root.join(LEDGER)).unwrap();
+        run_import(&s);
+        assert_eq!(State::load(&loaded).unwrap().notes[0].body, expected);
+    }
+}

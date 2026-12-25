@@ -406,7 +406,14 @@ pub fn notes_file(path: &Path) -> PathBuf {
     }
     let mut name = file.file_name().unwrap_or_default().to_owned();
     name.push(crate::notes::SUFFIX);
-    file.with_file_name(name)
+    let near = file.with_file_name(name);
+    if near.exists() || crate::notes::locator_path(&near).exists() {
+        return near;
+    }
+    super::capture::vault_root()
+        .ok()
+        .and_then(|library| crate::store::calibre_notes(&file, &library))
+        .unwrap_or(near)
 }
 
 /// Reads every work's notes file that has changed, so the list can show the note count and
