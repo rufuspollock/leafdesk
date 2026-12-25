@@ -266,3 +266,180 @@ fn a_library_record_gives_the_source() {
     assert_eq!(citation.year, Some(2001));
     assert_eq!(citation.isbn.as_deref(), Some("9780140449136"));
 }
+
+mod hosting {
+    use super::super::site::*;
+    use super::*;
+
+    fn shared(page: &str, at: u64, book: &str, note: Option<&str>) -> Event {
+        Event::Shared(Shared {
+            page: page.into(),
+            url: format!("https://x/{page}"),
+            at,
+            book: book.into(),
+            note: note.map(str::to_owned),
+            count: 1,
+            text: format!("text of {page}\n"),
+        })
+    }
+    fn unshared(page: &str, at: u64) -> Event {
+        Event::Unshared(Unshared {
+            page: page.into(),
+            at,
+        })
+    }
+
+    #[test]
+    fn the_newest_event_for_a_page_wins_whatever_the_line_order() {
+        // As after a union merge: an older share line lands after the unshare.
+        let events = vec![
+            shared("n/a.md", 10, "B", Some("1")),
+            unshared("n/a.md", 30),
+            shared("n/a.md", 20, "B", Some("1")),
+            shared("n/b.md", 5, "B", Some("2")),
+            shared("n/b.md", 40, "B", Some("2")),
+        ];
+        let now = current(&events);
+        assert_eq!(now.keys().collect::<Vec<_>>(), ["n/b.md"]);
+        assert_eq!(now["n/b.md"].at, 40);
+        assert!(page_for(&now, "B", Some("2")).is_some());
+        assert!(page_for(&now, "B", Some("1")).is_none());
+        assert!(page_for(&now, "B", None).is_none());
+    }
+
+    #[test]
+    fn the_list_round_trips_and_skips_lines_it_does_not_know() {
+        let tmp = tempfile::tempdir().unwrap();
+        record(tmp.path(), &shared("n/a.md", 1, "B", Some("1"))).unwrap();
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(tmp.path().join(LIST))
+            .and_then(|mut f| std::io::Write::write_all(&mut f, b"{\"other\":1}\n"))
+            .unwrap();
+        record(tmp.path(), &unshared("n/a.md", 2)).unwrap();
+        let read = events(tmp.path()).unwrap();
+        assert_eq!(read.len(), 2);
+        assert!(current(&read).is_empty());
+        let line = std::fs::read_to_string(tmp.path().join(LIST)).unwrap();
+        assert!(line.starts_with("{\"shared\":{\"page\":\"n/a.md\""));
+    }
+
+    #[test]
+    fn page_names_are_short_and_unique() {
+        // Another book's page, since taken down: its name is never reused.
+        let events = vec![
+            shared("b/the-garden.md", 1, "OTHER", None),
+            unshared("b/the-garden.md", 2),
+        ];
+        let note = note_page(&Default::default());
+        assert!(note.starts_with("n/") && note.ends_with(".md") && note.len() == 13);
+        assert_eq!(
+            book_page(&events, "The Garden", "MINE"),
+            "b/the-garden-2.md"
+        );
+        assert_eq!(book_page(&events, "The Garden", "OTHER"), "b/the-garden.md");
+        assert_eq!(
+            book_page(&events, "Ça: 1177 B.C.!", "X"),
+            "b/ca-1177-b-c.md"
+        );
+    }
+
+    #[test]
+    fn a_page_has_preview_front_matter_and_one_heading() {
+        let source = Source::new("The Garden", &["Ada Finch".into()], None, None, None, None);
+        let book = notes(&source, &[quote("a \"quoted\" line", "", "p. 1")]);
+        let text = page_text(&book, true);
+        assert!(text.starts_with(
+            "---\ntitle: \"Notes on The Garden\"\ndescription: \"a \\\"quoted\\\" line\"\n---\n\n*The Garden*"
+        ));
+        assert!(!text.contains("# Notes on"));
+        assert!(text.contains("leafdesk.app"));
+        let one = page_text(&note(&source, &quote("x", "", "")), false);
+        assert!(one.contains("title: \"From The Garden\""));
+    }
+
+    #[test]
+    fn the_folder_holds_exactly_the_shared_pages_and_keeps_its_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("site");
+        std::fs::create_dir_all(folder.join("n")).unwrap();
+        std::fs::write(folder.join(".flowershow"), "{}").unwrap();
+        std::fs::write(folder.join("n/stale.md"), "old").unwrap();
+        let events = vec![
+            shared("n/a.md", 1, "B", Some("1")),
+            shared("n/b.md", 1, "B", Some("2")),
+            unshared("n/b.md", 2),
+        ];
+        let mut events = events;
+        events.push(shared("b/garden.md", 3, "B", None));
+        let pages = build(&folder, &events).unwrap();
+        assert_eq!(pages, ["b/garden.md", "n/a.md"]);
+        assert!(!folder.join("n/stale.md").exists());
+        assert!(!folder.join("n/b.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(folder.join("n/a.md")).unwrap(),
+            "text of n/a.md\n"
+        );
+        assert!(folder.join(".flowershow").exists());
+        assert_eq!(
+            std::fs::read_to_string(folder.join("robots.txt")).unwrap(),
+            "User-agent: *\nDisallow: /\n"
+        );
+        let config = std::fs::read_to_string(folder.join("config.json")).unwrap();
+        assert!(
+            config.contains("\"enableRss\": false") && config.contains("\"enableLlmsTxt\": false")
+        );
+        // A page must not lead to the others: no sidebar, search or breadcrumbs.
+        let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+        assert_eq!(config["showSidebar"], false);
+        assert_eq!(config["enableSearch"], false);
+        assert_eq!(config["showBreadcrumbs"], false);
+    }
+
+    #[test]
+    fn a_sync_that_would_drop_a_page_without_an_unshare_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("site");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(tmp.path().join("site.sent.json"), r#"["n/a.md","n/b.md"]"#).unwrap();
+        // The list lost n/b.md (another Mac's lines not merged in yet).
+        let lost = vec![shared("n/a.md", 1, "B", Some("1"))];
+        let error = build(&folder, &lost).unwrap_err().to_string();
+        assert!(error.contains("n/b.md"), "{error}");
+        // Taken down on purpose: fine.
+        let fine = vec![shared("n/a.md", 1, "B", Some("1")), unshared("n/b.md", 2)];
+        assert_eq!(build(&folder, &fine).unwrap(), ["n/a.md"]);
+    }
+
+    #[test]
+    fn a_bad_page_name_in_the_list_leaves_the_folder_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("site");
+        std::fs::create_dir_all(folder.join("n")).unwrap();
+        std::fs::write(folder.join("n/keep.md"), "kept").unwrap();
+        for bad in ["n/../../x.md", "x/a.md", "n/a.txt"] {
+            assert!(build(&folder, &[shared(bad, 1, "B", None)]).is_err());
+        }
+        assert!(folder.join("n/keep.md").exists());
+    }
+
+    #[test]
+    fn shares_merge_by_union_in_a_git_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
+        std::fs::write(tmp.path().join(".gitattributes"), "*.notes.md merge=union").unwrap();
+        record(tmp.path(), &shared("n/a.md", 1, "B", Some("1"))).unwrap();
+        record(tmp.path(), &unshared("n/a.md", 2)).unwrap();
+        let rules = std::fs::read_to_string(tmp.path().join(".gitattributes")).unwrap();
+        assert_eq!(rules.matches("shares.jsonl merge=union").count(), 1);
+        assert!(rules.starts_with("*.notes.md merge=union\n"));
+    }
+
+    #[test]
+    fn page_urls_drop_the_extension() {
+        assert_eq!(
+            page_url("https://leafdesk-notes-x.flowershow.me", "n/k3v9q2xa.md"),
+            "https://leafdesk-notes-x.flowershow.me/n/k3v9q2xa"
+        );
+    }
+}

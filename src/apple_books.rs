@@ -988,11 +988,18 @@ fn bring(
     if let Some(book) = &book {
         let mut state = State::load(book)?;
         for note in notes {
-            let same = state.notes.iter().any(|n| {
-                n.id == note.id
-                    || (n.chapter == note.chapter && n.start == note.start && n.end == note.end)
-            });
-            if !same {
+            let here =
+                |n: &Note| n.chapter == note.chapter && n.start == note.start && n.end == note.end;
+            if state.notes.iter().any(|n| n.id == note.id) {
+                // Already brought across by a run that stopped before it could record it.
+            } else if let Some(mine) = state.notes.iter_mut().find(|n| here(n)) {
+                // The passage has a note from elsewhere: keep it, and Apple's comment with it.
+                if mine.body.trim().is_empty() {
+                    mine.body = note.body.clone();
+                } else if !mine.body.contains(note.body.trim()) {
+                    mine.body = format!("{}\n\n{}", mine.body.trim_end(), note.body);
+                }
+            } else {
                 state.notes.push(note.clone());
             }
             placed.push(note);

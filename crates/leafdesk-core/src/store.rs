@@ -8,9 +8,11 @@ use anyhow::{Context, Result, bail, ensure};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Note {
@@ -170,8 +172,63 @@ pub fn legacy_sidecar_path(book: &Book) -> PathBuf {
     beside(book, LEGACY_SUFFIX, LEGACY_SUFFIX)
 }
 
+/// Where notes go for a book inside a Calibre library: LeafDesk's own library, never Calibre's
+/// folder. Calibre moves and renames a book when its title or author is corrected, which can
+/// delete a notes file left beside it, so the name is made of what does not change: the Calibre
+/// library's id, the number Calibre ends the book's folder with, and the format.
+pub(crate) fn calibre_notes(file: &Path, library: &Path) -> Option<PathBuf> {
+    let folder = file.parent()?;
+    let number = folder.file_name()?.to_str()?;
+    let number = number.strip_suffix(')')?.rsplit_once(" (")?.1;
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let calibre = calibre_library_id(&folder.parent()?.parent()?.join("metadata.db"))?;
+    let format = file.extension()?.to_str()?.to_lowercase();
+    Some(library.join("Notes").join(format!(
+        "calibre-{calibre}-{number}.{format}{}",
+        crate::notes::SUFFIX
+    )))
+}
+
+/// The id Calibre gives a library when it makes it. Remembered, since every book asks.
+fn calibre_library_id(db: &Path) -> Option<String> {
+    static KNOWN: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+    if !db.is_file() {
+        return None;
+    }
+    let mut known = KNOWN.lock().ok()?;
+    if let Some(id) = known.get(db) {
+        return Some(id.clone());
+    }
+    // `immutable` reads without locks, so Calibre is never held up and never holds this up.
+    let mut uri = String::from("file:");
+    for c in db.to_str()?.chars() {
+        match c {
+            '%' => uri.push_str("%25"),
+            '?' => uri.push_str("%3f"),
+            '#' => uri.push_str("%23"),
+            c => uri.push(c),
+        }
+    }
+    uri.push_str("?immutable=1");
+    let id: String = rusqlite::Connection::open_with_flags(
+        uri,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+    )
+    .ok()?
+    .query_row("SELECT uuid FROM library_id", [], |r| r.get(0))
+    .ok()?;
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None;
+    }
+    known.insert(db.to_owned(), id.clone());
+    Some(id)
+}
+
 /// Chooses the notes file: beside the work, or in the library's `Notes` folder when one is
-/// already there or, for a write, when the work's own folder cannot be written to.
+/// already there, when the work is in a Calibre library or, for a write, when the work's own
+/// folder cannot be written to.
 fn resolve(book: &Book, library: Option<&Path>, for_write: bool) -> PathBuf {
     resolve_with(book, library, for_write, || {
         crate::library::index::twin_of(&book.path)
@@ -196,6 +253,10 @@ fn resolve_with(
     let away = library
         .join("Notes")
         .join(format!("{name}.{code}{}", crate::notes::SUFFIX));
+    let calibre = calibre_notes(&book.path, library);
+    if let Some(page) = calibre.as_deref().filter(|page| exists(page)) {
+        return page.to_owned();
+    }
     let writable = || {
         near.parent()
             .is_some_and(|d| tempfile::tempfile_in(d).is_ok())
@@ -206,6 +267,9 @@ fn resolve_with(
     // A likely copy of a library book with no notes of its own shares the book's notes.
     if let Some(record) = twin() {
         return record.with_extension(&crate::notes::SUFFIX[1..]);
+    }
+    if let Some(page) = calibre {
+        return page;
     }
     if for_write && !writable() { away } else { near }
 }
@@ -698,5 +762,54 @@ mod tests {
         // Notes it already has stay its own.
         std::fs::write(&near, "").unwrap();
         assert_eq!(resolve_with(&copy, Some(&library), false, twin), near);
+    }
+
+    /// Calibre moves a book to a new folder when its title or author is corrected, and may
+    /// delete what else was in the old one.
+    #[test]
+    fn notes_on_a_book_in_a_calibre_library_stay_out_of_it_and_survive_a_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let (calibre, library) = (root.join("Calibre 100% #1"), root.join("library"));
+        let old = calibre.join("Ann Gardener/The Gardn (3)");
+        std::fs::create_dir_all(&old).unwrap();
+        let db = rusqlite::Connection::open(calibre.join("metadata.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE library_id(id INTEGER PRIMARY KEY, uuid TEXT NOT NULL);
+             INSERT INTO library_id(uuid) VALUES('0f3a-made-up');",
+        )
+        .unwrap();
+        let file = old.join("The Gardn - Ann Gardener.md");
+        std::fs::write(&file, "# The Garden\n\nQuiet.").unwrap();
+        let book = crate::book::load(&file).unwrap();
+        let page = resolve_with(&book, Some(&library), true, || None);
+        assert_eq!(
+            page,
+            library.join("Notes/calibre-0f3a-made-up-3.md.notes.md")
+        );
+        assert_eq!(resolve_with(&book, Some(&library), false, || None), page);
+        assert_eq!(calibre_notes(&file, &library), Some(page.clone()));
+        // A likely copy still shares the library book's notes.
+        let record = library.join("sources/the-garden-a1.md");
+        assert_eq!(
+            resolve_with(&book, Some(&library), true, || Some(record)),
+            library.join("sources/the-garden-a1.notes.md")
+        );
+        // Renamed by Calibre, with a write under way: the same notes.
+        let _lock = db.unchecked_transaction().unwrap();
+        let new = calibre.join("Ann Gardener/The Garden (3)");
+        std::fs::create_dir_all(&new).unwrap();
+        let moved = new.join("The Garden - Ann Gardener.md");
+        std::fs::rename(&file, &moved).unwrap();
+        std::fs::remove_dir_all(&old).unwrap();
+        assert_eq!(calibre_notes(&moved, &library), Some(page));
+        // Notes already beside a book stay where they are.
+        let near = new.join("The Garden - Ann Gardener.md.notes.md");
+        std::fs::write(&near, "").unwrap();
+        let book = crate::book::load(&moved).unwrap();
+        assert_eq!(resolve_with(&book, Some(&library), true, || None), near);
+        // A folder that only looks like Calibre's is left alone.
+        let plain = root.join("shelf/Ann/The Garden (3)/garden.md");
+        assert_eq!(calibre_notes(&plain, &library), None);
     }
 }
