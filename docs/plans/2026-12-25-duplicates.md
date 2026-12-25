@@ -7,10 +7,10 @@ Rufus, 25 December 2026: "why do i often show duplicates ... and how would we so
 ## Rufus's decisions, 25 December 2026
 
 - **Plan agreed**: stop new duplicates first, then merge the existing ones after reading a dry-run plan.
-- **Folders: keep them, deduplicate them (recommended; Rufus reconsidering).** Rufus first said no folders from the Mac unless he really wants them, then asked whether indexing plus deduplication is the better design. Recommendation below, under "Folders on the Mac". The second folder stays indexed meanwhile.
+- **Folders: keep them and fold their copies into the library.** Rufus first said no folders from the Mac unless he really wants them, then asked whether indexing plus deduplication was better, and agreed to "keep and fold" (see "Folders on the Mac").
 - **The same EPUB is one entry, wherever it sits.** Opening a byte-identical copy from anywhere on disk (double-clicking it in Finder, say) opens the library's record, with its notes, instead of a second book with notes of its own.
 
-Built the same day: adding a file the library already holds says "You already have X" and adds nothing (leaf-yzo.1); Downloads no longer offers a book held by an imported record; and a byte-identical copy opened from elsewhere opens as the library's book (leaf-yzo.2). Still to come: search showing a folder copy once (leaf-yzo.2), and showing a book's other locations on disk (leaf-yzo.7).
+Built the same day: adding a file the library already holds says "You already have X" and adds nothing (leaf-yzo.1); Downloads no longer offers a book held by an imported record; and a byte-identical copy opened from elsewhere opens as the library's book (leaf-yzo.2). Also built: a folder book that is the same file as a library record shows once in search and on the shelves, as the library's book (leaf-yzo.2; on the real library, 23 folder copies fold, Superintelligence among them). The Narrow Corridor still shows twice: its two EPUBs differ in their bytes, which is leaf-5zx.14. Still to come: showing a book's other locations on disk (leaf-yzo.7).
 
 ## What was measured
 

@@ -561,41 +561,48 @@ pub fn held_files(root: &Path) -> std::collections::HashMap<String, PathBuf> {
         if !name.ends_with(".md") || name.ends_with(".notes.md") {
             continue;
         }
-        let Ok(file) = File::open(&path) else {
-            continue;
-        };
-        let (mut id, mut sha, mut attachment) = (None, None, false);
-        for (n, line) in BufReader::new(file)
-            .lines()
-            .map_while(Result::ok)
-            .enumerate()
-        {
-            if n > 0 && line.trim_end() == "---" {
-                break;
-            }
-            if n > 400 {
-                break;
-            }
-            if let Some(v) = line.strip_prefix("attachment_sha256:") {
-                sha = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
-            } else if let Some(v) = line.strip_prefix("id:") {
-                id = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
-            } else if line.starts_with("attachment:") {
-                attachment = true;
-            }
-        }
-        if !attachment {
-            continue;
-        }
-        if let Some(sha) = sha.filter(|s| s.len() == 64) {
+        for sha in record_hashes(&path) {
             held.entry(sha).or_insert_with(|| path.clone());
-        }
-        // A dropped file's record id is the file's own hash.
-        if let Some(id) = id.filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
-            held.entry(id).or_insert(path);
         }
     }
     held
+}
+
+/// The SHA-256 of the book file a record holds, from its front matter: `attachment_sha256`,
+/// and for a dropped file the record's id, which is the file's hash. Empty for a record with
+/// no file. Reads the front matter line by line.
+pub fn record_hashes(path: &Path) -> Vec<String> {
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    let (mut id, mut sha, mut attachment) = (None, None, false);
+    for (n, line) in BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .enumerate()
+    {
+        if (n > 0 && line.trim_end() == "---") || n > 400 {
+            break;
+        }
+        if let Some(v) = line.strip_prefix("attachment_sha256:") {
+            sha = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
+        } else if let Some(v) = line.strip_prefix("id:") {
+            id = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
+        } else if line.starts_with("attachment:") {
+            attachment = true;
+        }
+    }
+    if !attachment {
+        return Vec::new();
+    }
+    let hex = |s: &String| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    let mut out: Vec<String> = sha.into_iter().filter(hex).collect();
+    if let Some(id) = id.filter(hex)
+        && !out.contains(&id)
+    {
+        out.push(id);
+    }
+    out
 }
 
 /// The record whose book file has exactly these bytes, if the library holds one.

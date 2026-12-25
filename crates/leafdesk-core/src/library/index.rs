@@ -66,6 +66,11 @@ const LATELY: i64 = 14 * 24 * 60 * 60;
 /// an attachment that came across from Zotero without a parent item.
 pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.author IN ('','Unknown')
     AND (catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]' OR catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]'))";
+/// A book that is the very same file as a library record, found somewhere else (an indexed
+/// folder, a file opened from Finder, the library's own `files/`): the record stands for it,
+/// so the copy is left out of search and the shelves. Opening it opens the record anyway.
+pub(super) const FOLDED: &str = "(works.path NOT LIKE '%/sources/%.md' AND coalesce(works.sha,'') <> ''
+    AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))";
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
 fn now() -> i64 {
@@ -104,6 +109,17 @@ fn setup(conn: &Connection) -> Result<()> {
             conn.execute_batch(&format!("ALTER TABLE works ADD COLUMN {column} INTEGER"))?;
         }
     }
+    // The SHA-256 of the book's file, so a copy elsewhere on disk folds onto the library's
+    // record (see FOLDED). '' once looked at and none found; NULL not yet looked at.
+    let known: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('works') WHERE name='sha')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !known {
+        conn.execute_batch("ALTER TABLE works ADD COLUMN sha TEXT")?;
+    }
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS works_sha ON works(sha)")?;
     Ok(())
 }
 
@@ -134,7 +150,9 @@ pub fn results(
         .join(" AND ");
     // Rank the whole work (including terms from different chapters). Excerpt
     // extraction happens after ranking so SQLite never sorts entire book texts.
-    let collection = " AND (?2 IS NULL OR EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?2)) ";
+    let collection = format!(
+        " AND (?2 IS NULL OR EXISTS (SELECT 1 FROM members WHERE members.work=works.id AND members.root=?2)) AND (?2 IS NOT NULL OR NOT {FOLDED}) "
+    );
     let sql = if words.is_empty() {
         format!(
             "{COLS} WHERE ?1='' {collection} ORDER BY catalog.title COLLATE NOCASE,works.path LIMIT ?3"
@@ -237,13 +255,17 @@ pub fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<Searc
     let recent =
         "ORDER BY works.opened IS NULL,works.opened DESC,catalog.title COLLATE NOCASE,works.path";
     let (filter, order, root) = match shelf {
-        Shelf::All => (format!("WHERE NOT {LOOSE}"), recent, None),
+        Shelf::All => (format!("WHERE NOT {LOOSE} AND NOT {FOLDED}"), recent, None),
         Shelf::Set(..) => (String::new(), recent, None),
         Shelf::Unsorted => (format!("WHERE {LOOSE}"), recent, None),
-        Shelf::Reading => (format!("WHERE {STARTED}"), recent, None),
-        Shelf::WithNotes => ("WHERE marks.notes > 0".into(), recent, None),
+        Shelf::Reading => (format!("WHERE {STARTED} AND NOT {FOLDED}"), recent, None),
+        Shelf::WithNotes => (
+            format!("WHERE marks.notes > 0 AND NOT {FOLDED}"),
+            recent,
+            None,
+        ),
         Shelf::AddedLately => (
-            format!("WHERE works.added > {}", now() - LATELY),
+            format!("WHERE works.added > {} AND NOT {FOLDED}", now() - LATELY),
             "ORDER BY works.added DESC,catalog.title COLLATE NOCASE",
             None,
         ),
@@ -280,7 +302,7 @@ pub fn shelf(conn: &Connection, shelf: &Shelf, limit: usize) -> Result<Vec<Searc
 /// The books opened most recently, newest first: what the home screen offers to keep reading.
 pub fn recent(conn: &Connection, limit: usize) -> Result<Vec<SearchHit>> {
     let mut statement = conn.prepare(&format!(
-        "{COLS} WHERE works.opened IS NOT NULL ORDER BY works.opened DESC LIMIT ?1"
+        "{COLS} WHERE works.opened IS NOT NULL AND NOT {FOLDED} ORDER BY works.opened DESC LIMIT ?1"
     ))?;
     let rows = statement
         .query_map([limit as i64], hit)?
@@ -295,15 +317,19 @@ pub fn tally(conn: &Connection) -> Result<Tally> {
     let mut folders = conn.prepare("SELECT roots.path,(SELECT count(*) FROM members WHERE members.root=roots.path) FROM roots WHERE roots.folder=1 ORDER BY roots.path COLLATE NOCASE")?;
     Ok(Tally {
         all: one(&format!(
-            "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE NOT {LOOSE}"
+            "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE NOT {LOOSE} AND NOT {FOLDED}"
         ))?,
         unsorted: one(&format!(
             "SELECT count(*) FROM catalog JOIN works ON works.id=catalog.rowid WHERE {LOOSE}"
         ))?,
-        reading: one(&format!("SELECT count(*) FROM marks WHERE {STARTED}"))?,
-        with_notes: one("SELECT count(*) FROM marks WHERE notes > 0")?,
+        reading: one(&format!(
+            "SELECT count(*) FROM marks JOIN works ON works.id=marks.work WHERE {STARTED} AND NOT {FOLDED}"
+        ))?,
+        with_notes: one(&format!(
+            "SELECT count(*) FROM marks JOIN works ON works.id=marks.work WHERE notes > 0 AND NOT {FOLDED}"
+        ))?,
         added: one(&format!(
-            "SELECT count(*) FROM works WHERE added > {}",
+            "SELECT count(*) FROM works WHERE added > {} AND NOT {FOLDED}",
             now() - LATELY
         ))?,
         unfiled: one(
@@ -620,6 +646,17 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
             "INSERT OR IGNORE INTO members(root,work) VALUES(?1,?2)",
             params![root, id],
         )?;
+        // Indexed before hashes were kept: look once.
+        let unknown: bool =
+            conn.query_row("SELECT sha IS NULL FROM works WHERE id=?1", [id], |r| {
+                r.get(0)
+            })?;
+        if unknown {
+            conn.execute(
+                "UPDATE works SET sha=?2 WHERE id=?1",
+                params![id, file_hash(path)],
+            )?;
+        }
         conn.execute(
             "UPDATE works SET unfiled=?2 WHERE id=?1 AND unfiled IS NOT ?2",
             params![id, unfiled],
@@ -648,8 +685,9 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
         text.push_str(&chapter.text);
     }
     let spine = serde_json::to_string(&spine)?;
+    let sha = file_hash(path);
     let tx = conn.transaction()?;
-    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added,unfiled) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format,unfiled=excluded.unfiled RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now(),unfiled], |r|r.get(0))?;
+    let id: i64=tx.query_row("INSERT INTO works(path,stamp,format,added,unfiled,sha) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,format=excluded.format,unfiled=excluded.unfiled,sha=excluded.sha RETURNING id",params![path_str,stamp,stored.unwrap_or(&book.format),now(),unfiled,sha], |r|r.get(0))?;
     tx.execute(
         "INSERT OR REPLACE INTO covers(work,path) VALUES(?1,?2)",
         params![id, cover.as_ref().and_then(|p| p.to_str())],
@@ -669,6 +707,34 @@ fn read_work(conn: &mut Connection, path: &Path, root: &str) -> Result<()> {
     )?;
     tx.commit()?;
     Ok(())
+}
+
+/// The SHA-256 of a work's book file: for a library record, the one its front matter names;
+/// for an EPUB or PDF anywhere else, its bytes. '' for anything else.
+fn file_hash(path: &Path) -> String {
+    if super::capture::is_folder(
+        path.parent().and_then(Path::file_name),
+        super::capture::SOURCES,
+    ) && path.extension().is_some_and(|e| e == "md")
+    {
+        return super::capture::record_hashes(path)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+    }
+    let book = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("epub") || e.eq_ignore_ascii_case("pdf"));
+    if !book || !path.is_file() {
+        return String::new();
+    }
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    match fs::File::open(path).and_then(|mut f| std::io::copy(&mut f, &mut digest)) {
+        Ok(_) => format!("{:x}", digest.finalize()),
+        Err(_) => String::new(),
+    }
 }
 
 fn remove_work(conn: &Connection, path: &Path) -> Result<()> {
@@ -897,6 +963,60 @@ mod tests {
         assert_eq!(hits[0].path, saved.record.canonicalize().unwrap());
         assert_eq!(hits[0].format, "EPUB");
         assert!(hits[0].passage.is_some());
+    }
+
+    #[test]
+    fn a_folder_copy_of_a_library_book_is_listed_once_as_the_library_book() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().join("vault");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+        // An imported record: named by its own id, the file's hash in its front matter, the
+        // file itself away in storage.
+        let sha = file_hash(&fixture);
+        let sources = vault.join("sources");
+        fs::create_dir_all(&sources).unwrap();
+        fs::create_dir_all(vault.join("files")).unwrap();
+        let record = sources.join("garden-z1.md");
+        fs::write(
+            &record,
+            format!("---\ntype: leafdesk-source\nid: z1\ntitle: The Garden\nsource: zotero\nattachment: ../files/garden-z1.epub\nattachment_sha256: {sha}\n---\n\n# The Garden\n"),
+        )
+        .unwrap();
+        // A folder of books read in place: one the same bytes, one another book.
+        let books = tmp.path().join("books");
+        fs::create_dir_all(books.join("garden/raw")).unwrap();
+        fs::copy(&fixture, books.join("garden/raw/garden.epub")).unwrap();
+        epub(
+            &books.join("other.epub"),
+            "Another Book",
+            "Words of another book.",
+        );
+        let mut db = Connection::open_in_memory().unwrap();
+        setup(&db).unwrap();
+        index(&mut db, &vault).unwrap();
+        index(&mut db, &books).unwrap();
+        let all = results(&db, "", None, None).unwrap();
+        let titles: Vec<_> = all.iter().map(|h| h.title.as_str()).collect();
+        assert_eq!(all.len(), 2, "{titles:?}");
+        assert!(titles.contains(&"The Garden") && titles.contains(&"Another Book"));
+        let garden: Vec<_> = all.iter().filter(|h| h.title == "The Garden").collect();
+        assert_eq!(garden[0].path, record.canonicalize().unwrap());
+        assert_eq!(shelf(&db, &Shelf::All, 10).unwrap().len(), 2);
+        assert_eq!(tally(&db).unwrap().all, 2);
+        // The folder's own shelf still shows everything in it.
+        let folder = books.canonicalize().unwrap();
+        assert_eq!(
+            shelf(&db, &Shelf::Folder(folder.clone()), 10)
+                .unwrap()
+                .len(),
+            2
+        );
+        // A catalog made before hashes were kept learns them on the next pass.
+        db.execute("UPDATE works SET sha=NULL", []).unwrap();
+        assert_eq!(results(&db, "", None, None).unwrap().len(), 3);
+        index(&mut db, &vault).unwrap();
+        index(&mut db, &books).unwrap();
+        assert_eq!(results(&db, "", None, None).unwrap().len(), 2);
     }
 
     #[test]

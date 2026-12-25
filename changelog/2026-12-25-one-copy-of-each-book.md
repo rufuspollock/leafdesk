@@ -1,7 +1,15 @@
 ---
 date: 2026-12-25
-title: Adding a book you already have no longer makes a second copy
-promote: false
+title: One book, one entry: LeafDesk now spots copies of books you already have
+promote: true
 ---
 
-Dropping or pasting a book that is already in your library, including one brought in from Zotero or Apple Books, now says "You already have it" instead of adding a second copy, and the Downloads offer stops suggesting books you hold. Opening the very same file from anywhere else on your Mac opens your library copy, with your notes.
+Libraries collect copies. A book comes in from Zotero, then turns up again in Apple Books, in a folder of books on your Mac, in Downloads. Before, you could end up seeing the same book twice in search, with your highlights on one copy and your reading position on the other. We measured Rufus's own library first (219 groups of duplicates among about 3,800 records) and worked out where they come from before changing anything.
+
+LeafDesk now treats the very same file as one book, wherever it sits:
+
+- **Adding a book you already have adds nothing.** Drop or paste it, even one that came in from Zotero or Apple Books, and LeafDesk says "You already have it" instead of making a second copy. The Downloads offer stops suggesting books you hold.
+- **Folders of books fold into your library.** A folder you've added is still read in place, but a book in it that is the same file as one in your library shows once in search and on your shelves, as your library's book.
+- **Open any copy and your notes are there.** Double-click the same file anywhere on your Mac and it opens as your library's book, with your highlights and your place.
+
+Next: spotting a likely copy that isn't byte-for-byte identical (another download, or an EPUB and a PDF of the same book), and merging the duplicates already in the library into one record per book. The thinking is in [the duplicates plan](https://github.com/rufuspollock/leafdesk/blob/main/docs/plans/2026-12-25-duplicates.md).
