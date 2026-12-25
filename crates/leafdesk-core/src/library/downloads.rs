@@ -1,7 +1,7 @@
 //! Books waiting in Downloads. LeafDesk never adds them by itself: it finds the EPUBs and PDFs
 //! that arrived lately, leaves out what the library already has and what Rufus said no to,
 //! and offers the rest. What it learnt about each file is kept, so a file is read only once.
-use super::capture::{self, FILES, SOURCES};
+use super::capture::{self, FILES};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -131,19 +131,10 @@ fn inspect(path: &Path, format: &str, size: u64, modified: u64) -> Result<Seen> 
     })
 }
 
-/// The id ends of the records the library already holds: a dropped file's record is named
-/// after the first 20 characters of the SHA-256 of its bytes.
+/// The SHA-256 of every book file the library already holds, however it came in: dropped
+/// (named after the hash) or imported (hash kept in `attachment_sha256`).
 fn held(root: &Path) -> HashSet<String> {
-    fs::read_dir(capture::folder(root, SOURCES))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let stem = name.strip_suffix(".md")?;
-            Some(stem.rsplit('-').next()?.to_owned())
-        })
-        .collect()
+    capture::held_files(root).into_keys().collect()
 }
 
 /// The books in `downloads` worth offering, newest first. `data` is where LeafDesk keeps what
@@ -189,7 +180,7 @@ pub fn scan(root: &Path, data: &Path, downloads: &Path, now: SystemTime) -> Resu
         let keep = !seen.title.is_empty()
             && !(seen.format == "pdf" && seen.pages < SHORTEST_PDF)
             && !state.declined.contains(&seen.hash)
-            && !held.contains(&seen.hash[..20]);
+            && !held.contains(&seen.hash);
         if keep {
             offers.push(Offer {
                 path: path.clone(),
@@ -316,6 +307,18 @@ mod tests {
         let renamed = downloads.join("b copy.epub");
         fs::rename(&b, &renamed).unwrap();
         assert!(scan(&root, &data, &downloads, now).unwrap().is_empty());
+
+        // Held by an imported record, named by its own id with the hash in its front matter:
+        // not offered either.
+        let g = epub(&downloads, "g.epub", "Garden Book");
+        let sha = sha256(&g).unwrap();
+        fs::write(
+            capture::folder(&root, capture::SOURCES).join("garden-zotero-1.md"),
+            format!("---\ntype: leafdesk-source\nid: zotero-1\ntitle: Garden Book\nsource: zotero\nattachment: ../files/garden-zotero-1.epub\nattachment_sha256: {sha}\n---\n"),
+        )
+        .unwrap();
+        assert!(scan(&root, &data, &downloads, now).unwrap().is_empty());
+        fs::remove_file(&g).unwrap();
 
         // A month and more later, nothing there counts as new.
         fs::remove_file(&renamed).unwrap();

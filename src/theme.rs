@@ -39,7 +39,10 @@ const PREVIOUS: [(&str, &str); 6] = [
         "margin",
         include_str!("../assets/themes/previous/margin-5.theme"),
     ),
-    ("mono", include_str!("../assets/themes/previous/mono-1.theme")),
+    (
+        "mono",
+        include_str!("../assets/themes/previous/mono-1.theme"),
+    ),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -614,7 +617,9 @@ mod tests {
             let theme = Theme::parse(id, source);
             for face in [&theme.read, &theme.ui] {
                 assert!(
-                    crate::reader::FACES.iter().any(|(family, ..)| *family == face.as_ref()),
+                    crate::reader::FACES
+                        .iter()
+                        .any(|(family, ..)| *family == face.as_ref()),
                     "{id}: {face} is not bundled"
                 );
             }

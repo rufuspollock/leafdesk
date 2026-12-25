@@ -1300,6 +1300,15 @@ impl Library {
                         .detach();
                         match saved.warning {
                             Some(warning) => this.say(warning, cx),
+                            // The same bytes are already in the library: nothing was added.
+                            None if saved.existing => this.settle(
+                                vec![
+                                    ("You already have ".into(), false),
+                                    (saved.title.clone(), true),
+                                    (". Nothing new was added.".into(), false),
+                                ],
+                                cx,
+                            ),
                             None => this.settle(
                                 vec![
                                     ("Added ".into(), false),
@@ -1315,7 +1324,9 @@ impl Library {
                                 .unwrap_or_else(|| saved.record.clone());
                             cx.emit(OpenBook(reading, None, saved.title.clone()));
                         }
-                        if let Ok(record) = saved.record.canonicalize() {
+                        if !saved.existing
+                            && let Ok(record) = saved.record.canonicalize()
+                        {
                             this.unfiled.insert(record);
                         }
                         let next = (

@@ -450,8 +450,11 @@ impl Desk {
         })
         .detach();
         let loading = cx.background_executor().spawn(async move {
+            // The same bytes as a book in the library open as that book, with its notes.
+            let held = leafdesk_core::library::capture::library_copy(&path);
+            let open = held.clone().unwrap_or(path);
             // A work whose file is in storage and not on this machine is fetched first.
-            book::load_for_reader(&storage::ensure_local(&path)?)
+            book::load_for_reader(&storage::ensure_local(&open)?).map(|book| (book, held))
         });
         cx.spawn(async move |this, cx| {
             let result = loading.await;
@@ -461,7 +464,14 @@ impl Desk {
                 }
                 this.opening = None;
                 match result {
-                    Ok(mut book) => {
+                    Ok((mut book, held)) => {
+                        if held.is_some() {
+                            this.say(
+                                "The same file is in your library, so it opened there, with your notes."
+                                    .to_string(),
+                                cx,
+                            );
+                        }
                         // The library's title for the work, where the file's own is often
                         // the name of the program that made it.
                         if let Some(title) = known.filter(|t| !t.is_empty()) {

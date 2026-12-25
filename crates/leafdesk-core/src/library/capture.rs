@@ -34,6 +34,8 @@ pub struct Capture {
     pub attachment: Option<PathBuf>,
     pub title: String,
     pub warning: Option<String>,
+    /// The library already held this: nothing new was added.
+    pub existing: bool,
 }
 
 /// The folders of a library. Older libraries used capitalised names (`Sources/`, `Files/`,
@@ -494,6 +496,110 @@ fn find_record(root: &Path, key: &str, name: &str) -> Result<PathBuf> {
     }
     Ok(candidate)
 }
+/// The SHA-256 of each book file the library holds, with its record. A record made by dropping
+/// is named after its file's hash; one from an import (Zotero, Apple Books) is named by another
+/// id and keeps the hash in `attachment_sha256`. Both count, so a file is known whichever way it
+/// came in. Reads only the front matter, line by line, since this runs over every record.
+pub fn held_files(root: &Path) -> std::collections::HashMap<String, PathBuf> {
+    let mut held = std::collections::HashMap::new();
+    let Ok(entries) = fs::read_dir(folder(root, SOURCES)) else {
+        return held;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".md") || name.ends_with(".notes.md") {
+            continue;
+        }
+        let Ok(file) = File::open(&path) else {
+            continue;
+        };
+        let (mut id, mut sha, mut attachment) = (None, None, false);
+        for (n, line) in BufReader::new(file)
+            .lines()
+            .map_while(Result::ok)
+            .enumerate()
+        {
+            if n > 0 && line.trim_end() == "---" {
+                break;
+            }
+            if n > 400 {
+                break;
+            }
+            if let Some(v) = line.strip_prefix("attachment_sha256:") {
+                sha = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
+            } else if let Some(v) = line.strip_prefix("id:") {
+                id = Some(v.trim().trim_matches(['\'', '"']).to_ascii_lowercase());
+            } else if line.starts_with("attachment:") {
+                attachment = true;
+            }
+        }
+        if !attachment {
+            continue;
+        }
+        if let Some(sha) = sha.filter(|s| s.len() == 64) {
+            held.entry(sha).or_insert_with(|| path.clone());
+        }
+        // A dropped file's record id is the file's own hash.
+        if let Some(id) = id.filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
+            held.entry(id).or_insert(path);
+        }
+    }
+    held
+}
+
+/// The record whose book file has exactly these bytes, if the library holds one.
+pub fn holding(root: &Path, sha256: &str) -> Option<PathBuf> {
+    held_files(root).remove(&sha256.to_ascii_lowercase())
+}
+
+/// For a book opened from somewhere else on disk (double-clicked in Finder, say): the library
+/// record that holds the very same bytes, so the book opens with the notes kept there and one
+/// copy of a book never has two sets of notes. When the record's own file is away in storage,
+/// the bytes just opened are put in its place, since they are known to be the same.
+pub fn library_copy(path: &Path) -> Option<PathBuf> {
+    library_copy_in(&vault_root().ok()?, path)
+}
+
+fn library_copy_in(root: &Path, path: &Path) -> Option<PathBuf> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "epub" | "pdf")
+        || !path.is_file()
+        || managed_folder(path)
+        || is_folder(path.parent()?.file_name(), SOURCES)
+    {
+        return None;
+    }
+    let mut digest = Sha256::new();
+    std::io::copy(&mut File::open(path).ok()?, &mut digest).ok()?;
+    let record = holding(root, &format!("{:x}", digest.finalize()))?;
+    let (fields, _) = read_record(&record).ok()?;
+    if let Some(file) = attachment_path(&record, &fields)
+        && file.symlink_metadata().is_err()
+        && let Some(dir) = file.parent()
+        && let Ok(temp) = Builder::new().prefix(".capture-").tempfile_in(dir)
+        && fs::copy(path, temp.path()).is_ok()
+    {
+        // If this fails the file is fetched from storage instead, as before.
+        let _ = temp.persist_noclobber(&file);
+    }
+    Some(record)
+}
+
+/// A file already in the library, by its bytes: the record that holds it, as a capture that
+/// added nothing.
+fn already_held(root: &Path, doc: &Document) -> Option<Capture> {
+    let record = holding(root, &doc.hash)?;
+    let (fields, _) = read_record(&record).ok()?;
+    Some(Capture {
+        attachment: attachment_path(&record, &fields).filter(|p| p.exists()),
+        title: fields.title,
+        record,
+        warning: None,
+        existing: true,
+    })
+}
+
 fn commit(
     root: &Path,
     mut record: Record,
@@ -561,6 +667,7 @@ fn commit(
         record: path,
         title: record.title,
         warning,
+        existing,
     })
 }
 pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
@@ -579,6 +686,7 @@ pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
                 attachment: Some(a),
                 title: r.title,
                 warning: None,
+                existing: true,
             });
         }
     }
@@ -590,6 +698,12 @@ pub fn capture_url(root: &Path, input: &str) -> Result<Capture> {
             Some(format!("Source saved; could not fetch the link: {e:#}")),
         ),
     };
+    // A link to a file the library already holds, by its bytes, adds nothing new.
+    if !path.is_file()
+        && let Some(held) = doc.as_ref().and_then(|d| already_held(root, d))
+    {
+        return Ok(held);
+    }
     commit(
         root,
         Record {
@@ -621,6 +735,9 @@ pub fn capture_file(root: &Path, path: &Path) -> Result<Capture> {
     );
     initialize(root)?;
     let doc = document(&folder(&root, FILES), ext, File::open(path)?)?;
+    if let Some(held) = already_held(root, &doc) {
+        return Ok(held);
+    }
     let title = if doc.title.starts_with(".capture ") || doc.title.starts_with(".capture-") {
         path.file_stem()
             .unwrap_or_default()
@@ -745,6 +862,88 @@ mod tests {
         )
         .unwrap();
         assert!(!is_unfiled(&imported.record));
+    }
+    #[test]
+    fn a_file_held_by_an_imported_record_adds_nothing() {
+        // An import names its record by its own id and keeps the file's hash in
+        // attachment_sha256; the file itself may be away in storage.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let book = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+        let sha = format!("{:x}", Sha256::digest(fs::read(&book).unwrap()));
+        initialize(&root).unwrap();
+        let record = folder(&root, SOURCES).join("garden-zotero-0000000000000000000001.md");
+        fs::write(
+            &record,
+            format!("---\ntype: leafdesk-source\nid: zotero-0000000000000000000001\ntitle: The Garden\nsource: zotero\nattachment: ../files/garden-zotero-0000000000000000000001.epub\nattachment_sha256: {sha}\n---\n\n# The Garden\n"),
+        )
+        .unwrap();
+        let before = fs::read_to_string(&record).unwrap();
+        let copy = tmp.path().join("Downloads-garden.epub");
+        fs::copy(&book, &copy).unwrap();
+        let saved = capture_file(&root, &copy).unwrap();
+        assert!(saved.existing);
+        assert_eq!(saved.record, record);
+        assert_eq!(saved.title, "The Garden");
+        let records: Vec<_> = fs::read_dir(folder(&root, SOURCES))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "md"))
+            .collect();
+        assert_eq!(records.len(), 1, "no second record");
+        let files: Vec<_> = fs::read_dir(folder(&root, FILES))
+            .unwrap()
+            .flatten()
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .collect();
+        assert!(files.is_empty(), "no second copy of the file");
+        assert_eq!(
+            fs::read_to_string(&record).unwrap(),
+            before,
+            "record untouched"
+        );
+        assert_eq!(holding(&root, &sha), Some(record));
+    }
+    #[test]
+    fn a_copy_elsewhere_on_disk_opens_as_the_library_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let book = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/garden.epub");
+        let sha = format!("{:x}", Sha256::digest(fs::read(&book).unwrap()));
+        initialize(&root).unwrap();
+        let record = folder(&root, SOURCES).join("garden-z1.md");
+        fs::write(
+            &record,
+            format!("---\ntype: leafdesk-source\nid: z1\ntitle: The Garden\nsource: zotero\nattachment: ../files/garden-z1.epub\nattachment_sha256: {sha}\n---\n"),
+        )
+        .unwrap();
+        let elsewhere = tmp.path().join("books/garden/raw/garden.epub");
+        fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+        fs::copy(&book, &elsewhere).unwrap();
+        // The library's file is away in storage: the same bytes take its place.
+        assert_eq!(library_copy_in(&root, &elsewhere), Some(record.clone()));
+        let placed = folder(&root, FILES).join("garden-z1.epub");
+        assert_eq!(fs::read(&placed).unwrap(), fs::read(&book).unwrap());
+        assert_eq!(reading_path(&record), Some(placed));
+        // The library's own file, and a book the library does not hold, open as themselves.
+        assert_eq!(
+            library_copy_in(&root, &folder(&root, FILES).join("garden-z1.epub")),
+            None
+        );
+        let other = tmp.path().join("other.epub");
+        let mut bytes = fs::read(&book).unwrap();
+        bytes.push(0);
+        fs::write(&other, bytes).unwrap();
+        assert_eq!(library_copy_in(&root, &other), None);
+    }
+    #[test]
+    fn adding_a_dropped_file_again_says_it_was_already_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let file = tmp.path().join("note.md");
+        fs::write(&file, "# A note\n\nText.").unwrap();
+        assert!(!capture_file(&root, &file).unwrap().existing);
+        assert!(capture_file(&root, &file).unwrap().existing);
     }
     use std::{net::TcpListener, thread};
     fn server(listener: TcpListener, mime: &'static str, data: Vec<u8>) -> thread::JoinHandle<()> {

@@ -4,6 +4,14 @@ Status: measured 25 December 2026, read-only; nothing in the library was changed
 
 Rufus, 25 December 2026: "why do i often show duplicates ... and how would we sort out duplicates ... also we want to distinguish two different actual editions vs two different epubs say (and also can get hash the epubs to check byte identical ...)".
 
+## Rufus's decisions, 25 December 2026
+
+- **Plan agreed**: stop new duplicates first, then merge the existing ones after reading a dry-run plan.
+- **No folders from the Mac unless he really wants them.** LeafDesk adds a folder only when asked (dropping a folder, Add Folder); the second folder, `~/src/life-itself/library/books`, is dropped from the index.
+- **The same EPUB is one entry, wherever it sits.** Opening a byte-identical copy from anywhere on disk (double-clicking it in Finder, say) opens the library's record, with its notes, instead of a second book with notes of its own.
+
+Built the same day: adding a file the library already holds says "You already have X" and adds nothing (leaf-yzo.1); Downloads no longer offers a book held by an imported record; and a byte-identical copy opened from elsewhere opens as the library's book (leaf-yzo.2). Still to come: showing a book's other locations on disk.
+
 ## What was measured
 
 `python3 scripts/find-duplicates.py` reads every record in `sources/`, the notes beside them, and the app's search catalog (for the other folders LeafDesk indexes). It never writes to the library; `--json FILE` saves every group. Records are grouped when they share a file hash, an ISBN or DOI (only when the titles also agree, because Zotero has some wrong ISBNs), or the same main title, first author's surname and volume number. A random sample of 20 groups had 19 real duplicates and one wrong match (two Saxon Math packets).
@@ -75,7 +83,7 @@ This fits the Unfiled inbox: adding is never blocked and never asks first.
 
 - **Same bytes as anything in the library**: no new record. Open the book you have and say "You already have this, opened it". Downloads never offers it.
 - **Same ISBN or DOI, or same title and author**: add it to Unfiled as now, and say on the arrival "Looks like *Superintelligence* (EPUB, 2014), which you have. Add as another file of it · Keep separate". Leaving it alone keeps it separate. This is leaf-5zx.14.
-- **A second indexed folder**: search shows a folder book once when the library holds the same bytes, and opens the library's copy, where the notes are. Rufus also decides whether `~/src/life-itself/library/books` should stay indexed at all.
+- **A copy elsewhere on disk**: opening it opens the library's book, where the notes are (built 25 December). Folders are indexed only when Rufus asks.
 
 ## Merging the existing ones safely
 
