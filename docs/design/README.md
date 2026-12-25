@@ -21,7 +21,11 @@ The look and feel of Leafdesk: designed in phase 2 (10 December 2026), approved 
 
 ## The feel
 
-**A clear desk in front of full shelves.**
+**A Mac app made by a bookbinder.** Chosen by Rufus on 25 December 2026 ("yes go for that"), after round 2 of the mood board ([references](references.md)).
+
+Apple's finish around the page, a printer's care on it. Calm and exact; warm the way paper and a good serif are warm, never brown. The craft shows in small things: small caps at a chapter's start, a note set level with its line, a cover given room. The test for any choice: would a bookbinder who works at Apple make it? References: Apple Books, Panic, Stripe Press online, Tufte CSS, Practical Typography, the Doves Bible, a glossed manuscript. Not: Robin Sloan's loud oddness, the power-reader SaaS look (Readwise Reader), sepia.
+
+The first feel, still true of how the app behaves (11 December 2026): **a clear desk in front of full shelves.**
 
 - The page comes first. While you read there is a page, a margin and almost nothing else.
 - The shelves are already full. You point at a folder and watch your books arrive, in the folders you put them in.
