@@ -1,6 +1,6 @@
 # Importing from Calibre
 
-**Not being built for now** (Rufus, 25 December 2026). Measured the same day, read-only; nothing in Calibre or the library was changed. The design is kept in case it is wanted later. Beads: epic `leaf-yj1`, deferred.
+**Not being built for now** (Rufus, 25 December 2026). Measured the same day, read-only; nothing in Calibre or the library was changed. The design is kept here in case it is wanted later; there are no open tasks for it.
 
 Rufus, 25 December 2026: "look at calibre importing ... (especially of annotations)".
 
