@@ -20,7 +20,7 @@ Image: `site/assets/whats-out-there/two-camps-map.svg`, exported as PNG.
 
 > I could never get my highlights out of Apple Books. So I looked at everything: Zotero, calibre, Readest, Apple Books, and where each one keeps your notes.
 >
-> Almost all of them keep your highlights in a store of their own and hand you copies. https://leafdesk.app/whats-out-there
+> Almost all of them keep your highlights in a store of their own and hand you copies. https://leafdesk.app/blog/whats-out-there
 
 ## "One column is enough" (a few days later)
 
@@ -28,7 +28,7 @@ For people who make things, not for readers: the same reviewer would not click i
 
 > I added two-column pages to my reading app one evening, and took them out the same evening.
 >
-> Nothing was broken. A note on why: https://leafdesk.app/one-column-is-enough
+> Nothing was broken. A note on why: https://leafdesk.app/blog/one-column-is-enough
 
 Before sharing it: the essay says "we" and "in the same message", which shows an AI at work without saying so. Add a sentence that says it plainly.
 

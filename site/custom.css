@@ -135,6 +135,13 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 
 /* Writing, Themes and the author's page */
 .leaf-guide .ld-portrait { width: 112px; height: 112px; border-radius: 50%; margin-bottom: 24px; }
+.leaf-guide .ld-date { display: block; margin: -8px 0 28px; font: 400 16px/1.5 var(--ld-ui); color: var(--ld-quiet); }
+.ld-day { display: grid; grid-template-columns: 170px minmax(0, 680px); gap: 0 40px; margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--ld-rule); }
+.ld-day time { font: 400 16px/1.9 var(--ld-ui); color: var(--ld-quiet); }
+.ld-day h2 { margin: 44px 0 10px; }
+.ld-day h2:first-child { margin-top: 0; }
+.ld-day img { display: block; margin: 20px 0 8px; border: 1px solid var(--ld-rule); }
+@media (max-width: 760px) { .ld-day { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
 .ld-writing .ld-list { margin-top: 40px; }
 .ld-writing .ld-list span { max-width: 680px; }
 .leaf-guide .ld-list a { text-decoration: none; }

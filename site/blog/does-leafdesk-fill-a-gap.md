@@ -1,11 +1,14 @@
 ---
-title: Reader market study
+title: "Does LeafDesk fill a gap?"
+description: "The market study behind LeafDesk: which readers and libraries exist, and what is missing between them."
+date: 2026-12-10
 layout: plain
 showToc: false
 ---
 
 <article class="leaf-guide leaf-market">
 <h1 id="does-leafdesk-fill-a-gap">Does LeafDesk fill a gap?</h1>
+<time class="ld-date" datetime="2026-12-10">10 December 2026</time>
 <p><strong>A general-purpose EPUB reader is a crowded proposition.</strong> Readest already offers EPUB, PDF and Markdown, library-wide text search, iPhone, configurable typography, Obsidian notes and personal storage options. Zotero already puts EPUB and PDF annotations alongside serious citation management. Someone who primarily wants either of those products should try them today. <a href="https://github.com/readest/readest">Readest</a> · <a href="https://readest.com/docs/sync">Readest storage and Obsidian</a> · <a href="https://www.zotero.org/blog/zotero-7/">Zotero</a></p>
 <p><strong>The narrower experiment is a research library you can use as a folder.</strong> Paste a source without deciding which sort of record to create. Read it, mark a passage, close the app and recover the quotation, its source and its attachment from disk. This matters most to people who already write in Markdown, organize papers on disk or use Git. The evidence supports testing that workflow. It does not establish demand, willingness to switch or a market size.</p>
 <h2 id="two-markets-meet-on-the-reading-page">Two markets meet on the reading page</h2>

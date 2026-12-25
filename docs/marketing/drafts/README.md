@@ -13,7 +13,7 @@ Links use the site's address, `https://leafdesk.app`. Words in [square brackets]
 | 5 | [MobileRead and Reddit](05-mobileread-and-reddit.md) | MobileRead; r/macapps and r/ObsidianMD threads (optional) | Stage 2 | Draft; Reddit rules unchecked |
 | 6 | [Listings](06-listings.md) | awesome-gpui, the two Mac lists, Local-First News | Stages 1 and 2 | Draft |
 | 7 | [Note to an editor](07-notes-to-editors.md) | This Week in Obsidian | Stage 2 | Draft |
-| 8 | [Sharing notes: what reading apps do](../../../site/sharing-notes.md) | Blog post on leafdesk.app (not Substack) | 24 December 2026 | Published on the site at Rufus's request |
+| 8 | [Sharing notes: what reading apps do](../../../site/blog/sharing-notes.md) | Blog post on leafdesk.app (not Substack) | 24 December 2026 | Published on the site at Rufus's request |
 
 ## Two things only Rufus can write
 
@@ -29,7 +29,7 @@ Both go in every post, so they are worth an hour before anything else.
 
 ## Answers to keep to hand
 
-- **Why not Readest?** Readest is good and does far more. I wanted far fewer choices on the screen, and notes that are files beside the book from the start. I wrote up what I found when I tried it: https://leafdesk.app/whats-out-there
+- **Why not Readest?** Readest is good and does far more. I wanted far fewer choices on the screen, and notes that are files beside the book from the start. I wrote up what I found when I tried it: https://leafdesk.app/blog/whats-out-there
 - **I read on my phone.** Then keep reading in Apple Books on the phone. On the Mac, LeafDesk brings those highlights across into Markdown, and you can run it again whenever you like: it only brings what is new. There is no iPhone app yet.
 - **My books are from Apple's store.** They are protected, so LeafDesk can't open them. Their highlights still come across as a Markdown page.
 - **Why not one of the Apple Books plugins for Obsidian?** If one works for you, keep it. They copy highlights after the fact; here the notes are written as files while you read, in the margin, and you can edit them.

@@ -41,5 +41,5 @@ for r in records:
     refs = [link(shot["image_url"], "Screenshot"), link(shot["page"], "Screenshot context")]
     refs.extend(link(u, urlparse(u).netloc + urlparse(u).path.rstrip("/")) for u in r["sources"])
     blocks.append('<p>' + ' · '.join(refs) + '</p></details>')
-page = "---\ntitle: Reader market study\nlayout: plain\nshowToc: false\n---\n\n<article class=\"leaf-guide leaf-market\">\n" + "\n".join(blocks) + "\n</article>\n"
-(ROOT / "site/market.md").write_text(page)
+page = "---\ntitle: \"Does LeafDesk fill a gap?\"\ndescription: \"The market study behind LeafDesk: which readers and libraries exist, and what is missing between them.\"\ndate: 2026-12-10\nlayout: plain\nshowToc: false\n---\n\n<article class=\"leaf-guide leaf-market\">\n" + "\n".join(blocks).replace("fill a gap?</h1>", "fill a gap?</h1>\n<time class=\"ld-date\" datetime=\"2026-12-10\">10 December 2026</time>", 1) + "\n</article>\n"
+(ROOT / "site/blog/does-leafdesk-fill-a-gap.md").write_text(page)

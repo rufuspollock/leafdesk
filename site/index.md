@@ -11,8 +11,7 @@ image: /assets/home/share.jpg
 <h1><span>Write in the margin.</span> <span>Keep the notes.</span></h1>
 <div>
 <p>LeafDesk is a Mac reader for EPUB and PDF. Highlight a line, write beside it, and your notes are saved as Markdown you can open in Obsidian.</p>
-<p><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a></p>
-<p class="ld-quiet">Free and <a href="https://github.com/rufuspollock/leafdesk">open source</a>. An early alpha, for Macs with Apple silicon.</p>
+<p class="ld-act"><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a><span class="ld-quiet">Free and <a href="https://github.com/rufuspollock/leafdesk">open source</a></span></p>
 </div>
 </section>
 <div class="ld-wrap">
@@ -79,9 +78,9 @@ image: /assets/home/share.jpg
 </div>
 </section>
 <section class="ld-wrap ld-list">
-<h2>Writing</h2>
-<a href="/whats-out-there"><b>What’s out there for reading and keeping books and papers</b><span>A tour of the apps, from Zotero to Apple Books to Readest.</span></a>
-<a href="/one-column-is-enough"><b>One column is enough</b><span>Two-column pages, built one evening and taken out the same evening.</span></a>
-<a href="/sharing-notes"><b>Can you share your notes on a book?</b><span>What Kindle, Readwise and the rest let you send to a friend.</span></a>
+<h2>From the blog</h2>
+<a href="/blog/whats-out-there"><b>What’s out there for reading and keeping books and papers</b><span>A tour of the apps, from Zotero to Apple Books to Readest.</span></a>
+<a href="/blog/one-column-is-enough"><b>One column is enough</b><span>Two-column pages, built one evening and taken out the same evening.</span></a>
+<a href="/blog/sharing-notes"><b>Can you share your notes on a book?</b><span>What Kindle, Readwise and the rest let you send to a friend.</span></a>
 </section>
 </div>

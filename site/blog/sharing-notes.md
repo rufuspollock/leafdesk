@@ -49,4 +49,4 @@ The first version will have limits. The page will live on your own site on [Flow
 
 If you share notes from your reading some other way, or I have got one of these tools wrong, I would like to hear.
 
-<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next in Writing</span><br><a href="/one-column-is-enough">One column is enough</a></p></div>
+<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next on the blog</span><br><a href="/blog/one-column-is-enough">One column is enough</a></p></div>

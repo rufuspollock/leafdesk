@@ -52,7 +52,7 @@ def page(path, base):
         main = f'<div class="layout-inner"><div class="layout-inner-center"><main class="page-main"><header class="page-header"><h1 class="page-header-title">{escape(meta["title"])}</h1><p class="page-header-description">{escape(meta.get("description", ""))}</p>{date}</header><div class="page-body"><div class="rendered-mdx mdxpage">{body}</div></div></main></div></div>'
 
     def links(kind):
-        return "".join(f'<a class="{kind}" href="{l["href"]}"{" aria-current=page" if l["href"] == "/" + path else ""}>{escape(l["name"])}</a>' for l in nav["links"])
+        return "".join(f'<a class="{kind}" href="{l["href"]}"{" aria-current=page" if l["href"] == "/" + path.removesuffix("/index") else ""}>{escape(l["name"])}</a>' for l in nav["links"])
 
     icons = "".join(f'<a class="site-navbar-social-link" href="{s["href"]}" aria-label="{s["label"]}"><svg class="site-navbar-social-link-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/></svg></a>' for s in social)
     named = "".join(f'<a class="mobile-nav-social-link" href="{s["href"]}">{s["label"].title()}</a>' for s in social)
@@ -76,6 +76,14 @@ class Preview(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path.strip("/") or "index"
+        if (SITE / path / "index.md").is_file():
+            path += "/index"
+        for r in json.loads((SITE / "config.json").read_text()).get("redirects", []):
+            if "/" + path == r["from"]:
+                self.send_response(308)
+                self.send_header("Location", r["to"])
+                self.end_headers()
+                return None
         if not (SITE / f"{path}.md").is_file():
             return super().do_GET()
         payload = page(path, self.base).encode()

@@ -35,7 +35,7 @@ File ▸ Bring Apple Books Highlights Across copies your highlights and notes in
 
 - No iPhone app.
 - No Windows or Linux for now.
-- Few settings, on purpose. If you want every option, Readest is very good, and I wrote about it [here](https://leafdesk.app/whats-out-there).
+- Few settings, on purpose. If you want every option, Readest is very good, and I wrote about it [here](https://leafdesk.app/blog/whats-out-there).
 
 Download and source: https://leafdesk.app. Problems and requests: [where to write].
 

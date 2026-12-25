@@ -151,4 +151,4 @@ What I want is the combination with the restraint kept. Simple but powerful, an 
 
 So I have started building one for myself. Leafdesk is my own attempt, an early alpha: a Mac reader that opens books and papers where they already sit and keeps every note as Markdown beside the book, with a Zotero import. It is built for my use first, it is rough, and I am not promising anything about where it goes. It already brings across my Apple Books highlights, each in its place in the book: the importer I said you could now build yourself. If you are curious, [it is here](/).
 
-<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next in Writing</span><br><a href="/sharing-notes">Can you share your notes on a book?</a></p></div>
+<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next on the blog</span><br><a href="/blog/sharing-notes">Can you share your notes on a book?</a></p></div>

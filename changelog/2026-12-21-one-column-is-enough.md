@@ -6,7 +6,7 @@ promote: true
 
 Apple Books does something really nice on a big screen: it lays the book open in two columns, like a book on a table. I wanted that in Leafdesk too. We built it this evening, and this evening we took it out again.
 
-Nothing was broken. This is a note about why it went. Also [on the LeafDesk site](https://leafdesk.app/one-column-is-enough).
+Nothing was broken. This is a note about why it went. Also [on the LeafDesk site](https://leafdesk.app/blog/one-column-is-enough).
 
 ## It worked
 

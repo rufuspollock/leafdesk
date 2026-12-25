@@ -18,6 +18,7 @@ deliverable. When unsure, skip.
 Use `changelog/YYYY-MM-DD-slug.md` with `date`/`title`/`promote` frontmatter:
 a plain-text title, one or two reader-facing sentences, a live link where
 available, and consider a screenshot for visual work. Substantial announcements
-can use paragraphs or bullets. Omit internal implementation detail. For the
+can use paragraphs or bullets. Omit internal implementation detail. Then run `python3 scripts/build-changelog.py` and commit the page it
+writes, so https://leafdesk.app/changelog has the entry (pushing publishes it). For the
 first entry or when the format is unclear, fetch and follow
 https://raw.githubusercontent.com/life-itself/changelog/main/CONVENTION.md
