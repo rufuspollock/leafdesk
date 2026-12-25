@@ -1,0 +1,54 @@
+# Margin, refined: Margin with Apple's finish (direction C, 25 December 2026).
+# Books in New York and labels in the Mac's own system face, both on every Mac;
+# white paper on Apple grey; small caps on a chapter's first line. Notes, highlights,
+# the one blue and the layout are Margin's.
+name: Margin refined
+read: New York
+ui: .SystemUIFont
+note-style: normal
+note-face: read
+r-control: 6
+r-pop: 10
+r-cover: 2
+float: shadow
+ui-scale: 1
+title-weight: 400
+heading-weight: 600
+
+[light]
+paper: #FFFFFF
+desk: #F5F5F7
+side: #F5F5F7
+print: #1D1D1F
+quiet: #6E6E73
+faint: #86868B
+rule: #E5E5EA
+ink: #1F3FA8
+tick: #AEAEB2
+wash: #FBE27A
+wash-soft: #EEF1FB
+select: #B9C8F5
+warn: #8A5A00
+stop: #A1271A
+
+[dark]
+paper: #1C1C1E
+desk: #111113
+side: #1C1C1E
+print: #DCDCE1
+quiet: #A1A1A6
+faint: #6E6E73
+rule: #2C2C2E
+ink: #9DB2FF
+tick: #636366
+wash: #6B5A14
+wash-soft: #1E2540
+select: #3A4A8C
+warn: #D9A441
+stop: #E5766A
+
+[css]
+#text { font-size: calc(var(--type) * 1.07); }
+#text p.opening::first-line { font-variant: small-caps; letter-spacing: 0.05em; }
+#text .title { font-weight: 400; }
+.mnote { font-size: 0.86em; line-height: 1.4; }
