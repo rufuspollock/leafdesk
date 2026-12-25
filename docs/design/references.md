@@ -36,3 +36,26 @@ Rufus, 25 December 2026: "yes on tufte", develop the existing Mono, and "i'm not
 | Apple Books reading themes | Reference (was anti, then held) | Rufus: anything by Apple is probably done really well. The sepia colour alone stays a cliché to handle with care; the finish, tiles and type are references. |
 | Robin Sloan, Specifying Spring '83 | Anti-reference | Rufus, 25 December 2026. |
 | Tufte CSS | Kept, built as the Tufte theme | Rufus: "yes on tufte". |
+
+## Reading themes and the core feel, round 2 (25 December 2026)
+
+Same page, republished: https://claude.ai/artifact/6RCYYWTMfdioYinyKzjTbw. Feel phrases offered: "A Mac app made by a bookbinder" (recommended), "Set like a fine book; your hand in the margin", and the current "A clear desk in front of full shelves".
+
+| Reference | Status | Why |
+| --- | --- | --- |
+| Apple Books, Home on iPad (App Store) | Kept | Covers bring the colour; New York serif headings; white and grey. |
+| Apple Books, Themes & Settings (App Store) | Kept | The Aa tiles done with finish. |
+| Panic, Mac apps | Kept (cropped to the apps) | A tool maker with a voice. |
+| Stripe Press, Poor Charlie's Almanack online | Kept, two frames | A book on the web with character. |
+| Matter, reader at night | Kept | Dark mode that looks finished. |
+| Works in Progress, landing painting | Kept | One strong picture gives a site its mood. |
+| Kinfolk | Kept (cropped) | Restraint, a craft shown. |
+| Tufte CSS, Practical Typography, Doves Bible, Alexandreis gloss | Kept from round 1 | |
+| Gwern.net at night | Dropped | Crowded; Matter shows dark better. |
+| Things, Bear, Craft marketing pages | Dropped by review | Hero shots, not beautiful enough; their own Leave lines described half the picture. |
+| Works in Progress essay page | Dropped | Generic. |
+| Apple Books marketing page | Replaced | By the App Store screens. |
+| Readwise Reader | Anti-reference | The power-reader SaaS look. |
+| Robin Sloan | Anti-reference | Rufus. |
+| Literal, New York Times | Not captured | Refused automated capture. |
+| Physical bindings | Gap | Commons rate-limited; add if wanted. |
