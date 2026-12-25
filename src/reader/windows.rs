@@ -83,7 +83,7 @@ impl View {
             while let Ok(command) = receive.recv().await {
                 let _ = match command {
                     Command::Initialize => {
-                        let script = concat!("(()=>{try{if (!window.leafdesk) {", include_str!("page.js"),
+                        let script = concat!("(()=>{try{if (!window.leafdesk) {", concat!(include_str!("card.js"), "\n", include_str!("page.js")),
                             "}return !!window.leafdesk;}catch(e){window.chrome.webview.postMessage(JSON.stringify({action:'surfaceerror',message:String(e)}));return String(e)}})()");
                         web.evaluate_script_with_callback(script, move |result| {
                             if debug { eprintln!("WebView2 reader initialized: {result}"); }

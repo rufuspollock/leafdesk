@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Literata;src:url(../../../../assets/fonts/Literata-Regular.ttf)}
+@font-face{font-family:Literata;font-style:italic;src:url(../../../../assets/fonts/Literata-Italic.ttf)}
+@font-face{font-family:"Source Sans 3";src:url(../../../../assets/fonts/SourceSans3-Regular.ttf)}
+@font-face{font-family:"Source Sans 3";font-weight:600;src:url(../../../../assets/fonts/SourceSans3-Semibold.ttf)}
+:root{--read:"Literata",Georgia,serif;--ui:"Source Sans 3",sans-serif}
+body{margin:0}canvas{display:block;width:1200px;height:630px}
+</style><script src="../../../../src/reader/card.js"></script></head><body><script>
+const p=new URLSearchParams(location.search);
+const ex={
+ a:{quote:"I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.",title:"Walden",authors:"Henry David Thoreau"},
+ b:{quote:"Books are the treasured wealth of the world and the fit inheritance of generations and nations.",comment:"Thoreau, who owned almost nothing, still counted books as wealth.",title:"Walden",authors:"Henry David Thoreau"},
+ c:{quote:"It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",comment:"The most famous first line in English, and it is a joke.",title:"Pride and Prejudice",authors:"Jane Austen"},
+ d:{quote:"The mind is its own place, and in itself can make a Heaven of Hell, a Hell of Heaven.",title:"Paradise Lost",authors:"John Milton",mark:false},
+};
+leafdeskCard.draw(ex[p.get('e')||'a']).then(c=>document.body.append(c));
+</script></body></html>

@@ -55,7 +55,7 @@ impl Surface {
             anyhow::bail!("Cannot attach the book to this AppKit window");
         };
         let page = CString::new(page_html()).expect("reader shell contains no NUL");
-        let script = CString::new(include_str!("page.js")).expect("reader script contains no NUL");
+        let script = CString::new(concat!(include_str!("card.js"), "\n", include_str!("page.js"))).expect("reader script contains no NUL");
         let ctx = Box::into_raw(Box::new(tx)).cast();
         NonNull::new(unsafe {
             ld_reader_create(

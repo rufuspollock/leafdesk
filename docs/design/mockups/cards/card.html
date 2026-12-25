@@ -1,0 +1,53 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Literata;src:url(../../../../assets/fonts/Literata-Regular.ttf)}
+@font-face{font-family:Literata;font-style:italic;src:url(../../../../assets/fonts/Literata-Italic.ttf)}
+@font-face{font-family:Literata;font-weight:500;src:url(../../../../assets/fonts/Literata-Medium.ttf)}
+@font-face{font-family:"Source Sans 3";src:url(../../../../assets/fonts/SourceSans3-Regular.ttf)}
+@font-face{font-family:"Source Sans 3";font-weight:500;src:url(../../../../assets/fonts/SourceSans3-Medium.ttf)}
+@font-face{font-family:"Source Sans 3";font-style:italic;src:url(../../../../assets/fonts/SourceSans3-It.ttf)}
+:root{--paper:#fbfbf8;--print:#16171a;--quiet:#63656b;--faint:#808288;--rule:#e2e1da;--ink:#1f3fa8}
+*{margin:0;box-sizing:border-box}
+html,body{width:1200px;height:630px;background:var(--paper);color:var(--print);overflow:hidden}
+.card{position:relative;width:1200px;height:630px;padding:72px 88px;display:flex;flex-direction:column}
+blockquote{font-family:Literata;font-size:40px;line-height:1.38;letter-spacing:-.005em}
+.src{font-family:"Source Sans 3";font-size:22px;line-height:1.35;color:var(--quiet)}
+.src i{font-family:Literata;font-style:italic;color:var(--print);font-size:23px}
+.note{font-family:Literata;font-size:24px;line-height:1.45}
+.mark{position:absolute;display:flex;align-items:center;gap:9px;font-family:"Source Sans 3";font-size:18px;color:var(--faint)}
+.mark svg{width:20px;height:26px}
+/* A: Page - left aligned, blue margin rule on the left edge */
+.A{padding-left:128px}
+.A::before{content:"";position:absolute;left:88px;top:72px;bottom:72px;width:3px;background:var(--ink)}
+.A .body{margin:auto 0;padding-bottom:24px}.A blockquote{text-indent:-.42em}
+.A .note{margin-top:36px;font-size:28px;line-height:1.42;max-width:900px;color:var(--print)}.A.blue .note{color:var(--ink)}
+.A .src{font-size:24px;color:#55575c}.A .src i{font-size:25px}
+.A .mark{right:88px;bottom:70px;font-size:22px;color:#55575c}.A .mark svg{width:22px;height:29px}
+/* B: Margin - quote in the column, comment in the margin as a note */
+.B{flex-direction:row;gap:56px}
+.B .main{flex:1;display:flex;flex-direction:column}
+.B .side{width:270px;border-left:1px solid var(--rule);padding-left:28px;display:flex;flex-direction:column}
+.B .note{font-size:22px;line-height:1.45}
+.B .src{margin-top:auto}
+.B .mark{position:static;margin-top:auto}
+.B.solo .side{border:0}
+/* C: Title page - centred, generous, small caps-free */
+.C{align-items:center;text-align:center;justify-content:center;padding:56px 150px 80px}
+.C .q{font-family:Literata;font-size:120px;line-height:.6;color:var(--ink);height:56px}
+.C blockquote{font-size:38px}
+.C .rule{flex-shrink:0;width:48px;height:2px;background:var(--ink);margin:34px auto 26px}
+.C .note{color:var(--quiet);font-style:italic;margin-bottom:26px;font-size:23px}
+.C .mark{right:88px;bottom:44px}
+</style></head><body><div id="c"></div><script>
+const p=new URLSearchParams(location.search), d=p.get('d'), withNote=p.get('n')==='1';
+const Q=p.get('s')?'“Books are the treasured wealth of the world and the fit inheritance of generations and nations.”':'“I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.”';
+const N=p.get('s')?'Thoreau, who owned almost nothing, still counted books as wealth.':'The case for reading slowly, too: not to get through a book, but to learn what it has to teach.';
+const S=p.get('s')?'<i>Walden</i> &nbsp;·&nbsp; Henry David Thoreau &nbsp;·&nbsp; 1854':'<i>Walden</i> &nbsp;·&nbsp; Henry David Thoreau &nbsp;·&nbsp; 1854';
+const M='<div class="mark"><svg viewBox="262 182 500 660"><rect x="284" y="204" width="456" height="616" rx="16" fill="none" stroke="#16171a" stroke-width="64"/><line x1="600" y1="182" x2="600" y2="842" stroke="#1f3fa8" stroke-width="64"/></svg>LeafDesk</div>';
+const n=withNote?'<p class="note">'+N+'</p>':'';
+let h;
+if(d==='A') h='<div class="card A'+(p.get('b')?' blue':'')+'"><div class="body"><blockquote>'+Q+'</blockquote>'+n+'</div><p class="src">'+S+'</p>'+M+'</div>';
+if(d==='B') h='<div class="card B'+(withNote?'':' solo')+'"><div class="main"><blockquote>'+Q+'</blockquote><p class="src">'+S+'</p></div><div class="side">'+n+M+'</div></div>';
+if(d==='C') h='<div class="card C"><div class="q">“</div><blockquote>'+Q.replace(/[“”]/g,'')+'</blockquote><div class="rule"></div>'+n+'<p class="src">'+S+'</p>'+M+'</div>';
+document.getElementById('c').innerHTML=h;
+</script></body></html>
+<script>if(p.get('s')){const b=document.querySelector('blockquote');b.style.fontSize='54px';b.style.lineHeight='1.25'}</script>

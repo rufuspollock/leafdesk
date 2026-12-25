@@ -120,6 +120,14 @@ enum Message {
         #[serde(default)]
         note: Option<String>,
     },
+    /// A quote card the page drew, as base64 PNG: copy it, or with `save` ask where to save it.
+    Card {
+        png: String,
+        #[serde(default)]
+        save: bool,
+        #[serde(default)]
+        name: String,
+    },
     CopySource {
         #[serde(default)]
         note: Option<String>,
@@ -397,6 +405,37 @@ impl Reader {
     }
     /// Puts a note, a selection or the book's notes on the clipboard with their source, as
     /// rich text and as Markdown, and says what was copied.
+    /// Copy a quote card to the clipboard, or save it where the reader chooses.
+    fn card(&mut self, png: String, save: bool, name: String, cx: &mut Context<Self>) {
+        use base64::Engine as _;
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(png) else {
+            return;
+        };
+        if !save {
+            cx.write_to_clipboard(ClipboardItem::new_image(&gpui::Image::from_bytes(
+                gpui::ImageFormat::Png,
+                bytes,
+            )));
+            return self.eval("status", json!("Card copied"));
+        }
+        let folder = dirs::desktop_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(std::env::temp_dir);
+        let name = if name.trim().is_empty() { "Quote.png".to_owned() } else { name };
+        let chosen = cx.prompt_for_new_path(&folder, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let said = match std::fs::write(&path, &bytes) {
+                Ok(()) => "Card saved".to_owned(),
+                Err(e) => format!("Could not save the card: {e}"),
+            };
+            let _ = this.update(cx, |reader, _| reader.eval("status", json!(said)));
+        })
+        .detach();
+    }
+
     fn copy_source(
         &mut self,
         note: Option<String>,
@@ -584,6 +623,7 @@ impl Reader {
                 exact,
                 chapter,
             } => self.copy_source(note, exact, chapter, cx),
+            Message::Card { png, save, name } => self.card(png, save, name, cx),
             Message::ShareLink { note } => self.share_link(note, cx),
             Message::Unshare { note } => self.unshare(note, cx),
             Message::CopyLink { note } => {
@@ -612,7 +652,8 @@ impl Reader {
                 );
                 let copy = crate::store::shared_record(&self.book).is_some();
                 let (saved_line, saved_where) = self.saved_to();
-                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"copy":copy,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where}));
+                let source = crate::share::Source::of(&self.book);
+                self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"copy":copy,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where,"book":{"title":source.title,"authors":source.authors}}));
                 self.send_shares();
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);

@@ -101,6 +101,12 @@
   }
   // Pages on the shares site: link by note id, the book's own page under "".
   let shared = {};
+  // The book's title and authors, for quote cards; and whether a card carries the LeafDesk mark.
+  let book = {},
+    cardMark = true;
+  try {
+    cardMark = localStorage.getItem("leafdesk.cardMark") !== "0";
+  } catch {}
 
   // ---- where a passage is: offsets into the chapter's text ----
   function indexText(part) {
@@ -1634,6 +1640,51 @@
         hideTools();
         break;
       }
+      case "card": {
+        // The card's own choices take the place of the note's, for the same note.
+        const id = marked;
+        const box = tools.getBoundingClientRect();
+        showTools(
+          [
+            ["cardcopy", "Copy card"],
+            ["cardsave", "Save card…"],
+            ["cardmark", cardMark ? "✓ LeafDesk mark" : "LeafDesk mark"],
+          ],
+          { left: box.left, top: box.bottom + 8, bottom: box.top - 8 },
+        );
+        marked = id;
+        break;
+      }
+      case "cardmark": {
+        cardMark = !cardMark;
+        try {
+          localStorage.setItem("leafdesk.cardMark", cardMark ? "1" : "0");
+        } catch {}
+        const id = marked;
+        command("card");
+        marked = id;
+        break;
+      }
+      case "cardcopy":
+      case "cardsave": {
+        const note = notes.find((n) => n.id === marked);
+        hideTools();
+        if (!note || !window.leafdeskCard) break;
+        const save = name === "cardsave";
+        window.leafdeskCard
+          .png({
+            quote: note.exact,
+            comment: note.body,
+            title: book.title || "",
+            authors: book.authors || "",
+            mark: cardMark,
+          })
+          .then((png) => {
+            const stem = (book.title || "Quote").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60).trim();
+            post({ action: "card", png, save, name: `${stem || "Quote"} quote.png` });
+          });
+        break;
+      }
       case "sharelink":
       case "copylink":
       case "unshare":
@@ -1740,6 +1791,7 @@
             ["remove", "Remove", "⌫"],
             ["copy", "Copy"],
             ["copysource", "Copy with source"],
+            ["card", "Card"],
             ...(shared[id]
               ? [
                   ["copylink", "Copy link"],
@@ -1954,6 +2006,7 @@
       continued = data.continued || [];
       contents = data.contents || [];
       notes = data.notes;
+      book = data.book || {};
       copy = !!data.copy;
       savedLine = data.savedLine || "";
       savedWhere = data.savedWhere || "";

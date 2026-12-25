@@ -22,7 +22,7 @@ fn configure<'a>(
     #[cfg(target_os = "linux")]
     let bridge = format!(
         "document.addEventListener('DOMContentLoaded',()=>{{ {} }},{{once:true}})",
-        include_str!("page.js")
+        concat!(include_str!("card.js"), "\n", include_str!("page.js"))
     );
     let drop_tx = tx.clone();
     #[cfg(target_os = "linux")]
