@@ -828,6 +828,7 @@
         ["highlight", "Highlight", "H"],
         ["annotate", "Note", "N"],
         ["copy", "Copy", "⌘C"],
+        ["copysource", "Copy with source"],
       ],
       getSelection().getRangeAt(0).getBoundingClientRect(),
     );
@@ -905,9 +906,15 @@
   function updateList() {
     const list = $("notesList");
     if (list.hidden) return;
-    list.replaceChildren(
-      element("h2", "Highlights & Notes"),
-    );
+    const head = element("div", undefined, "head");
+    head.append(element("h2", "Highlights & Notes"));
+    if (notes.length) {
+      const copyAll = element("button", "Copy with source", "copyall");
+      copyAll.title = "Copy every note on this book, with the book's details and a link to get it";
+      copyAll.onclick = () => post({ action: "copysource" });
+      head.append(copyAll);
+    }
+    list.replaceChildren(head);
     if (!notes.length)
       list.append(
         element("p", "Select a passage, then press H to highlight it or N to write beside it.", "empty"),
@@ -1553,6 +1560,17 @@
         hideTools();
         break;
       }
+      case "copysource": {
+        if (marked) post({ action: "copysource", note: marked });
+        else {
+          const range = getSelection().rangeCount ? getSelection().getRangeAt(0) : null;
+          const words = range && !range.collapsed ? plainText(range) : "";
+          const at = range && partOf(range.startContainer);
+          if (words) post({ action: "copysource", exact: words, chapter: at ? at.index : chapter });
+        }
+        hideTools();
+        break;
+      }
       case "annotate":
         if (marked) return beginEdit(marked);
         if (selection || anchorSelection()) {
@@ -1652,6 +1670,7 @@
             ["annotate", note?.body ? "Edit note" : "Note", "N"],
             ["remove", "Remove", "⌫"],
             ["copy", "Copy"],
+            ["copysource", "Copy with source"],
           ],
           { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 },
         );

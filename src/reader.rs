@@ -103,6 +103,16 @@ enum Message {
     Copy {
         text: String,
     },
+    /// Copy a note (by id), a selection (its words and chapter), or with neither every note
+    /// on the book, with its source, as a formatted quote.
+    CopySource {
+        #[serde(default)]
+        note: Option<String>,
+        #[serde(default)]
+        exact: Option<String>,
+        #[serde(default)]
+        chapter: Option<usize>,
+    },
     Find,
     Activity,
     Themes,
@@ -348,6 +358,52 @@ impl Reader {
         };
         (format!("Saved to {name}, {place}"), crate::ui::tilde(&path))
     }
+    /// Puts a note, a selection or the book's notes on the clipboard with their source, as
+    /// rich text and as Markdown, and says what was copied.
+    fn copy_source(
+        &mut self,
+        note: Option<String>,
+        exact: Option<String>,
+        chapter: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::share;
+        let notes = self.state.as_ref().map_or(&[][..], |s| s.notes.as_slice());
+        let source = share::Source::of(&self.book);
+        let (shared, said) = if let Some(exact) = exact.filter(|e| !e.trim().is_empty()) {
+            let quote = share::passage(&self.book, &exact, chapter.unwrap_or(self.chapter));
+            (
+                share::note(&source, &quote),
+                "Copied with its source".to_owned(),
+            )
+        } else if let Some(id) = note {
+            let quotes = share::in_book_order(&self.book, notes);
+            let Some(quote) = quotes.iter().find(|q| q.id == id) else {
+                return;
+            };
+            (
+                share::note(&source, quote),
+                "Copied with its source".to_owned(),
+            )
+        } else {
+            let quotes = share::in_book_order(&self.book, notes);
+            if quotes.is_empty() {
+                return;
+            }
+            let shared = share::notes(&source, &quotes);
+            let said = match shared.count {
+                1 => "Copied 1 note with its source".to_owned(),
+                n => format!("Copied {n} notes with their source"),
+            };
+            (shared, said)
+        };
+        #[cfg(target_os = "macos")]
+        native::copy_rich(&shared.html, &shared.markdown);
+        #[cfg(not(target_os = "macos"))]
+        cx.write_to_clipboard(ClipboardItem::new_string(shared.markdown));
+        let _ = cx;
+        self.eval("status", json!(said));
+    }
     fn save_position(&mut self) {
         if let Some(state) = self.state.as_mut() {
             state.position.chapter = self.chapter;
@@ -375,6 +431,11 @@ impl Reader {
             Message::Find => cx.emit(ReaderEvent::Find),
             Message::Look { theme } => cx.emit(ReaderEvent::Look { theme }),
             Message::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            Message::CopySource {
+                note,
+                exact,
+                chapter,
+            } => self.copy_source(note, exact, chapter, cx),
             Message::Activity => self.stir(cx),
             Message::Themes => cx.open_with_system(&crate::data_dir().join("themes")),
             Message::Ready => {

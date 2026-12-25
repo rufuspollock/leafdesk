@@ -20,6 +20,16 @@ unsafe extern "C" {
     fn ld_reader_focus(view: *mut c_void);
     fn ld_reader_eval(view: *mut c_void, js: *const c_char);
     fn ld_reader_destroy(view: *mut c_void);
+    fn ld_clipboard_rich(html: *const c_char, plain: *const c_char);
+}
+
+/// Puts a formatted copy on the clipboard: HTML and RTF for rich text fields, Markdown for
+/// plain ones.
+pub(super) fn copy_rich(html: &str, plain: &str) {
+    let (Ok(html), Ok(plain)) = (CString::new(html), CString::new(plain)) else {
+        return;
+    };
+    unsafe { ld_clipboard_rich(html.as_ptr(), plain.as_ptr()) }
 }
 extern "C" fn receive(ctx: *mut c_void, message: *const c_char) {
     // All notifications arrive on the UI thread, but are queued to avoid reentering GPUI.

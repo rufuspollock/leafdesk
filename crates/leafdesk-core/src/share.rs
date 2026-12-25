@@ -169,31 +169,58 @@ pub fn quotes(book: &Book) -> Result<Vec<Quote>> {
         // A book whose notes are still in an older file.
         _ => (crate::store::State::load(book)?.notes, None),
     };
+    let mut quotes = in_book_order(book, &notes);
+    if let Some(doc) = doc {
+        for quote in &mut quotes {
+            if let Some(tag) = doc.tag(&quote.id) {
+                quote.tag = tag.to_owned();
+            }
+        }
+    }
+    Ok(quotes)
+}
+
+/// Notes as shares show them, in book order. Their tags are their ids until the notes page
+/// gives them block ids (see `quotes`).
+pub fn in_book_order(book: &Book, notes: &[crate::store::Note]) -> Vec<Quote> {
     let chapter_index = |id: &str| book.chapters.iter().position(|c| c.id == id);
     let mut quotes: Vec<(usize, usize, Quote)> = notes
-        .into_iter()
+        .iter()
         .map(|note| {
             let index = chapter_index(&note.chapter);
-            let place = index.map_or(String::new(), |i| place(&book.chapters[i].title, i));
-            let tag = doc
-                .as_ref()
-                .and_then(|d| d.tag(&note.id))
-                .map_or_else(|| note.id.clone(), str::to_owned);
             (
                 index.unwrap_or(usize::MAX),
                 note.start,
                 Quote {
-                    tag,
-                    id: note.id,
-                    exact: note.exact,
-                    body: note.body,
-                    place,
+                    tag: note.id.clone(),
+                    id: note.id.clone(),
+                    exact: note.exact.clone(),
+                    body: note.body.clone(),
+                    place: index.map_or(String::new(), |i| place_in(book, i)),
                 },
             )
         })
         .collect();
     quotes.sort_by_key(|(chapter, start, _)| (*chapter, *start));
-    Ok(quotes.into_iter().map(|(_, _, q)| q).collect())
+    quotes.into_iter().map(|(_, _, q)| q).collect()
+}
+
+/// A passage that is not a note, such as a selection: its words and where it is.
+pub fn passage(book: &Book, exact: &str, chapter: usize) -> Quote {
+    Quote {
+        exact: exact.to_owned(),
+        place: if chapter < book.chapters.len() {
+            place_in(book, chapter)
+        } else {
+            String::new()
+        },
+        ..Quote::default()
+    }
+}
+
+/// Where chapter `index` is, as a source line says it.
+pub fn place_in(book: &Book, index: usize) -> String {
+    place(&book.chapters[index].title, index)
 }
 
 /// The note named by its block id or its id (the end of it will do).

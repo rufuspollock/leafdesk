@@ -727,8 +727,21 @@ body.narrow #notesList {
   text-align: center;
   color: var(--quiet);
   margin: 0;
+}
+#notesList .head {
   padding-bottom: 6px;
   border-bottom: 1px solid var(--rule);
+  text-align: center;
+}
+#notesList .copyall {
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--quiet);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+#notesList .copyall:hover {
+  color: var(--print);
 }
 #notesList .where {
   font-size: calc(12px * var(--ui-scale));

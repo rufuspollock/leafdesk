@@ -161,3 +161,25 @@ void ld_reader_destroy(void *view) {
     [host.web removeFromSuperview];
     host.web = nil;
 }
+
+// A formatted copy: HTML for browsers (Substack, Gmail), RTF for Mac apps (Mail, Notes, Pages),
+// and plain Markdown for everything else.
+void ld_clipboard_rich(const char *html, const char *plain) {
+    NSString *markup = [NSString stringWithUTF8String:html];
+    NSString *text = [NSString stringWithUTF8String:plain];
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    [board setString:markup forType:NSPasteboardTypeHTML];
+    NSString *page = [NSString stringWithFormat:
+        @"<html><head><meta charset=\"utf-8\"><style>body{font-family:-apple-system,Helvetica;font-size:13px}"
+        "blockquote{margin:0 0 12px 24px;font-style:italic}</style></head><body>%@</body></html>", markup];
+    NSAttributedString *styled = [[NSAttributedString alloc]
+        initWithHTML:[page dataUsingEncoding:NSUTF8StringEncoding]
+        documentAttributes:nil];
+    if (styled) {
+        NSData *rtf = [styled RTFFromRange:NSMakeRange(0, styled.length)
+            documentAttributes:@{NSDocumentTypeDocumentAttribute: NSRTFTextDocumentType}];
+        if (rtf) [board setData:rtf forType:NSPasteboardTypeRTF];
+    }
+    [board setString:text forType:NSPasteboardTypeString];
+}
