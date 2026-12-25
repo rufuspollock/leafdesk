@@ -7,7 +7,7 @@ for doc in vision story product; do
   case "$doc" in
     vision) source=VISION.md; title="Vision";;
     story) source=STORY.md; title="Story";;
-    product) source=PRODUCT.md; title="Prototype guide";;
+    product) source=PRODUCT.md; title="Guide";;
   esac
   {
     printf '%s\n' '---' "title: $title" 'layout: plain' 'showToc: false' '---' '' '<article class="leaf-guide">'

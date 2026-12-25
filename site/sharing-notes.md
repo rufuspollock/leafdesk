@@ -58,3 +58,5 @@ In the US, fair use is weighed case by case, and the Copyright Office says there
 My own reading: a few quotes with your comments on them are much easier to defend than a long dump of highlights with nothing added. And every quote should carry its source.
 
 If you share notes from your reading some other way, or I have got one of these tools wrong, I would like to hear.
+
+<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next in Writing</span><br><a href="/one-column-is-enough">One column is enough</a></p></div>

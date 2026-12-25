@@ -1,93 +1,87 @@
 ---
-title: "LeafDesk — Read and annotate your books where they already live"
-description: "A light, beautiful reader for the books and papers you own. Read and annotate them where they sit on disk, with every note kept as Markdown beside the book. Free and open source."
+title: "LeafDesk: write in the margin, keep the notes"
+description: "A Mac reader for EPUB and PDF. Highlight a line, write beside it, and your notes are saved as Markdown you can open in Obsidian. Free and open source."
 layout: plain
 showToc: false
 image: /reader.jpg
 ---
 
 <div class="ld-home">
+<section class="ld-wrap ld-top">
+<h1><span>Write in the margin.</span> <span>Keep the notes.</span></h1>
+<div>
+<p>LeafDesk is a Mac reader for EPUB and PDF. Highlight a line, write beside it, and your notes are saved as Markdown you can open in Obsidian.</p>
+<p><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a></p>
+<p class="ld-quiet">Free and <a href="https://github.com/rufuspollock/leafdesk">open source</a>. An early alpha, for Macs with Apple silicon.</p>
+</div>
+</section>
 <div class="ld-wrap">
-<section class="ld-hero">
-<h1>Read and annotate your books, where they already live.</h1>
-<p>LeafDesk is a light, beautiful reader for the books and papers you own. Open them where they sit on disk, mark what matters, and every note you make is kept as Markdown beside the book.</p>
-<div class="ld-cta"><a class="ld-btn" href="#download">Download for Mac</a><a href="/vision">Read the vision</a></div>
-<p class="ld-state">Free and <a href="https://github.com/rufuspollock/leafdesk">open source</a>. An early alpha, built to replace Zotero and Apple Books.</p>
-</section>
-<div class="ld-win" role="img" aria-label="The LeafDesk reading page: a chapter of Walden with one sentence highlighted and a note in the margin beside it.">
-<div class="ld-lights"><i></i><i></i><i></i></div>
-<div class="ld-rtop"><span>‹ Library</span><b>Walden · Reading</b><span><span>Contents</span><span>Aa</span><span>Notes 7</span></span></div>
-<div class="ld-pagegrid">
-<div class="ld-col">
-<h3>Reading</h3>
-<div class="ld-chap">Chapter 3 of 18</div>
-<p>To read well, that is, to read true books in a true spirit, is a noble exercise, and one that will task the reader more than any exercise which the customs of the day esteem. It requires a training such as the athletes underwent, the steady intention almost of the whole life to this object. <mark>Books must be read as deliberately and reservedly as they were written.</mark></p>
-<p>It is not enough even to be able to speak the language of that nation by which they are written, for there is a memorable interval between the spoken and the written language, the language heard and the language read.</p>
-</div>
-<div class="ld-margin"><div class="ld-hand">Deliberately: the same word he gives for why he went to the woods.</div></div>
+<div class="ld-win">
+<img class="ld-wide" src="/assets/home/walden.jpg" alt="A page of Walden in LeafDesk: two highlighted passages, each with a note in the margin level with its line">
+<img class="ld-narrow" src="/assets/home/walden-narrow.jpg" loading="lazy" alt="Walden in a narrow LeafDesk window: a highlighted passage with its note folded in underneath">
 </div>
 </div>
-<section class="ld-sec">
+<section class="ld-wrap ld-notes">
 <div>
-<h2>Point it at a folder. Nothing moves.</h2>
-<p>LeafDesk finds the EPUBs, PDFs and Markdown books in the folders you name, works out what they are, and leaves every file where it was. No import, no copy, no new place to keep things.</p>
-<p class="ld-aside">A book you drop on the window with no home goes to one plain folder that you can open in Finder.</p>
+<h2>Your notes are a page of their own</h2>
+<p>Each book gets a notes page: the lines you marked, with your thoughts under them. It is a plain Markdown file, so Obsidian, Git or any editor can open it.</p>
+<p>If LeafDesk disappeared tomorrow, your books and notes would still be there.</p>
 </div>
-<div class="ld-card"><pre class="ld-tree">~/library/                          <span>214 books</span>
-  ostrom-governing-the-commons.epub
-  scott-seeing-like-a-state.epub
-  thoreau-walden/                   <span>a Markdown book</span>
-    01-economy.md
-    03-reading.md
-    <b>leafdesk-notes.md</b>               <span>your notes</span>
-~/Documents/papers/                 <span>83 papers</span>
-~/Zotero/storage/                   <span>975 items</span></pre></div>
+<div class="ld-sheet">
+<h3>Notes on Walden</h3>
+<blockquote>I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.</blockquote>
+<p>The whole book in one sentence. He is not against having things. He is against things getting in the way.</p>
+<blockquote>Our life is frittered away by detail.</blockquote>
+<p>A reader could take this as a rule for software.</p>
+</div>
 </section>
-<section class="ld-sec">
+<section class="ld-wrap ld-two">
 <div>
-<h2>Your notes are a text file beside the book.</h2>
-<p>Highlight a passage and write in the margin. The note is saved as Markdown, next to the book it belongs to. Open it in Obsidian, search it with any tool, keep it in Git.</p>
-<p class="ld-aside">If LeafDesk disappeared tomorrow, you would lose nothing.</p>
+<h2>Sync your Apple Books highlights</h2>
+<p>Keep reading in Apple Books on your phone. Run the sync whenever you like, and LeafDesk brings across the highlights and notes you have made since last time. Nothing in Apple Books changes.</p>
+<p class="ld-quiet">A book bought in Apple’s store is locked, so its highlights come across but the book does not.</p>
 </div>
-<div class="ld-card"><div class="ld-pair">
-<div><h3>In LeafDesk</h3><div class="ld-bookp"><mark>Books must be read as deliberately and reservedly as they were written.</mark><div class="ld-hand">Deliberately: the same word he gives for why he went to the woods.</div></div></div>
-<div><h3>thoreau-walden/leafdesk-notes.md</h3><pre class="ld-md"><i># Notes on Walden
-
-&lt;!-- leafdesk:note {"chapter":"03-reading.md", …} --&gt;</i>
-&gt; Books must be read as deliberately and reservedly as they were written.
-
-Deliberately: the same word he gives for why he went to the woods.</pre></div>
-</div></div>
-</section>
-<section class="ld-sec">
 <div>
-<h2>Bring Zotero with you.</h2>
-<p>One step brings across your items, files, collections and annotations, and ends with a count you can check against Zotero's own. Zotero itself is left untouched until you decide to close it.</p>
-<p class="ld-aside">Tried on a real library into a test folder so far. The numbers here are an example.</p>
+<h2>Bring your Zotero library</h2>
+<p>Items, files, collections, highlights and notes come across together. On my own library that was 3,776 items and 402 collections, and all of them arrived. Zotero itself is left as it was.</p>
+<p class="ld-quiet">Let Zotero download its files to your Mac first.</p>
 </div>
-<div class="ld-card"><div class="ld-rec">
-<b>987</b><span>of 987 items</span>
-<b>1,142</b><span>of 1,142 files</span>
-<b>38</b><span>of 38 collections</span>
-<b>2,310</b><span>of 2,310 highlights and notes, now Markdown</span>
-</div></div>
 </section>
-<section class="ld-stand">
-<h2>Where it stands</h2>
-<div><h3>Works today, on a Mac</h3><ul><li>Opens EPUB, PDF and Markdown books in place</li><li>Highlights and margin notes saved as Markdown beside the book</li><li>Finds a book by title or author</li><li>Adds a paper from a file or a DOI</li></ul></div>
-<div><h3>Not yet</h3><ul><li>Importing a whole Zotero library in one go (tried on a test copy so far)</li><li>Finding every book on the machine and spotting duplicates</li></ul></div>
+<section class="ld-wrap ld-live">
+<h2>Where things live</h2>
+<dl>
+<dt>Books in folders you already have</dt>
+<dd>They stay where they are, and your notes are saved beside them.</dd>
+<dt>Books you add to LeafDesk</dt>
+<dd>They go in one library folder, with all their notes together, ready to keep in Git.</dd>
+</dl>
 </section>
-<section class="ld-build" id="download">
+<section class="ld-wrap ld-two ld-small">
+<div>
+<h2>Two settings</h2>
+<p>The Aa panel in a book has two: the size of the type, and the <a href="/themes">theme</a>.</p>
+<img src="/assets/home/aa.jpg" loading="lazy" alt="The Aa panel: type size, and four themes called Margin, Mono, Tufte and Warm">
+</div>
+<div>
+<h2>Who makes it</h2>
+<p>I am Rufus Pollock. I wanted my notes to be files I own, and I could never get my highlights out of Apple Books. So I am building the reader I want, in the open.</p>
+<p><a href="/story">Read the story</a></p>
+</div>
+</section>
+<section class="ld-get" id="download">
+<div class="ld-wrap">
 <div>
 <h2>Download for Mac</h2>
-<p>LeafDesk is free and open source, under the Apache 2.0 licence: <a href="https://github.com/rufuspollock/leafdesk">the code is on GitHub</a>. It is an early alpha for Macs with Apple silicon. <a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download it from the releases page</a>, open the disk image and drag LeafDesk to Applications.</p>
-<p class="ld-aside">It is not yet notarised by Apple, so the first time you open it macOS will stop it. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway. A Linux build is on the same page. To build it yourself instead, install Rust and the Xcode command line tools and run the lines beside this.</p>
-<div class="ld-links"><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a><a href="https://github.com/rufuspollock/leafdesk">Source on GitHub</a><a href="/roadmap">Roadmap</a><a href="/product">Product guide</a></div>
+<p>Apple has not yet checked this app, so macOS will stop it the first time. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
+<p class="ld-quiet">Needs a Mac with Apple silicon and macOS 15 or later. Opens books without copy protection. No iPhone app yet. A Linux build is on the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">same page</a>, and the <a href="https://github.com/rufuspollock/leafdesk">source</a> is on GitHub.</p>
 </div>
-<pre><code>git clone git@github.com:rufuspollock/leafdesk.git
-cd leafdesk
-./scripts/package-macos.sh
-open dist/Leafdesk.app</code></pre>
+<p><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a></p>
+</div>
 </section>
-</div>
+<section class="ld-wrap ld-list">
+<h2>Writing</h2>
+<a href="/whats-out-there"><b>What’s out there for reading and keeping books and papers</b><span>A tour of the apps, from Zotero to Apple Books to Readest.</span></a>
+<a href="/one-column-is-enough"><b>One column is enough</b><span>Two-column pages, built one evening and taken out the same evening.</span></a>
+<a href="/sharing-notes"><b>Can you share your notes on a book?</b><span>What Kindle, Readwise and the rest let you send to a friend.</span></a>
+</section>
 </div>

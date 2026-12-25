@@ -1,6 +1,6 @@
 {
   "siteName": "LeafDesk",
-  "description": "A light, beautiful reader for the books and papers you own, read and annotated where they already live.",
+  "description": "A Mac reader for the books and papers you own. Write in the margin, and keep your notes as Markdown.",
   "logo": "/icon.svg",
   "favicon": "/icon.svg",
   "image": "/reader.jpg",
@@ -8,28 +8,24 @@
     "title": "LeafDesk",
     "links": [
       {
-        "name": "Vision",
-        "href": "/vision"
-      },
-      {
-        "name": "Story",
-        "href": "/story"
-      },
-      {
-        "name": "Roadmap",
-        "href": "/roadmap"
+        "name": "Guide",
+        "href": "/product"
       },
       {
         "name": "Themes",
         "href": "/themes"
       },
       {
-        "name": "Product guide",
-        "href": "/product"
+        "name": "Writing",
+        "href": "/writing"
+      },
+      {
+        "name": "Story",
+        "href": "/story"
       }
     ],
     "cta": {
-      "name": "Download for Mac",
+      "name": "Download",
       "href": "/#download"
     }
   },

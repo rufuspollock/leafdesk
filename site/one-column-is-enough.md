@@ -44,3 +44,5 @@ What we kept.
 An EPUB has one layout. It scrolls from the first page to the last without stopping between chapters, and your notes sit in the margin. Only in a narrow window, where there is no room for a margin, do they fold in under the paragraph. If you read without writing much, you may miss the two columns.
 
 Our watchword is simplicity. This time it cost something I liked. Thoreau says it on the same page, three times over: "Simplicity, simplicity, simplicity!"
+
+<div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next in Writing</span><br><a href="/whats-out-there">What’s out there for reading and keeping books and papers</a></p></div>

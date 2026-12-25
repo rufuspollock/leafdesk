@@ -1,5 +1,5 @@
 ---
-title: Product guide
+title: Guide
 layout: plain
 showToc: false
 ---
