@@ -324,7 +324,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                 use crate::share::site;
                 let library = library::capture::vault_root()?;
                 if dry {
-                    let (folder, entry, pages) = site::prepare(
+                    let (folder, this, pages) = site::prepare(
                         &library,
                         &site,
                         &site::Book::of(&book),
@@ -337,11 +337,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                         folder.display()
                     )?;
                     for page in pages {
-                        let mark = if page == entry.page {
-                            "  (this share)"
-                        } else {
-                            ""
-                        };
+                        let mark = if page == this { "  (this share)" } else { "" };
                         writeln!(output, "  {page}{mark}")?;
                     }
                     writeln!(output, "  robots.txt, config.json, custom.css, index.md")?;

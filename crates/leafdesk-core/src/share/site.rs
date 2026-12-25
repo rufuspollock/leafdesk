@@ -30,8 +30,6 @@ pub fn site_name() -> String {
 const HOME: &str = "https://leafdesk.app";
 /// The pages the app writes, and the files it alone owns in the site's folder.
 const PAGE_FOLDERS: [&str; 2] = ["n", "b"];
-/// The pages last sent to the site, so a sync that would drop one without an Unshare is refused.
-const SENT: &str = ".leafdesk-sent.json";
 
 /// A page put on the site.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,12 +103,54 @@ pub fn events(library: &Path) -> Result<Vec<Event>> {
 /// Adds an event to the end of the list.
 pub fn record(library: &Path, event: &Event) -> Result<()> {
     std::fs::create_dir_all(library)?;
+    merge_by_union(library)?;
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(library.join(LIST))?;
     writeln!(file, "{}", serde_json::to_string(event)?)?;
     Ok(())
+}
+
+/// Tells Git to keep both sides' lines when two Macs added shares, as it does for notes.
+fn merge_by_union(library: &Path) -> Result<()> {
+    if !library.join(".git").exists() {
+        return Ok(());
+    }
+    let file = library.join(".gitattributes");
+    let existing = std::fs::read_to_string(&file).unwrap_or_default();
+    if existing
+        .lines()
+        .any(|l| l.split_whitespace().next() == Some(LIST))
+    {
+        return Ok(());
+    }
+    let mut text = existing;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&format!(
+        "# Leafdesk: shares made on two devices merge without a conflict.\n{LIST} merge=union\n"
+    ));
+    std::fs::write(file, text)?;
+    Ok(())
+}
+
+/// A moment for a new event on `page`: now, or just after the page's newest event if this
+/// Mac's clock is behind, so the new event always wins.
+fn moment(events: &[Event], page: &str) -> u64 {
+    let newest = events
+        .iter()
+        .filter(|e| e.page() == page)
+        .map(Event::at)
+        .max()
+        .unwrap_or(0);
+    now_ms().max(newest + 1)
+}
+
+/// Every page name ever used, shared now or not, so an old link never shows something else.
+fn used_pages(events: &[Event]) -> BTreeSet<String> {
+    events.iter().map(|e| e.page().to_owned()).collect()
 }
 
 /// What is on the site now, by page: for each page its newest event, kept if it is a share.
@@ -157,7 +197,7 @@ fn unshared_pages(events: &[Event]) -> BTreeSet<String> {
 }
 
 /// A new page name for a note: eight random letters and digits.
-pub fn note_page(shared: &BTreeMap<String, Shared>) -> String {
+pub fn note_page(used: &BTreeSet<String>) -> String {
     loop {
         let id: String = uuid::Uuid::new_v4()
             .simple()
@@ -167,14 +207,15 @@ pub fn note_page(shared: &BTreeMap<String, Shared>) -> String {
             .take(8)
             .collect();
         let page = format!("n/{id}.md");
-        if !shared.contains_key(&page) {
+        if !used.contains(&page) {
             return page;
         }
     }
 }
 
-/// A page name for a book: its title in lower case with hyphens, made unique.
-pub fn book_page(shared: &BTreeMap<String, Shared>, title: &str, book: &str) -> String {
+/// A page name for a book: its title in lower case with hyphens, made unique among every name
+/// used before, except this book's own.
+pub fn book_page(events: &[Event], title: &str, book: &str) -> String {
     use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
     let slug: String = title
         .nfkd()
@@ -201,10 +242,15 @@ pub fn book_page(shared: &BTreeMap<String, Shared>, title: &str, book: &str) -> 
         } else {
             format!("b/{slug}-{n}.md")
         };
-        match shared.get(&page) {
-            Some(s) if s.book != book => n += 1,
-            _ => return page,
+        // Free when no other book or note ever had this name.
+        let free = events.iter().all(|e| match e {
+            Event::Shared(s) if s.page == page => s.book == book && s.note.is_none(),
+            _ => true,
+        });
+        if free {
+            return page;
         }
+        n += 1;
     }
 }
 
@@ -238,12 +284,20 @@ const INDEX: &str = "---\ntitle: Shared notes\n---\n\nNotes on books, shared one
 /// pages the app owns are deleted; `.flowershow`, which links the folder to its site, is kept.
 /// Refuses when a page sent last time would go without an Unshare, which happens when the list
 /// lost lines, so `fl` (which deletes what the folder lacks) never takes down a page by mistake.
-pub fn build(folder: &Path, events: &[Event], extra: Option<&Shared>) -> Result<Vec<String>> {
-    let mut shared = current(events);
-    if let Some(page) = extra {
-        shared.insert(page.page.clone(), page.clone());
+pub fn build(folder: &Path, events: &[Event]) -> Result<Vec<String>> {
+    let shared = current(events);
+    for page in shared.keys() {
+        ensure!(
+            PAGE_FOLDERS
+                .iter()
+                .any(|d| page.starts_with(&format!("{d}/")))
+                && page.ends_with(".md")
+                && !page.contains("..")
+                && !page.contains('\\'),
+            "Unexpected page {page} in {LIST}, so the site was not updated."
+        );
     }
-    let sent: Vec<String> = std::fs::read(folder.join(SENT))
+    let sent: Vec<String> = std::fs::read(beside(folder, "sent.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
@@ -275,13 +329,6 @@ pub fn build(folder: &Path, events: &[Event], extra: Option<&Shared>) -> Result<
         }
     }
     for (page, share) in &shared {
-        ensure!(
-            PAGE_FOLDERS
-                .iter()
-                .any(|d| page.starts_with(&format!("{d}/")))
-                && !page.contains(".."),
-            "Unexpected page {page} in {LIST}"
-        );
         let path = folder.join(page);
         std::fs::create_dir_all(path.parent().unwrap())?;
         std::fs::write(path, &share.text)?;
@@ -296,9 +343,93 @@ pub fn build(folder: &Path, events: &[Event], extra: Option<&Shared>) -> Result<
     Ok(shared.into_keys().collect())
 }
 
+/// A file of the app's own about a site's folder, kept beside it so `fl` never sends it:
+/// `shares/<site>.sent.json`, `shares/<site>.lock`.
+fn beside(folder: &Path, what: &str) -> PathBuf {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    folder.with_file_name(format!("{name}.{what}"))
+}
+
 /// Notes what the site holds after a sync went through.
 fn remember_sent(folder: &Path, pages: &[String]) -> Result<()> {
-    std::fs::write(folder.join(SENT), serde_json::to_vec(pages)?)?;
+    std::fs::write(beside(folder, "sent.json"), serde_json::to_vec(pages)?)?;
+    Ok(())
+}
+
+/// The file in the library that carries `fl`'s link to the site (`.flowershow`) between Macs,
+/// so a second Mac updates the same site instead of trying to make a new one.
+fn link_copy(library: &Path, site: &str) -> PathBuf {
+    library.join(format!("shares.{site}.flowershow"))
+}
+
+/// Holds the site's folder for one share or unshare at a time, across windows and processes.
+struct Hold(std::fs::File);
+impl Hold {
+    fn take(folder: &Path) -> Result<Self> {
+        use fs2::FileExt;
+        std::fs::create_dir_all(folder.parent().context("No folder for shares")?)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(beside(folder, "lock"))?;
+        file.try_lock_exclusive().map_err(|_| {
+            anyhow::anyhow!("Another share is being published. Try again in a moment.")
+        })?;
+        Ok(Self(file))
+    }
+}
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
+}
+
+/// Brings in shares made on other Macs before the site is synced, since `fl` takes down
+/// whatever the folder lacks. Sharing goes ahead offline only on a Mac that has published
+/// before, whose folder already knows what the site holds.
+fn catch_up(library: &Path, folder: &Path) -> Result<()> {
+    if !library.join(".git").exists() || !crate::sync::enabled() {
+        return Ok(());
+    }
+    match crate::sync::sync(library) {
+        Ok(_) => Ok(()),
+        Err(_) if beside(folder, "sent.json").exists() => Ok(()),
+        Err(e) => Err(e.context(
+            "Couldn’t sync the library first, which this Mac needs before its first share so it \
+             cannot take down pages shared from another Mac",
+        )),
+    }
+}
+
+/// Signs-in check, lock, catching up, and the site link, before any publish.
+fn ready(library: &Path, site: &str) -> Result<(PathBuf, PathBuf, Hold)> {
+    let fl = fl()?;
+    ensure!(
+        signed_in(&fl)?.is_some(),
+        "Sign in to Flowershow first: run fl login in Terminal, then try again."
+    );
+    let folder = folder(library, site);
+    let hold = Hold::take(&folder)?;
+    catch_up(library, &folder)?;
+    std::fs::create_dir_all(&folder)?;
+    let link = folder.join(".flowershow");
+    let copy = link_copy(library, site);
+    if !link.exists() && copy.exists() {
+        std::fs::copy(&copy, &link)?;
+    }
+    Ok((fl, folder, hold))
+}
+
+/// Keeps the library's copy of the site link up to date.
+fn keep_link(library: &Path, site: &str, folder: &Path) -> Result<()> {
+    let link = folder.join(".flowershow");
+    let copy = link_copy(library, site);
+    if let Ok(bytes) = std::fs::read(&link)
+        && std::fs::read(&copy).ok().as_deref() != Some(bytes.as_slice())
+    {
+        std::fs::write(copy, bytes)?;
+    }
     Ok(())
 }
 
@@ -427,34 +558,47 @@ pub struct Done {
     pub up: bool,
 }
 
-/// Writes the site's folder as it would be with this share in it, without sending anything:
-/// the folder, the share's entry (with no link yet) and every page the folder holds.
+/// The share's entry (with no link yet), and the events with it added at the end.
+fn entry(
+    events: &[Event],
+    book: &Book,
+    rendered: &Rendered,
+    note: Option<&str>,
+) -> (Shared, Vec<Event>) {
+    let shared = current(events);
+    let page = match page_for(&shared, &book.id, note) {
+        Some(old) => old.page.clone(),
+        None if note.is_some() => note_page(&used_pages(events)),
+        None => book_page(events, &book.title, &book.id),
+    };
+    let entry = Shared {
+        at: moment(events, &page),
+        page,
+        url: String::new(),
+        book: book.id.clone(),
+        note: note.map(str::to_owned),
+        count: rendered.count,
+        text: page_text(rendered, note.is_none()),
+    };
+    let mut all = events.to_vec();
+    all.push(Event::Shared(entry.clone()));
+    (entry, all)
+}
+
+/// Writes the site's folder as it would be with this share in it, without sending anything,
+/// and gives the folder, the share's page and every page the folder holds.
 pub fn prepare(
     library: &Path,
     site: &str,
     book: &Book,
     rendered: &Rendered,
     note: Option<&str>,
-) -> Result<(PathBuf, Shared, Vec<String>)> {
+) -> Result<(PathBuf, String, Vec<String>)> {
     let events = events(library)?;
-    let shared = current(&events);
-    let page = match page_for(&shared, &book.id, note) {
-        Some(old) => old.page.clone(),
-        None if note.is_some() => note_page(&shared),
-        None => book_page(&shared, &book.title, &book.id),
-    };
-    let entry = Shared {
-        page,
-        url: String::new(),
-        at: now_ms(),
-        book: book.id.clone(),
-        note: note.map(str::to_owned),
-        count: rendered.count,
-        text: page_text(rendered, note.is_none()),
-    };
+    let (entry, all) = entry(&events, book, rendered, note);
     let folder = folder(library, site);
-    let pages = build(&folder, &events, Some(&entry))?;
-    Ok((folder, entry, pages))
+    let pages = build(&folder, &all)?;
+    Ok((folder, entry.page, pages))
 }
 
 /// Publishes a note's page (with `note`) or a book's page, or updates it if it was shared
@@ -468,48 +612,43 @@ pub fn share(
     note: Option<&str>,
 ) -> Result<Done> {
     let started = Instant::now();
-    let fl = fl()?;
-    ensure!(
-        signed_in(&fl)?.is_some(),
-        "Sign in to Flowershow first: run fl login in Terminal, then try again."
-    );
-    let (folder, mut entry, pages) = prepare(library, site, book, rendered, note)?;
-    let page = entry.page.clone();
+    let (fl, folder, _hold) = ready(library, site)?;
+    let events = events(library)?;
+    let (mut entry, all) = entry(&events, book, rendered, note);
+    let pages = build(&folder, &all)?;
     let base = publish(&fl, &folder, site)?;
     remember_sent(&folder, &pages)?;
-    entry.url = page_url(&base, &page);
+    keep_link(library, site, &folder)?;
+    entry.url = page_url(&base, &entry.page);
     // The site has it now, so the list must say so whether or not it is up yet.
     record(library, &Event::Shared(entry.clone()))?;
     let up = wait_until_up(&entry.url, Duration::from_secs(90));
     Ok(Done {
         url: entry.url,
-        page,
+        page: entry.page,
         count: entry.count,
         took: started.elapsed(),
         up,
     })
 }
 
-/// Takes down a page: records it, rebuilds the folder without it and syncs the site.
+/// Takes down a page: syncs the site without it, then records that it is gone, so a failed
+/// sync leaves it listed and Unshare can be tried again.
 pub fn unshare(library: &Path, site: &str, page: &str) -> Result<Done> {
     let started = Instant::now();
-    let fl = fl()?;
-    ensure!(
-        signed_in(&fl)?.is_some(),
-        "Sign in to Flowershow first: run fl login in Terminal, then try again."
-    );
-    record(
-        library,
-        &Event::Unshared(Unshared {
-            page: page.to_owned(),
-            at: now_ms(),
-        }),
-    )?;
+    let (fl, folder, _hold) = ready(library, site)?;
     let events = events(library)?;
-    let folder = folder(library, site);
-    let pages = build(&folder, &events, None)?;
+    let gone = Event::Unshared(Unshared {
+        page: page.to_owned(),
+        at: moment(&events, page),
+    });
+    let mut all = events;
+    all.push(gone.clone());
+    let pages = build(&folder, &all)?;
     let base = publish(&fl, &folder, site)?;
     remember_sent(&folder, &pages)?;
+    keep_link(library, site, &folder)?;
+    record(library, &gone)?;
     Ok(Done {
         url: page_url(&base, page),
         page: page.to_owned(),

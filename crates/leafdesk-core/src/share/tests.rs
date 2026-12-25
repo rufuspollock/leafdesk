@@ -326,12 +326,22 @@ mod hosting {
 
     #[test]
     fn page_names_are_short_and_unique() {
-        let now = current(&[shared("b/the-garden.md", 1, "OTHER", None)]);
-        let note = note_page(&now);
+        // Another book's page, since taken down: its name is never reused.
+        let events = vec![
+            shared("b/the-garden.md", 1, "OTHER", None),
+            unshared("b/the-garden.md", 2),
+        ];
+        let note = note_page(&Default::default());
         assert!(note.starts_with("n/") && note.ends_with(".md") && note.len() == 13);
-        assert_eq!(book_page(&now, "The Garden", "MINE"), "b/the-garden-2.md");
-        assert_eq!(book_page(&now, "The Garden", "OTHER"), "b/the-garden.md");
-        assert_eq!(book_page(&now, "Ça: 1177 B.C.!", "X"), "b/ca-1177-b-c.md");
+        assert_eq!(
+            book_page(&events, "The Garden", "MINE"),
+            "b/the-garden-2.md"
+        );
+        assert_eq!(book_page(&events, "The Garden", "OTHER"), "b/the-garden.md");
+        assert_eq!(
+            book_page(&events, "Ça: 1177 B.C.!", "X"),
+            "b/ca-1177-b-c.md"
+        );
     }
 
     #[test]
@@ -360,11 +370,9 @@ mod hosting {
             shared("n/b.md", 1, "B", Some("2")),
             unshared("n/b.md", 2),
         ];
-        let extra = match shared("b/garden.md", 3, "B", None) {
-            Event::Shared(s) => s,
-            _ => unreachable!(),
-        };
-        let pages = build(&folder, &events, Some(&extra)).unwrap();
+        let mut events = events;
+        events.push(shared("b/garden.md", 3, "B", None));
+        let pages = build(&folder, &events).unwrap();
         assert_eq!(pages, ["b/garden.md", "n/a.md"]);
         assert!(!folder.join("n/stale.md").exists());
         assert!(!folder.join("n/b.md").exists());
@@ -388,14 +396,38 @@ mod hosting {
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().join("site");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(".leafdesk-sent.json"), r#"["n/a.md","n/b.md"]"#).unwrap();
+        std::fs::write(tmp.path().join("site.sent.json"), r#"["n/a.md","n/b.md"]"#).unwrap();
         // The list lost n/b.md (another Mac's lines not merged in yet).
         let lost = vec![shared("n/a.md", 1, "B", Some("1"))];
-        let error = build(&folder, &lost, None).unwrap_err().to_string();
+        let error = build(&folder, &lost).unwrap_err().to_string();
         assert!(error.contains("n/b.md"), "{error}");
         // Taken down on purpose: fine.
         let fine = vec![shared("n/a.md", 1, "B", Some("1")), unshared("n/b.md", 2)];
-        assert_eq!(build(&folder, &fine, None).unwrap(), ["n/a.md"]);
+        assert_eq!(build(&folder, &fine).unwrap(), ["n/a.md"]);
+    }
+
+    #[test]
+    fn a_bad_page_name_in_the_list_leaves_the_folder_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("site");
+        std::fs::create_dir_all(folder.join("n")).unwrap();
+        std::fs::write(folder.join("n/keep.md"), "kept").unwrap();
+        for bad in ["n/../../x.md", "x/a.md", "n/a.txt"] {
+            assert!(build(&folder, &[shared(bad, 1, "B", None)]).is_err());
+        }
+        assert!(folder.join("n/keep.md").exists());
+    }
+
+    #[test]
+    fn shares_merge_by_union_in_a_git_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
+        std::fs::write(tmp.path().join(".gitattributes"), "*.notes.md merge=union").unwrap();
+        record(tmp.path(), &shared("n/a.md", 1, "B", Some("1"))).unwrap();
+        record(tmp.path(), &unshared("n/a.md", 2)).unwrap();
+        let rules = std::fs::read_to_string(tmp.path().join(".gitattributes")).unwrap();
+        assert_eq!(rules.matches("shares.jsonl merge=union").count(), 1);
+        assert!(rules.starts_with("*.notes.md merge=union\n"));
     }
 
     #[test]
