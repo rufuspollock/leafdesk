@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>LeafDesk site: layout directions</title>
+<meta name="claude:search" content="Three layout directions for the LeafDesk website home page, shown beside today's page on a wide screen and a phone, with one inner page layout, a proposed menu and the sites used as references. A design review page with large screenshots and links to working mockups.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9e9e5;color:#16171a;font:17px/1.55 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main{max-width:1680px;margin:0 auto;padding:40px clamp(16px,3vw,48px) 96px}
+h1{font-size:clamp(30px,3.6vw,44px);line-height:1.08;margin:0 0 12px;letter-spacing:-.02em}h2{font-size:28px;line-height:1.2;margin:72px 0 8px}h3{font-size:19px;margin:0 0 4px}
+p,li{max-width:44em}p{margin:0 0 12px}ul{margin:0;padding-left:20px}li{margin:5px 0}a{color:#1f3fa8;text-underline-offset:3px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:24px;align-items:start}.two{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.row p{font-size:15.5px;line-height:1.45}.row div{display:flex;flex-direction:column}.row .t{min-height:7.6em}
+.row img{display:block;width:100%;box-shadow:0 0 0 1px rgba(0,0,0,.14),0 8px 24px rgba(0,0,0,.1);background:#fff}
+.phones{max-width:1240px}@media(min-width:901px){.inner{grid-template-columns:3fr 3fr 1.1fr 1.1fr}}.inner h3{min-height:2.6em}
+.rec{background:#f8df72;font-size:14px;font-weight:600;padding:2px 8px;border-radius:3px;margin-left:6px}
+table{border-collapse:collapse;margin-top:16px;width:100%;max-width:900px}td,th{text-align:left;vertical-align:top;padding:9px 18px 9px 0;border-top:1px solid #c9c9c3}
+@media(max-width:900px){.row,.two,.three{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:78vw;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 28px}.row>*{scroll-snap-align:start}}
+</style></head><body><main>
+<h1>LeafDesk site: three layouts</h1>
+<p>Layout only. Typefaces and colours are today’s, as stand-ins for the look being designed separately. The three share the same words, so what you compare is the arrangement. Click a layout to open it.</p>
+<h2>Home page, wide screen</h2>
+<div class="row">
+<div><h3>Today</h3><p class="t">The app is a drawing, Zotero has a whole section, Apple Books is missing, and the sample notes file spills out of its box.</p><img src="shots/today-wide.jpg" alt="Today"></div>
+<div><h3>A. One big picture</h3><p class="t">The app fills the first screen; everything else is a few short paragraphs. Quickest to take in. The notes file is only described, never seen.</p><a href="a.html"><img src="shots/a-wide.jpg" alt="A. One big picture"></a></div>
+<div><h3>B. The margin</h3><p class="t">The site is laid out like the reading page: a column of text with notes beside it. Most its own thing, but longer, and plainer at a glance.</p><a href="b.html"><img src="shots/b-wide.jpg" alt="B. The margin"></a></div>
+<div><h3>C. Page and file<span class="rec">Recommended</span></h3><p class="t">The book page and its notes file side by side, with the same words in both. An Obsidian reader gets the point before reading a sentence.</p><a href="c.html"><img src="shots/c-wide.jpg" alt="C. The page and the file"></a></div>
+</div>
+<h2>Home page, phone</h2>
+<p>One menu button replaces today’s two menus. The picture becomes a narrow page with the note under its paragraph, large enough to read. Today, text runs off the right edge in the download section.</p>
+<div class="row phones">
+<div><h3>Today</h3><img src="shots/today-phone.jpg" alt="Today"></div><div><h3>A</h3><img src="shots/a-phone.jpg" alt="A"></div><div><h3>B</h3><img src="shots/b-phone.jpg" alt="B"></div><div><h3>C</h3><img src="shots/c-phone.jpg" alt="C"></div>
+</div>
+<h2>Inner pages</h2>
+<p>One layout for every essay, the story, the vision and the guide, whichever home page you pick. It borrows B’s margin: a column of about 75 characters, pictures at full width, asides and dates in the margin. Today essays run to around 170 characters a line, start left of the logo, and don’t match the story and vision pages.</p>
+<div class="row inner">
+<div><h3>Today</h3><img src="shots/today-essay-wide.jpg" alt="Today"></div><div><h3>Proposed</h3><a href="essay.html"><img src="shots/essay-wide.jpg" alt="Proposed"></a></div><div><h3>Today, phone</h3><img src="shots/today-essay-phone.jpg" alt="Today, phone"></div><div><h3>Proposed, phone</h3><img src="shots/essay-phone.jpg" alt="Proposed, phone"></div>
+</div>
+<p style="margin-top:28px">The themes gallery would use the same page: a name and a line of text in the column, then its light and dark pictures at full width. Not drawn yet.</p>
+<h2>Menu and footer</h2>
+<table><tr><th>Where</th><th>Today</th><th>Proposed</th></tr>
+<tr><td>Menu</td><td>Vision, Story, Roadmap, Themes, Product guide, Download</td><td>Guide, Themes, Writing, Story, Download</td></tr>
+<tr><td>Footer</td><td>Vision, Story, Roadmap, two of the three essays, GitHub</td><td>Every page, in three groups. Vision and Roadmap move here.</td></tr>
+<tr><td>Essays</td><td>Two linked in the footer, one not linked there</td><td>A Writing page listing all three and the market study, plus a short list on the home page</td></tr></table>
+<h2>What I looked at</h2>
+<div class="row three">
+<div><h3>iA Writer</h3><p class="t">Take: one line, one button, one real window. Leave: the length; it runs to 24,000 pixels.</p><img src="shots/ref-ia.jpg" alt="iA Writer"></div>
+<div><h3>Obsidian</h3><p class="t">Take: words and button first, then the app, then “your thoughts are yours”. Leave: the grid of feature cards.</p><img src="shots/ref-obsidian.jpg" alt="Obsidian"></div>
+<div><h3>NetNewsWire</h3><p class="t">Take: a one-person open-source app that says plainly what it is. Leave: the long feature list.</p><img src="shots/ref-nnw.jpg" alt="NetNewsWire"></div>
+</div>
+</main></body></html>

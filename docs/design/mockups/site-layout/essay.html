@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inner page: an essay</title><link rel="stylesheet" href="layout.css"><style>
+.pg{display:grid;grid-template-columns:minmax(0,680px) minmax(0,1fr);column-gap:80px;row-gap:0}
+.pg>*{grid-column:1}.pg>.n{grid-column:2;font:400 15.5px/1.5 var(--read);color:var(--quiet);position:relative;align-self:start;max-width:320px}
+.pg>.n::before{content:"";position:absolute;left:-30px;top:.75em;width:16px;height:1px;background:#a5a6aa}
+.pg>.wide{grid-column:1/-1}
+.pg p{font:400 19px/1.6 var(--read)}
+@media(max-width:900px){.pg{grid-template-columns:1fr}.pg>.n{grid-column:1;margin:14px 0 0;max-width:none;padding-left:16px;border-left:1.5px solid #a5a6aa}.pg>.n::before{display:none}}
+
+.pg{padding-top:56px}.pg h1{margin-bottom:18px}.pg .lede{font:400 21px/1.5 var(--ui);color:#33353a;margin-bottom:40px}.pg p+p{margin-top:16px}.pg h2{margin:52px 0 12px}.pg .wide{margin:32px 0 18px}.pg .cap{margin-bottom:28px;color:var(--quiet);font-size:17px}.pg .meta{align-self:start;margin-top:12px}.next{margin-top:64px;border-top:1px solid var(--rule);padding-top:20px}.next a{font:500 20px/1.35 var(--read)}
+@media(max-width:900px){.pg{padding-top:28px}.pg .meta{margin:0 0 32px}.pg .cap+.n{margin:0 0 28px}.pg .lede{margin-bottom:18px}}
+</style></head><body>
+<header class="wrap nav"><a class="wm" href="#"><img src="img/icon.svg" alt="">LeafDesk</a><a class="l" href="#">Guide</a><a class="l" href="#">Themes</a><a class="l on" href="#">Writing</a><a class="l" href="#">Story</a><a class="btn" href="#download">Download</a><button class="menu" aria-label="Menu"><i></i><i></i><i></i></button></header>
+<main><article class="wrap pg"><h1>One column is enough</h1><div class="n meta">Rufus Pollock, 21 December 2026</div><p class="lede">We built two-column pages for LeafDesk one evening and took them out the same evening. Why simplicity won over a feature I liked.</p>
+<p>Apple Books does something really nice on a big screen: it lays the book open in two columns, like a book on a table. I wanted that in LeafDesk too. We built it this evening, and this evening we took it out again.</p><p>Nothing was broken. This is a note about why it went.</p>
+<h2>It worked</h2><p>There was a new choice under Aa: Scroll or Pages. Choose Pages in a wide window and you got two columns, turned with the arrow keys or a swipe. It looked like a book. Then I started to wonder how it sat with my notes.</p><p>LeafDesk puts your notes in the margin, level with the line they are about. Two columns use up the margin. So the notes had to go somewhere else, and the first place we put them was in the text, under the paragraph.</p>
+<div class="wide win"><picture><source media="(max-width:760px)" srcset="img/walden-phone.jpg"><img src="img/folded.jpg" alt="Two columns of Walden with a note set into the text"></picture></div><p class="cap">First try: the note sits in the middle of Thoreau.</p><div class="n">The book in these pictures is <i>Walden</i>, with sample notes.</div>
+<p>Now my note interrupts the author, and every note I add pushes the rest of the page down.</p><p>So we tried again. Each note became a small square beside its passage, and opened when you clicked it.</p>
+<div class="wide win"><picture><source media="(max-width:760px)" srcset="img/marks-phone.jpg"><img src="img/marks.jpg" alt="The same columns with small squares in place of the notes"></picture></div><p class="cap">Second try: tidy, but I have to click to see what I wrote.</p>
+<h2>Do we need it?</h2><p>I said yes to the squares, and in the same message asked something else: am I making the app more complex? Do we really need two columns?</p>
+<div class="next"><p style="margin-bottom:28px">LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="#">See what it does</a></p><span class="quiet">Next in Writing</span><br><a href="#">What’s out there for reading and keeping books and papers</a></div></article></main>
+<footer class="foot"><div class="wrap"><p class="who quiet">LeafDesk is made by Rufus Pollock, for his own library first. Free and open source.</p>
+<div><b>Use it</b><a href="#">Download</a><a href="#">Guide</a><a href="#">Themes</a></div>
+<div><b>Read</b><a href="#">Writing</a><a href="#">Story</a><a href="#">Vision</a></div>
+<div><b>Follow</b><a href="#">Roadmap</a><a href="#">GitHub</a><a href="#">Report a problem</a></div></div></footer>
+</body></html>

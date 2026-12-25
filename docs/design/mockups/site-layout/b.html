@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>B. The margin</title><link rel="stylesheet" href="layout.css"><style>
+.pg{display:grid;grid-template-columns:minmax(0,680px) minmax(0,1fr);column-gap:80px;row-gap:0}
+.pg>*{grid-column:1}.pg>.n{grid-column:2;font:400 15.5px/1.5 var(--read);color:var(--quiet);position:relative;align-self:start;max-width:320px}
+.pg>.n::before{content:"";position:absolute;left:-30px;top:.75em;width:16px;height:1px;background:#a5a6aa}
+.pg>.wide{grid-column:1/-1}
+.pg p{font:400 19px/1.6 var(--read)}
+@media(max-width:900px){.pg{grid-template-columns:1fr}.pg>.n{grid-column:1;margin:14px 0 0;max-width:none;padding-left:16px;border-left:1.5px solid #a5a6aa}.pg>.n::before{display:none}}
+
+.pg{padding-top:48px}.pg h1{margin-bottom:22px}.pg .cta{margin:26px 0 52px}.pg .s{margin:72px 0 12px}.pg .wide{margin-top:32px}
+.pg .head{align-self:end;margin-bottom:52px}
+.list a{display:block;font:500 20px/1.35 var(--read);padding:14px 0;border-top:1px solid var(--rule);text-decoration:none}
+@media(max-width:900px){.pg{padding-top:24px}.pg .cta{margin:22px 0 0}.pg .head{margin-bottom:32px}.pg .s{margin-top:56px}}
+</style></head><body>
+<header class="wrap nav"><a class="wm" href="#"><img src="img/icon.svg" alt="">LeafDesk</a><a class="l" href="#">Guide</a><a class="l" href="#">Themes</a><a class="l" href="#">Writing</a><a class="l" href="#">Story</a><a class="btn" href="#download">Download</a><button class="menu" aria-label="Menu"><i></i><i></i><i></i></button></header>
+<main><div class="wrap pg"><h1>Your margin notes are a Markdown file beside the book.</h1><p>LeafDesk is a Mac reader for EPUB and PDF. Highlight a line, write beside it, and the note is saved as plain text next to the book.</p><div class="cta"><a class="btn" href="#download">Download for Mac</a></div><div class="n head">Free and <a href="#">open source</a>. An early alpha, for Macs with Apple silicon.</div>
+<div class="wide pic" style="margin-top:0"><div class="win"><picture><source media="(max-width:760px)" srcset="img/walden-phone.jpg"><img src="img/walden.jpg" alt="A page of Walden in LeafDesk: two highlighted passages, each with a note in the margin level with its line"></picture></div></div>
+<h2 class="s">The note is a file</h2><p>The notes page sits next to the book. Open it in Obsidian, search it, keep it in Git. If LeafDesk disappeared tomorrow, your books and notes would still be there.</p><div class="n">This is the file behind the page above. A second small file keeps each highlight’s exact place.</div><div style="margin-top:28px"><div class="file"><b>walden.epub.notes.md</b><pre><i># Notes on Walden</i>
+
+&gt; I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived. <i>^6f1c2a9e</i>
+
+The whole book in one sentence. He is not against having things. He is against things getting in the way.
+
+&gt; Our life is frittered away by detail. <i>^a09e44d1</i>
+
+A reader could take this as a rule for software.</pre></div></div>
+<h2 class="s">Bring your Apple Books highlights</h2><p>Everything you have highlighted in Apple Books comes across in one step, with its notes. On my own library that was 1,069 highlights in 45 books. Apple Books is only read, never changed, and you can run it again.</p><div class="n">A book bought in Apple’s store is locked, so its highlights come across but the book does not.</div>
+<h2 class="s">Your books stay where they are</h2><p>Point LeafDesk at the folders you already have. It finds the books and papers in them and leaves every file where it was.</p><div class="n">Books kept as Markdown open too.</div>
+<h2 class="s">Two settings</h2><p>The Aa panel in a book has two: the size of the type, and the theme.</p><div class="n"><img src="img/aa-crop.jpg" alt="The Aa panel: type size and four themes" style="border-radius:6px;box-shadow:0 0 0 1px var(--rule)"></div>
+<h2 class="s">Who makes it</h2><p>I am Rufus Pollock. I wanted my notes to be files next to the book, and I could never get my highlights out of Apple Books. So I am building the reader I want, in the open.</p><div class="n">The longer version is in the <a href="#">story</a>.</div>
+<h2 class="s" id="download">Download for Mac</h2><p>Apple has not yet checked this app, so macOS will stop it the first time. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p><div class="n">Needs a Mac with Apple silicon and macOS 15 or later. Opens books without copy protection. No iPhone app. A Linux build and the source are on <a href="#">GitHub</a>.</div><div class="cta" style="margin-bottom:0"><a class="btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a></div>
+<h2 class="s">Writing</h2><div class="list"><a href="#">What’s out there for reading and keeping books and papers</a><a href="#">One column is enough</a><a href="#">Can you share your notes on a book?</a></div></div></main>
+<footer class="foot"><div class="wrap"><p class="who quiet">LeafDesk is made by Rufus Pollock, for his own library first. Free and open source.</p>
+<div><b>Use it</b><a href="#">Download</a><a href="#">Guide</a><a href="#">Themes</a></div>
+<div><b>Read</b><a href="#">Writing</a><a href="#">Story</a><a href="#">Vision</a></div>
+<div><b>Follow</b><a href="#">Roadmap</a><a href="#">GitHub</a><a href="#">Report a problem</a></div></div></footer>
+</body></html>
