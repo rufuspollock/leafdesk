@@ -47,16 +47,6 @@ LeafDesk is an early alpha, and **the shared page does not exist yet.** The plan
 
 The first version will have limits. The page will live on your own site on [Flowershow](https://flowershow.app), a Markdown publishing service that I have a hand in. You will need a Flowershow account, and the first share will take some setting up. The page will be unlisted, not private: anyone with the link can read it, and someone who looks hard may find it without one. And the books need to be free of DRM.
 
-## What about copyright?
-
-This is not legal advice.
-
-Kindle's export limits and Apple's 200 words are product rules. They are not the law, and staying under them does not by itself make a quotation lawful.
-
-In the US, fair use is weighed case by case, and the Copyright Office says there is [no formula or fixed percentage](https://www.copyright.gov/fair-use/more-info.html). In the UK, the law allows [quotation from a work that has been made available to the public](https://www.legislation.gov.uk/ukpga/1988/48/section/30) if the use is fair, takes no more than the purpose needs, and acknowledges the source (unless that is impossible). Other countries have their own rules.
-
-My own reading: a few quotes with your comments on them are much easier to defend than a long dump of highlights with nothing added. And every quote should carry its source.
-
 If you share notes from your reading some other way, or I have got one of these tools wrong, I would like to hear.
 
 <div class="ld-next"><p>LeafDesk is a Mac reader whose margin notes are Markdown files. <a href="/">See what it does</a></p><p><span>Next in Writing</span><br><a href="/one-column-is-enough">One column is enough</a></p></div>
