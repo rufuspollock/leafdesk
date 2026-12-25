@@ -52,3 +52,49 @@ This was the brief. The design that answered it, and the design system, are in [
 - Rufus's own references: "iPhone quality" for finish, and Eagle for gathering a scattered collection without moving it.
 - Proposed references, for Rufus to accept or strike: iA Writer (one idea, typographic confidence), Things (calm and finished), Obsidian (files you own, said plainly), Standard Ebooks (book typography on screen).
 - Define against Zotero's weight and clunkiness, and against readers that work well and look ugly.
+
+## Look and feel, round 2 (24–25 December 2026)
+
+The work that took the phase 2 design further: better themes, a refined default, and the start of a site with more personality. Tracked in Beads under feature leaf-fvd.44.
+
+### The feel now
+
+**A Mac app made by a bookbinder.** Apple's finish around the page, a printer's care on it. Calm and exact; warm the way paper and a good serif are warm, never brown. The test for any choice: would a bookbinder who works at Apple make it? Chosen by Rufus on 25 December ("yes go for that"). The first feel, "a clear desk in front of full shelves", still describes how the app behaves. Details: [design README, The feel](design/README.md#the-feel).
+
+### What Rufus said, in order
+
+- 24 Dec: really good themes; a better default; the site is a bit bland.
+- 25 Dec, on round 1 of the mood board: "yes on tufte", develop Mono; "we need more variety / exemplars"; Robin Sloan is an anti-reference; "apple books is actually a reference (anything by apple is probably done really well)".
+- On round 2: chose the feel "A Mac app made by a bookbinder".
+- On the directions: "Let's try merge and refine… I don't mind it being a refinement." The website "might have a bit more personality somehow, like we might use some unusual fonts"; the app stays clean. Site personality is for later.
+- On Margin refined: "The small caps don't really work… We haven't really gained a lot by doing this, if I'm honest, but it's okay to ship it… let's make it the default."
+- Keep screenshots of old themes for comparison as the look evolves.
+
+### Decisions
+
+| Decision | Where it lives |
+| --- | --- |
+| Four built-in themes: Margin (default), Tufte, Warm, Mono | `assets/themes/`, [docs/themes.md](themes.md) |
+| Tufte: a near-copy of Tufte CSS; ET Book bundled (renamed family, ‹ › removed from its cmap) | `assets/themes/tufte.theme`, `assets/fonts/NOTICE.md` |
+| Mono: reworked after iA Writer; iA Writer Quattro S bundled | `assets/themes/mono.theme`; old version in `assets/themes/previous/mono-1.theme` |
+| Margin refined: New York for books, the Mac's system face for labels, white paper on Apple grey; small caps tried and dropped | `assets/themes/margin.theme`; old version in `assets/themes/previous/margin-6.theme` |
+| App and site: one identity, two volumes. They share faces, colours, the one blue for the reader, notes beside their line and the wordmark; the site may be bigger and more pictorial. Its picture of the app is a real screenshot | [directions page](design/mockups/directions-2026-12-25.html) |
+| Design the app first, then restyle the site from the built app in the same pass | same |
+| Dark is a quiet extra; PDF pages stay white; no sepia | [design README](design/README.md) |
+| Every theme change gets a dated folder of screenshots on the same book page, old ones kept | [design/built/README.md](design/built/README.md#themes-over-time) |
+
+### Artifacts and records
+
+- Brief and mood board, rounds 1 and 2 (same page, republished): https://claude.ai/artifact/6RCYYWTMfdioYinyKzjTbw. Private to Rufus.
+- Directions for the default theme and the site, with app and site side by side: https://claude.ai/artifact/RLyEXxsgH4pnsnQiBMTbhX (private); copy in the repo at [design/mockups/directions-2026-12-25.html](design/mockups/directions-2026-12-25.html).
+- References kept, dropped and why, for both rounds: [design/references.md](design/references.md).
+- Screenshots of every theme on 25 December, including Margin before the rework and the 11 December Mono: [design/built/themes-2026-12-25](design/built/themes-2026-12-25/README.md).
+- Margin against Margin refined, side by side: [design/built/margin-refined-2026-12-25](design/built/margin-refined-2026-12-25/README.md).
+- The site's theme gallery: https://leafdesk.app/themes.
+- Candidate picture for the site: "Relieur doreur", a bindery, from Diderot's Encyclopédie (Rijksmuseum RP-P-2015-26-370, CC0, on Wikimedia Commons).
+
+### Next
+
+- The site's personality: typefaces (Rufus is open to something unusual on the site), colours and one strong picture, within "one identity, two volumes". Page layout belongs to the site layout work (leaf-fvd.44.4, done); colours and faces are CSS variables in `site/custom.css`.
+- App polish later, keeping the app clean.
+- Round 2 found few pictures of physical books (bindings, endpapers); add some if the site needs them.
