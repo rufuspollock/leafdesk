@@ -17,7 +17,7 @@ LeafDesk puts your notes in the margin, level with the line they are about. Two 
 
 ![Two columns of Walden. A passage is highlighted at the top of the right-hand column, and the reader's note is set into the text beneath its paragraph](/assets/one-column/folded.png)
 
-First try: the note sits in the middle of Thoreau. (The book in these pictures is *Walden*, with sample notes.)
+*First try: the note sits in the middle of Thoreau. (The book in these pictures is Walden, with sample notes.)*
 
 Now my note interrupts the author, and every note I add pushes the rest of the page down.
 
@@ -25,7 +25,7 @@ So we tried again. Each note became a small square beside its passage, and opene
 
 ![The same two columns, with the notes replaced by small grey squares beside their passages](/assets/one-column/marks.png)
 
-Second try: tidy, but I have to click to see what I wrote.
+*Second try: tidy, but I have to click to see what I wrote.*
 
 ## Do we need it?
 
@@ -37,7 +37,7 @@ Apple Books already does two columns well. What LeafDesk is for is the other thi
 
 ![One column of Walden with two highlighted passages, and the reader's notes in the margin level with each](/assets/one-column/margin.png)
 
-What we kept.
+*What we kept.*
 
 ## What is left
 

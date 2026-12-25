@@ -71,4 +71,4 @@ One rule, so that nothing is hidden:
 
 ## Where it stands
 
-A working desktop prototype already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, finds a work by its title or author, and adds works by paste. It is not yet beautiful, cannot import from Zotero, and does not scout or deduplicate. The [roadmap](ROADMAP.md) sets out the order. The [story](STORY.md) says why this exists.
+The desktop app, an early alpha, already opens EPUB, PDF and Markdown in place, saves highlights and margin notes, finds a work by its title or author, adds works by paste, brings a Zotero library across and syncs highlights from Apple Books. It does not yet scout the disk for books or find all your duplicates. The [roadmap](ROADMAP.md) sets out the order. The [story](STORY.md) says why this exists.

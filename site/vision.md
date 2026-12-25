@@ -59,5 +59,5 @@ showToc: false
 <li><strong>Texts connect.</strong> Prefer features that link passages, notes and books to each other.</li>
 </ol>
 <h2>Where it stands</h2>
-<p>The desktop app, an early alpha, already opens EPUB, PDF and Markdown in place, saves highlights and margin notes beside the book, finds a work by its title or author, and adds works by paste. It is not yet beautiful, cannot import from Zotero, and does not scout or deduplicate. The <a href="/roadmap">roadmap</a> sets out the order. The <a href="/story">story</a> says why this exists.</p>
+<p>The desktop app, an early alpha, already opens EPUB, PDF and Markdown in place, saves highlights and margin notes, finds a work by its title or author, adds works by paste, brings a Zotero library across and syncs highlights from Apple Books. It does not yet scout the disk for books or find all your duplicates. The <a href="/roadmap">roadmap</a> sets out the order. The <a href="/story">story</a> says why this exists.</p>
 </article>

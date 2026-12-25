@@ -27,7 +27,7 @@
 .ld-sheet blockquote{border-left:2px solid var(--ld-faint);padding:0 0 0 18px;margin:0 0 12px;color:var(--ld-quiet);font-style:normal}
 .ld-sheet p + blockquote{margin-top:26px}
 .ld-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px 72px;padding-top:112px;align-items:start}
-.ld-two img{margin-top:22px;max-width:420px;border-radius:var(--ld-corner)}
+.ld-home .ld-two img{margin-top:22px;max-width:340px;border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .ld-live{padding-top:112px}
 .ld-live dl{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:0 72px;margin-top:10px}
 .ld-live :is(dt,dd){padding:18px 0;border-top:1px solid var(--ld-rule)}
@@ -36,8 +36,9 @@
 .ld-get .ld-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px 72px;align-items:center}
 .ld-get .ld-wrap > div{max-width:680px}
 .ld-home .ld-list{padding-top:96px;padding-bottom:16px}
+@media (max-width:1000px){.ld-top{grid-template-columns:minmax(0,1fr)}.ld-top > div{max-width:640px}}
 @media (max-width:820px){
-  .ld-top,.ld-notes,.ld-two,.ld-get .ld-wrap,.ld-live dl{grid-template-columns:minmax(0,1fr)}
+  .ld-notes,.ld-two,.ld-get .ld-wrap,.ld-live dl{grid-template-columns:minmax(0,1fr)}
   .ld-top{padding-top:24px;padding-bottom:32px}
   .ld-notes,.ld-two,.ld-live{padding-top:72px}
   .ld-get{margin-top:72px;padding:56px 0}

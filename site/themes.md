@@ -17,8 +17,8 @@ image: /assets/themes/margin-light.jpg
 <p>The default. A printed page with your notes small in the margin. Literata for the book, a yellow highlighter.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/assets/themes/margin.theme" aria-label="Download Margin">Download</a></p>
 </div>
-<img src="/assets/themes/margin-light.jpg" loading="lazy" alt="A page of The Open Revolution in Margin, light: near-white paper, highlighted passages and a note in the margin">
-<img src="/assets/themes/margin-dark.jpg" loading="lazy" alt="The same page in Margin, dark">
+<img src="/assets/themes/margin-light.jpg" width="1280" height="627" loading="lazy" alt="A page of Walden in Margin, light: near-white paper, a highlighted passage and a note in the margin">
+<img src="/assets/themes/margin-dark.jpg" width="1280" height="627" loading="lazy" alt="The same page in Margin, dark">
 </section>
 <section class="ld-theme">
 <div>
@@ -26,8 +26,8 @@ image: /assets/themes/margin-light.jpg
 <p>A pale cream page and a little more air between the lines, for long reading.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/assets/themes/warm.theme" aria-label="Download Warm">Download</a></p>
 </div>
-<img src="/assets/themes/warm-light.jpg" loading="lazy" alt="A page of The Open Revolution in Warm, light: cream paper with looser line spacing">
-<img src="/assets/themes/warm-dark.jpg" loading="lazy" alt="The same page in Warm, dark">
+<img src="/assets/themes/warm-light.jpg" width="1280" height="640" loading="lazy" alt="A page of Walden in Warm, light: cream paper with looser line spacing">
+<img src="/assets/themes/warm-dark.jpg" width="1280" height="640" loading="lazy" alt="The same page in Warm, dark">
 </section>
 <section class="ld-theme">
 <div>
@@ -35,8 +35,8 @@ image: /assets/themes/margin-light.jpg
 <p>Clean and computery, after iA Writer: white, black and square, with the book and your notes in iA Writer Quattro.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/assets/themes/mono.theme" aria-label="Download Mono">Download</a></p>
 </div>
-<img src="/assets/themes/mono-light.jpg" loading="lazy" alt="A page of The Open Revolution in Mono, light: white paper and a typewriter-like face">
-<img src="/assets/themes/mono-dark.jpg" loading="lazy" alt="The same page in Mono, dark">
+<img src="/assets/themes/mono-light.jpg" width="1280" height="624" loading="lazy" alt="A page of Walden in Mono, light: white paper and a typewriter-like face">
+<img src="/assets/themes/mono-dark.jpg" width="1280" height="624" loading="lazy" alt="The same page in Mono, dark">
 </section>
 <section class="ld-theme">
 <div>
@@ -44,8 +44,8 @@ image: /assets/themes/margin-light.jpg
 <p>After Edward Tufte’s books: ET Book on an off-white page, the first words of a chapter in small capitals, a pale highlighter.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/assets/themes/tufte.theme" aria-label="Download Tufte">Download</a></p>
 </div>
-<img src="/assets/themes/tufte-light.jpg" loading="lazy" alt="A page of The Open Revolution in Tufte, light: an old-style book face with small capitals on the first line">
-<img src="/assets/themes/tufte-dark.jpg" loading="lazy" alt="The same page in Tufte, dark">
+<img src="/assets/themes/tufte-light.jpg" width="1280" height="619" loading="lazy" alt="A page of Walden in Tufte, light: an old-style book face and a pale highlighter">
+<img src="/assets/themes/tufte-dark.jpg" width="1280" height="619" loading="lazy" alt="The same page in Tufte, dark">
 </section>
 <h2 id="shared">Shared</h2>
 <section class="ld-theme">
@@ -54,8 +54,8 @@ image: /assets/themes/margin-light.jpg
 <p>Iowan Old Style, the face every Mac has for books, on white, with justified paragraphs and small-capital headings, like a printed paperback.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/themes/paperback.theme" aria-label="Download Paperback">Download</a></p>
 </div>
-<img src="/assets/themes/paperback-light.jpg" loading="lazy" alt="A page of The Open Revolution in Paperback, light: justified, indented paragraphs">
-<img src="/assets/themes/paperback-dark.jpg" loading="lazy" alt="The same page in Paperback, dark">
+<img src="/assets/themes/paperback-light.jpg" width="1280" height="620" loading="lazy" alt="A page of Walden in Paperback, light: justified, indented paragraphs">
+<img src="/assets/themes/paperback-dark.jpg" width="1280" height="620" loading="lazy" alt="The same page in Paperback, dark">
 </section>
 <h2 id="install">Install a theme</h2>
 <ol>

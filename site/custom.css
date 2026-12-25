@@ -114,7 +114,7 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 .leaf-guide ul { list-style: disc; }
 .leaf-guide ol { list-style: decimal; }
 .leaf-guide li { font: 400 18px/1.62 var(--ld-read); margin: 5px 0; }
-.leaf-guide a { color: inherit; text-decoration: underline; text-decoration-color: var(--ld-faint); text-underline-offset: 4px; }
+.leaf-guide a { overflow-wrap: anywhere; color: inherit; text-decoration: underline; text-decoration-color: var(--ld-faint); text-underline-offset: 4px; }
 .leaf-guide a:hover { color: var(--ld-ink); text-decoration-color: var(--ld-ink); }
 .leaf-guide strong { font-weight: 500; }
 .leaf-guide code { font: 0.84em var(--ld-mono); overflow-wrap: anywhere; }
@@ -140,7 +140,6 @@ body { background: var(--ld-paper); color: var(--ld-print); }
 @media (max-width: 560px) { .ld-theme { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
 
 /* roadmap: a kanban board built from ROADMAP.md (scripts/build-roadmap-page.py) */
-.ld-roadmap { max-width: 1400px; }
 .ld-roadmap > p { max-width: 680px; }
 .ld-board { display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr)); gap: 16px; margin: 36px 0 28px; align-items: start; overflow-x: auto; padding-bottom: 8px; }
 .ld-col-k { background: var(--ld-desk); border-radius: 4px; padding: 16px 12px 12px; min-width: 0; }

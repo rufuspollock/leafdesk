@@ -17,8 +17,8 @@ image: /reader.jpg
 </section>
 <div class="ld-wrap">
 <div class="ld-win">
-<img class="ld-wide" src="/assets/home/walden.jpg" alt="A page of Walden in LeafDesk: two highlighted passages, each with a note in the margin level with its line">
-<img class="ld-narrow" src="/assets/home/walden-narrow.jpg" loading="lazy" alt="Walden in a narrow LeafDesk window: a highlighted passage with its note folded in underneath">
+<img class="ld-wide" src="/assets/home/walden.jpg" width="2560" height="1574" loading="lazy" alt="A page of Walden in LeafDesk: two highlighted passages, each with a note in the margin level with its line">
+<img class="ld-narrow" src="/assets/home/walden-narrow.jpg" width="960" height="1378" loading="lazy" alt="Walden in a narrow LeafDesk window: a highlighted passage with its note folded in underneath">
 </div>
 </div>
 <section class="ld-wrap ld-notes">
@@ -38,13 +38,13 @@ image: /reader.jpg
 <section class="ld-wrap ld-two">
 <div>
 <h2>Sync your Apple Books highlights</h2>
-<p>Keep reading in Apple Books on your phone. Run the sync whenever you like, and LeafDesk brings across the highlights and notes you have made since last time. Nothing in Apple Books changes.</p>
-<p class="ld-quiet">A book bought in Apple’s store is locked, so its highlights come across but the book does not.</p>
+<p>Keep reading in Apple Books on your phone. Run the sync whenever you like, and LeafDesk brings across the highlights you have made since last time, with their notes. Nothing in Apple Books changes.</p>
+<p class="ld-quiet">A book bought in Apple’s store is locked, so its highlights come across but the book does not. If you edit a highlight after it has come across, the change is not picked up.</p>
 </div>
 <div>
 <h2>Bring your Zotero library</h2>
 <p>Items, files, collections, highlights and notes come across together. On my own library that was 3,776 items and 402 collections, and all of them arrived. Zotero itself is left as it was.</p>
-<p class="ld-quiet">Let Zotero download its files to your Mac first.</p>
+<p class="ld-quiet">Let Zotero download its files to your Mac first. References with no file are kept as records, but not shown in the library list.</p>
 </div>
 </section>
 <section class="ld-wrap ld-live">
@@ -60,7 +60,7 @@ image: /reader.jpg
 <div>
 <h2>Two settings</h2>
 <p>The Aa panel in a book has two: the size of the type, and the <a href="/themes">theme</a>.</p>
-<img src="/assets/home/aa.jpg" loading="lazy" alt="The Aa panel: type size, and four themes called Margin, Mono, Tufte and Warm">
+<img src="/assets/home/aa.jpg" width="556" height="448" loading="lazy" alt="The Aa panel: type size, and four themes called Margin, Tufte, Warm and Mono">
 </div>
 <div>
 <h2>Who makes it</h2>

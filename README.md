@@ -10,7 +10,7 @@ The [reader project brief](https://github.com/rufuspollock/planning/blob/main/pr
 
 ## Download
 
-Mac (Apple silicon) and Linux builds are on the [releases page](https://github.com/rufuspollock/leafdesk/releases/latest). The Mac build is not yet notarised: the first time, right-click the app and choose Open.
+Mac (Apple silicon) and Linux builds are on the [releases page](https://github.com/rufuspollock/leafdesk/releases/latest). The Mac build is not yet notarised: the first time, macOS will stop it. Go to System Settings, then Privacy & Security, and choose Open Anyway.
 
 ## Run from source
 
