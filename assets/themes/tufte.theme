@@ -1,0 +1,64 @@
+# Tufte: the page of Edward Tufte's books, after Tufte CSS. ET Book on an off-white page,
+# headings in italic, the first words of a chapter in small caps, notes beside the text
+# in the same face, quieter only by size. Measured from edwardtufte.github.io/tufte-css.
+name: Tufte
+read: ET Book
+ui: ET Book
+note-style: normal
+note-face: read
+r-control: 0
+r-pop: 2
+r-cover: 0
+float: shadow
+ui-scale: 1.08
+title-weight: 400
+heading-weight: 400
+
+[light]
+paper: #FFFFF8
+desk: #F4F3EA
+side: #FFFFF8
+print: #111111
+quiet: #595953
+faint: #7A7A72
+rule: #E4E2D4
+ink: #24418F
+tick: #7A7A72
+wash: #FADF62
+wash-soft: #EFF0E6
+select: #C8D2EE
+warn: #8A5A00
+stop: #A1271A
+
+[dark]
+paper: #151515
+desk: #0E0E0E
+side: #151515
+print: #DDDDDD
+quiet: #A3A3A3
+faint: #747474
+rule: #2C2C2C
+ink: #9DB2FF
+tick: #747474
+wash: #6B5A14
+wash-soft: #23262E
+select: #3A4A8C
+warn: #D9A441
+stop: #E5766A
+
+[css]
+/* Tufte CSS sets text at 21/30 and notes at 16.5/21.5. ET Book is small on the body, so the
+   text is set 15% above the reader's size, and notes at 0.79 of the text, as in Tufte CSS. */
+#text { font-size: calc(var(--type) * 1.15); line-height: 1.43; font-variant-numeric: oldstyle-nums; hyphens: manual; }
+#text p { margin: 0 0 1em; }
+#text h1 { font-size: 2.29em; font-weight: 400; line-height: 1; }
+#text h2 { font-size: 1.57em; font-style: italic; font-weight: 400; line-height: 1; margin-top: 1.6em; }
+#text h3, #text h4 { font-size: 1.21em; font-style: italic; font-weight: 400; line-height: 1; }
+#text .title { font-size: 2.29em; font-weight: 400; line-height: 1.05; margin-bottom: 0.9em; }
+#text .eyebrow { font-family: var(--read); font-style: italic; font-size: 1em; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--quiet); }
+/* A new thought: the chapter's first line in small caps. */
+#text p.opening::first-line { font-variant: small-caps; letter-spacing: 0.04em; }
+#text a { color: inherit; text-decoration: underline; text-decoration-thickness: 0.05em; text-underline-offset: 0.1em; }
+#text blockquote { font-style: normal; color: var(--print); border-left-color: transparent; }
+#text blockquote p { margin-bottom: 0.6em; }
+.mnote { font-size: calc(var(--type) * 0.9); line-height: 1.3; }

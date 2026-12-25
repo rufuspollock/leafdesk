@@ -18,7 +18,7 @@ Anything a theme leaves out keeps the value from Margin, the default theme. So a
 - **Install:** double-click a `.theme` file, drop it on the LeafDesk window, or open it with File ▸ Open File… (⌘O). LeafDesk copies it into its themes folder and switches to it. Installing a new version of a theme (same `name:`) replaces the old one. It never overwrites a built-in theme, or a different theme that happens to share the file name, which is kept beside it. A file a browser saved as `name.theme.txt` installs too.
 - **Switch:** in a book, open **Aa** and choose a tile, or use View ▸ Switch Theme (⇧⌘T). The choice is remembered.
 - **Light and dark:** a theme has a light set and a dark set of colours. LeafDesk follows the Mac's setting; View ▸ Switch Light or Dark (⇧⌘D) changes it for LeafDesk alone.
-- **Edit or remove:** View ▸ Show the Themes Folder opens the folder (`~/Library/Application Support/Leafdesk/themes` on a Mac). Edit a file there, then choose its tile in Aa again to see the change; delete the file to remove the theme. The built-in themes (Margin, Warm, Mono) come back if deleted.
+- **Edit or remove:** View ▸ Show the Themes Folder opens the folder (`~/Library/Application Support/Leafdesk/themes` on a Mac). Edit a file there, then choose its tile in Aa again to see the change; delete the file to remove the theme. The built-in themes (Margin, Tufte, Warm, Mono) come back if deleted.
 - **Share:** send the file. To put it in the gallery at leafdesk.app/themes, open a pull request adding it to the `themes/` folder of the [LeafDesk repository](https://github.com/rufuspollock/leafdesk), with a screenshot, or open an issue with the file attached.
 
 ## The values
@@ -42,7 +42,7 @@ At the top, before any `[section]`:
 | `title-weight` | Weight of book titles in the library (100–900) | `400` |
 | `heading-weight` | Weight of headings in the book (100–900) | `500` |
 
-Typefaces: Literata, Source Sans 3 and IBM Plex Mono are built in. Any typeface installed on the Mac also works, for example Iowan Old Style, Charter, Georgia, New York, Avenir Next or Menlo. A typeface the reader does not have falls back to Georgia for book text and the system font for labels.
+Typefaces: Literata, Source Sans 3, IBM Plex Mono, ET Book (the face of Edward Tufte's books) and iA Writer Quattro S are built in. Any typeface installed on the Mac also works, for example Iowan Old Style, Charter, Georgia, New York, Avenir Next or Menlo. A typeface the reader does not have falls back to Georgia for book text and the system font for labels.
 
 Then a `[light]` section and a `[dark]` section, each with these colours:
 
@@ -77,6 +77,10 @@ Safe to style:
 | `#text p` | Paragraphs: spacing, `text-indent`, `text-align` |
 | `#text h1`, `#text h2`, `#text h3` | Headings |
 | `#text blockquote` | Quotations |
+| `#text .title` | A chapter's title, set by LeafDesk above its text |
+| `#text .eyebrow` | The small line above a chapter title (Part One, Chapter 3) |
+| `#text p.opening` | A chapter's first paragraph, for small capitals on its first line (`p.opening::first-line`) or a large first letter |
+| `#text h1::before` and similar | Text before a heading, such as a `#` mark |
 | `#text a` | Links |
 | `#text img` | Pictures, for example `filter` in dark mode |
 | `.mnote` | A margin note: colour, typeface, size |

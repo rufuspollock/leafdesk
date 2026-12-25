@@ -2,7 +2,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::sync::OnceLock;
 
 /// The bundled typefaces, shared by the window (GPUI) and the reading page.
-pub(crate) const FACES: [(&str, &str, u16, &[u8]); 10] = [
+pub(crate) const FACES: [(&str, &str, u16, &[u8]); 16] = [
     (
         "Literata",
         "normal",
@@ -62,6 +62,42 @@ pub(crate) const FACES: [(&str, &str, u16, &[u8]); 10] = [
         "normal",
         500,
         include_bytes!("../../assets/fonts/IBMPlexMono-Medium.ttf"),
+    ),
+    (
+        "ET Book",
+        "normal",
+        400,
+        include_bytes!("../../assets/fonts/ETBook-Regular.ttf"),
+    ),
+    (
+        "ET Book",
+        "italic",
+        400,
+        include_bytes!("../../assets/fonts/ETBook-Italic.ttf"),
+    ),
+    (
+        "ET Book",
+        "normal",
+        700,
+        include_bytes!("../../assets/fonts/ETBook-Bold.ttf"),
+    ),
+    (
+        "iA Writer Quattro S",
+        "normal",
+        400,
+        include_bytes!("../../assets/fonts/iAWriterQuattroS-Regular.ttf"),
+    ),
+    (
+        "iA Writer Quattro S",
+        "italic",
+        400,
+        include_bytes!("../../assets/fonts/iAWriterQuattroS-Italic.ttf"),
+    ),
+    (
+        "iA Writer Quattro S",
+        "normal",
+        700,
+        include_bytes!("../../assets/fonts/iAWriterQuattroS-Bold.ttf"),
     ),
 ];
 

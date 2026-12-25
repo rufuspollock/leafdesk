@@ -9,10 +9,16 @@ use std::path::Path;
 pub const MARGIN: &str = include_str!("../assets/themes/margin.theme");
 pub const MONO: &str = include_str!("../assets/themes/mono.theme");
 pub const WARM: &str = include_str!("../assets/themes/warm.theme");
-const BUILT_IN: [(&str, &str); 3] = [("margin", MARGIN), ("warm", WARM), ("mono", MONO)];
+pub const TUFTE: &str = include_str!("../assets/themes/tufte.theme");
+const BUILT_IN: [(&str, &str); 4] = [
+    ("margin", MARGIN),
+    ("tufte", TUFTE),
+    ("warm", WARM),
+    ("mono", MONO),
+];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
-const PREVIOUS: [(&str, &str); 5] = [
+const PREVIOUS: [(&str, &str); 6] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-1.theme"),
@@ -33,6 +39,7 @@ const PREVIOUS: [(&str, &str); 5] = [
         "margin",
         include_str!("../assets/themes/previous/margin-5.theme"),
     ),
+    ("mono", include_str!("../assets/themes/previous/mono-1.theme")),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -568,7 +575,7 @@ mod tests {
         assert!(!margin.note_italic && margin.shadow && !margin.note_ui);
         let mono = Theme::parse("mono", MONO);
         assert_eq!(mono.ui.as_ref(), "IBM Plex Mono");
-        assert_eq!(mono.read.as_ref(), "Source Sans 3");
+        assert_eq!(mono.read.as_ref(), "iA Writer Quattro S");
         assert_eq!(mono.light.wash, 0xffef9f);
         assert_eq!(mono.light.tick, 0xe0b400);
         assert_eq!(mono.r_control, 0.);
@@ -588,7 +595,34 @@ mod tests {
         assert!(!look.themes[0].note_italic);
         assert_eq!(look.themes[0].light.tick, 0x808288);
         // An edited copy is the reader's own and stays as it is.
-        assert_eq!(look.themes[2].name.as_ref(), "Mine");
+        assert_eq!(look.themes[3].name.as_ref(), "Mine");
+    }
+
+    #[test]
+    fn an_unedited_copy_of_the_first_mono_becomes_the_new_mono() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("themes")).unwrap();
+        std::fs::write(dir.path().join("themes/mono.theme"), PREVIOUS[5].1).unwrap();
+        let look = Look::load(dir.path());
+        let mono = look.themes.iter().find(|t| t.id == "mono").unwrap();
+        assert_eq!(mono.read.as_ref(), "iA Writer Quattro S");
+    }
+
+    #[test]
+    fn every_built_in_theme_uses_bundled_faces_and_keeps_contrast() {
+        for (id, source) in BUILT_IN {
+            let theme = Theme::parse(id, source);
+            for face in [&theme.read, &theme.ui] {
+                assert!(
+                    crate::reader::FACES.iter().any(|(family, ..)| *family == face.as_ref()),
+                    "{id}: {face} is not bundled"
+                );
+            }
+        }
+        let tufte = Theme::parse("tufte", TUFTE);
+        assert_eq!(tufte.name.as_ref(), "Tufte");
+        assert_eq!((tufte.light.paper, tufte.light.print), (0xfffff8, 0x111111));
+        assert!(tufte.css.contains("small-caps"));
     }
 
     #[test]
@@ -617,15 +651,15 @@ mod tests {
             "name: Sepia\n[light]\npaper: #F4ECD8\n",
         )
         .unwrap();
-        look.current = 2;
+        look.current = 3;
         look.mode = Mode::Dark;
         look.save(dir.path()).unwrap();
         let look = Look::load(dir.path());
         assert_eq!(look.theme().id, "mono");
         assert!(look.dark());
-        assert_eq!(look.colors().paper, 0x0f0f0f);
-        assert_eq!(look.themes.len(), 4);
-        assert_eq!(look.themes[3].light.paper, 0xf4ecd8);
+        assert_eq!(look.colors().paper, 0x101010);
+        assert_eq!(look.themes.len(), 5);
+        assert_eq!(look.themes[4].light.paper, 0xf4ecd8);
         // An older preference file from the prototype falls back to the default.
         std::fs::write(dir.path().join("appearance.json"), b"\"serif\"").unwrap();
         assert_eq!(Look::load(dir.path()).theme().id, "margin");
@@ -660,7 +694,7 @@ mod tests {
         assert_eq!(page["vars"]["--note-style"], "normal");
         assert_eq!(page["vars"]["--note-size"], "12.5px");
         assert_eq!(page["dark"], false);
-        look.current = 2;
+        look.current = 3;
         let page = look.page();
         assert_eq!(page["vars"]["--wash"], "#ffef9f");
         assert_eq!(page["vars"]["--r-pop"], "0px");
@@ -670,9 +704,11 @@ mod tests {
                 .unwrap()
                 .contains("IBM Plex Mono")
         );
-        assert_eq!(page["themes"][2]["name"], "Mono");
-        assert_eq!(page["themes"][2]["paper"], "#ffffff");
-        assert_eq!(page["css"], "");
+        assert_eq!(page["themes"][3]["name"], "Mono");
+        assert_eq!(page["themes"][3]["paper"], "#ffffff");
+        assert!(page["css"].as_str().unwrap().contains("# "));
+        look.current = 0;
+        assert_eq!(look.page()["css"], "");
         look.current = 1;
         assert!(look.page()["css"].as_str().unwrap().contains("#text"));
     }

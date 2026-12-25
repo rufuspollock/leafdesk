@@ -1123,6 +1123,12 @@
         quote.push(b);
       else break;
     }
+    // The chapter's first paragraph of running text, for themes that open a chapter in their
+    // own way (small capitals, a large initial). Styling only: the text stays as it is.
+    const first = rest.find(
+      (b) => b.tagName === "P" && !b.classList.contains("epigraph") && !b.classList.contains("epigraph-by") && alnum(b.textContent),
+    );
+    if (first) first.classList.add("opening");
   }
 
   // ---- footnotes, shown where they are called rather than by turning away ----
