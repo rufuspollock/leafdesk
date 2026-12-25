@@ -18,7 +18,7 @@ const BUILT_IN: [(&str, &str); 4] = [
 ];
 /// Earlier versions of the built-in themes. A copy on disk that still matches one was never
 /// edited, so it is brought up to date rather than left behind.
-const PREVIOUS: [(&str, &str); 6] = [
+const PREVIOUS: [(&str, &str); 7] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-1.theme"),
@@ -38,6 +38,10 @@ const PREVIOUS: [(&str, &str); 6] = [
     (
         "margin",
         include_str!("../assets/themes/previous/margin-5.theme"),
+    ),
+    (
+        "margin",
+        include_str!("../assets/themes/previous/margin-6.theme"),
     ),
     (
         "mono",
@@ -566,14 +570,14 @@ mod tests {
     fn built_in_themes_match_the_design_tokens() {
         let margin = Theme::parse("margin", MARGIN);
         assert_eq!(margin.name.as_ref(), "Margin");
-        assert_eq!(margin.read.as_ref(), "Literata");
-        assert_eq!(margin.ui.as_ref(), "Source Sans 3");
-        assert_eq!(margin.light.paper, 0xfbfbf8);
+        assert_eq!(margin.read.as_ref(), "New York");
+        assert_eq!(margin.ui.as_ref(), ".SystemUIFont");
+        assert_eq!(margin.light.paper, 0xffffff);
         assert_eq!(margin.light.ink, 0x1f3fa8);
         assert_eq!(margin.dark.ink, 0x9db2ff);
         assert_eq!(
             (margin.r_control, margin.r_pop, margin.r_cover),
-            (2., 4., 1.)
+            (6., 10., 2.)
         );
         assert!(!margin.note_italic && margin.shadow && !margin.note_ui);
         let mono = Theme::parse("mono", MONO);
@@ -594,9 +598,9 @@ mod tests {
         std::fs::write(dir.path().join("themes/margin.theme"), PREVIOUS[4].1).unwrap();
         std::fs::write(dir.path().join("themes/mono.theme"), "name: Mine\n").unwrap();
         let look = Look::load(dir.path());
-        assert_eq!(look.themes[0].light.wash, 0xfadf62);
+        assert_eq!(look.themes[0].light.wash, 0xfbe27a);
         assert!(!look.themes[0].note_italic);
-        assert_eq!(look.themes[0].light.tick, 0x808288);
+        assert_eq!(look.themes[0].light.tick, 0xaeaeb2);
         // An edited copy is the reader's own and stays as it is.
         assert_eq!(look.themes[3].name.as_ref(), "Mine");
     }
@@ -605,7 +609,7 @@ mod tests {
     fn an_unedited_copy_of_the_first_mono_becomes_the_new_mono() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("themes")).unwrap();
-        std::fs::write(dir.path().join("themes/mono.theme"), PREVIOUS[5].1).unwrap();
+        std::fs::write(dir.path().join("themes/mono.theme"), PREVIOUS[6].1).unwrap();
         let look = Look::load(dir.path());
         let mono = look.themes.iter().find(|t| t.id == "mono").unwrap();
         assert_eq!(mono.read.as_ref(), "iA Writer Quattro S");
@@ -616,10 +620,13 @@ mod tests {
         for (id, source) in BUILT_IN {
             let theme = Theme::parse(id, source);
             for face in [&theme.read, &theme.ui] {
+                // New York and the system face come with every Mac; anything else is bundled.
+                let on_every_mac = ["New York", ".SystemUIFont"].contains(&face.as_ref());
                 assert!(
-                    crate::reader::FACES
-                        .iter()
-                        .any(|(family, ..)| *family == face.as_ref()),
+                    on_every_mac
+                        || crate::reader::FACES
+                            .iter()
+                            .any(|(family, ..)| *family == face.as_ref()),
                     "{id}: {face} is not bundled"
                 );
             }
@@ -638,9 +645,9 @@ mod tests {
         );
         assert_eq!(theme.name.as_ref(), "Mine");
         assert_eq!(theme.light.ink, 0xaa0000);
-        assert_eq!(theme.light.wash, 0xfadf62);
-        assert_eq!(theme.dark.paper, 0x17181b);
-        assert_eq!(theme.read.as_ref(), "Literata");
+        assert_eq!(theme.light.wash, 0xfbe27a);
+        assert_eq!(theme.dark.paper, 0x1c1c1e);
+        assert_eq!(theme.read.as_ref(), "New York");
     }
 
     #[test]
@@ -695,7 +702,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut look = Look::load(dir.path());
         let page = look.page();
-        assert_eq!(page["vars"]["--paper"], "#fbfbf8");
+        assert_eq!(page["vars"]["--paper"], "#ffffff");
         assert_eq!(page["vars"]["--note-style"], "normal");
         assert_eq!(page["vars"]["--note-size"], "12.5px");
         assert_eq!(page["dark"], false);
@@ -713,7 +720,7 @@ mod tests {
         assert_eq!(page["themes"][3]["paper"], "#ffffff");
         assert!(page["css"].as_str().unwrap().contains("::before"));
         look.current = 0;
-        assert_eq!(look.page()["css"], "");
+        assert!(!look.page()["css"].as_str().unwrap().contains("small-caps"));
         look.current = 1;
         assert!(look.page()["css"].as_str().unwrap().contains("#text"));
     }
