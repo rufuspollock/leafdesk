@@ -7,10 +7,10 @@ Rufus, 25 December 2026: "why do i often show duplicates ... and how would we so
 ## Rufus's decisions, 25 December 2026
 
 - **Plan agreed**: stop new duplicates first, then merge the existing ones after reading a dry-run plan.
-- **No folders from the Mac unless he really wants them.** LeafDesk adds a folder only when asked (dropping a folder, Add Folder); the second folder, `~/src/life-itself/library/books`, is dropped from the index.
+- **Folders: keep them, deduplicate them (recommended; Rufus reconsidering).** Rufus first said no folders from the Mac unless he really wants them, then asked whether indexing plus deduplication is the better design. Recommendation below, under "Folders on the Mac". The second folder stays indexed meanwhile.
 - **The same EPUB is one entry, wherever it sits.** Opening a byte-identical copy from anywhere on disk (double-clicking it in Finder, say) opens the library's record, with its notes, instead of a second book with notes of its own.
 
-Built the same day: adding a file the library already holds says "You already have X" and adds nothing (leaf-yzo.1); Downloads no longer offers a book held by an imported record; and a byte-identical copy opened from elsewhere opens as the library's book (leaf-yzo.2). Still to come: showing a book's other locations on disk.
+Built the same day: adding a file the library already holds says "You already have X" and adds nothing (leaf-yzo.1); Downloads no longer offers a book held by an imported record; and a byte-identical copy opened from elsewhere opens as the library's book (leaf-yzo.2). Still to come: search showing a folder copy once (leaf-yzo.2), and showing a book's other locations on disk (leaf-yzo.7).
 
 ## What was measured
 
@@ -83,7 +83,18 @@ This fits the Unfiled inbox: adding is never blocked and never asks first.
 
 - **Same bytes as anything in the library**: no new record. Open the book you have and say "You already have this, opened it". Downloads never offers it.
 - **Same ISBN or DOI, or same title and author**: add it to Unfiled as now, and say on the arrival "Looks like *Superintelligence* (EPUB, 2014), which you have. Add as another file of it · Keep separate". Leaving it alone keeps it separate. This is leaf-5zx.14.
-- **A copy elsewhere on disk**: opening it opens the library's book, where the notes are (built 25 December). Folders are indexed only when Rufus asks.
+- **A copy elsewhere on disk**: opening it opens the library's book, where the notes are (built 25 December). Search should also show it once.
+
+## Folders on the Mac
+
+The trouble is not indexing folders; it is showing one book twice with notes split between them. Recommendation:
+
+- **Never scan silently; offer.** Folders come in only when asked: dropping a folder, Add Folder, or saying yes to an offer. On first run, and from a "Find my books" command, LeafDesk looks where books usually are (Zotero, Apple Books, Downloads, folders full of EPUBs and PDFs) and offers each with a count: "Zotero: 1,595 books · ~/src/life-itself/library/books: 41, 28 already in your library". Nothing is added until Rufus says yes, like the Downloads offer.
+- **A folder is read in place, never copied.** Its books are searchable and readable where they are.
+- **Deduplicate on the way in.** A folder book with the same bytes as a library book is that book: one entry, the notes in one place, "also at ~/…". A likely match by ISBN or title is shown as the library's book with a small "another copy on disk" note, not as a second book.
+- **The library stays the one place that syncs.** A folder book that the library lacks shows as "on this Mac", with "Add to library" to give it a record, the bucket and the phone. Zotero's import already links files in place with `--also-in`, so Zotero and folders work together.
+
+So for Rufus today: keep `~/src/life-itself/library/books` indexed and let it fold into the library (23 of its 28 overlaps are byte-identical, so they fold at once).
 
 ## Merging the existing ones safely
 
