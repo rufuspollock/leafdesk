@@ -1,4 +1,6 @@
-# Margin refined, a candidate (25 December 2026)
+# Margin refined (25 December 2026)
+
+Shipped as the default Margin the same day, without the small caps. Rufus: "The small caps don't really work in my view… it's okay to ship it. You know, let's make it the default."
 
 Direction C from the [directions page](../../mockups/directions-2026-12-25.html), built as a theme file and shot in the packaged app on the same page as [Margin today](../themes-2026-12-25/README.md). Not yet built in: try it by copying [margin-refined.theme](margin-refined.theme) into the app's themes folder.
 

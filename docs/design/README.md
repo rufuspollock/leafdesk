@@ -21,6 +21,8 @@ The look and feel of Leafdesk: designed in phase 2 (10 December 2026), approved 
 
 ## The feel
 
+> **25 December 2026:** Margin was refined to New York, the system face, white paper on Apple grey (`#F5F5F7`), corners 6/10/2 pt, book text at 1.07×. Rufus: "We haven't really gained a lot by doing this, if I'm honest, but it's okay to ship it… let's make it the default. Let's get rid of the small caps." Small caps on the first line were tried and dropped. The type tables below still give the pre-refinement sizes and faces; the theme file `assets/themes/margin.theme` is the source of truth. Before and after: [built/margin-refined-2026-12-25](built/margin-refined-2026-12-25/README.md).
+
 **A Mac app made by a bookbinder.** Chosen by Rufus on 25 December 2026 ("yes go for that"), after round 2 of the mood board ([references](references.md)).
 
 Apple's finish around the page, a printer's care on it. Calm and exact; warm the way paper and a good serif are warm, never brown. The craft shows in small things: small caps at a chapter's start, a note set level with its line, a cover given room. The test for any choice: would a bookbinder who works at Apple make it? References: Apple Books, Panic, Stripe Press online, Tufte CSS, Practical Typography, the Doves Bible, a glossed manuscript. Not: Robin Sloan's loud oddness, the power-reader SaaS look (Readwise Reader), sepia.
@@ -65,8 +67,8 @@ Rufus approved the design on 11 December 2026 after the changes above: "ok this 
 | Direction | Margin, with the cover wall and the open-anything bar | The only direction built around notes, which is where the time goes; one rule makes each screen easy to decide; type and hairlines suit GPUI. Chosen by the design session, then liked by Rufus on first look the same day. | Say "Shelf" or "Ink" (both are on the brief page), or name the part to swap. |
 | Accent | Blue ink `#1F3FA8` | Reads as a pen, not a brand colour. Far from the DataDeck orange and from the cream-and-terracotta look. | Change `--ink`, `--wash` and `--wash-soft` in the tokens file. |
 | Highlight colours | One | A second colour needs a meaning, and nobody remembers what green meant. | Add tokens, and a way to choose, only if Rufus misses them after two weeks of use. |
-| Reading face | Literata | Made for long reading on screens, open licence, and it is not the Source Serif of the old theme. | Change `--read`. |
-| Interface face | Source Sans 3, bundled | Quiet beside Literata, open licence, the same on every platform. Rufus: "really clean. I love that." | Change `--ui`. |
+| Reading face | New York (from 25 December 2026; Literata before) | Apple's own book face, on every Mac, nothing to bundle; the "Mac app made by a bookbinder" refinement. Literata stays bundled for Warm and as the fallback. | Change `--read`. |
+| Interface face | The Mac's system face (`.SystemUIFont`, from 25 December 2026; Source Sans 3 before) | Apple's finish around the page. Source Sans 3 stays bundled. | Change `--ui`. |
 | Corners | Nearly square: 2 pt controls, 4 pt floating things | Rufus was not sure about rounded corners. | `--r-control`, `--r-pop`, `--r-cover`. |
 | Grey surfaces | None, except behind a PDF page | Rufus was not convinced by the grey sidebar. A hairline separates it instead. | `--side`, `--desk`. |
 | Themes | Two ship: Margin (default) and Mono | Rufus wants the look to be swappable, and a clean monospaced version. | See Themes below. |
@@ -77,7 +79,7 @@ Rufus approved the design on 11 December 2026 after the changes above: "ok this 
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--paper` | `#FBFBF8` | `#17181B` | The page and main surfaces |
+| `--paper` | `#FFFFFF` (was `#FBFBF8`) | `#1C1C1E` (was `#17181B`) | The page and main surfaces |
 | `--desk` | `#F4F4F1` | `#101114` | Only the area behind a PDF page, and quoted-file cards on the site |
 | `--side` | same as paper | same as paper | Sidebar surface, set off by a hairline |
 | `--print` | `#16171A` | `#E9E7E1` | Book text, titles, primary labels, the one solid button |
