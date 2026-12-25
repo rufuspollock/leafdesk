@@ -14,10 +14,10 @@ image: /assets/themes/margin-light.jpg
 <section class="ld-theme">
 <div>
 <h3>Margin</h3>
-<p>The default. A printed page with your notes small in the margin. Literata for the book, a yellow highlighter.</p>
+<p>The default. A printed page with your notes small in the margin. New York for the book, the Mac's own face for labels, a yellow highlighter.</p>
 <p><a href="https://raw.githubusercontent.com/rufuspollock/leafdesk/main/assets/themes/margin.theme" aria-label="Download Margin">Download</a></p>
 </div>
-<img src="/assets/themes/margin-light.jpg" width="1280" height="627" loading="lazy" alt="A page of Walden in Margin, light: near-white paper, a highlighted passage and a note in the margin">
+<img src="/assets/themes/margin-light.jpg" width="1280" height="627" loading="lazy" alt="A page of Walden in Margin, light: white paper, a highlighted passage and a note in the margin">
 <img src="/assets/themes/margin-dark.jpg" width="1280" height="627" loading="lazy" alt="The same page in Margin, dark">
 </section>
 <section class="ld-theme">
