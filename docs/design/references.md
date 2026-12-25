@@ -59,3 +59,7 @@ Same page, republished: https://claude.ai/artifact/6RCYYWTMfdioYinyKzjTbw. Feel 
 | Robin Sloan | Anti-reference | Rufus. |
 | Literal, New York Times | Not captured | Refused automated capture. |
 | Physical bindings | Gap | Commons rate-limited; add if wanted. |
+
+## Directions for the default theme and the site (25 December 2026)
+
+Page: [mockups/directions-2026-12-25.html](mockups/directions-2026-12-25.html), also at https://claude.ai/artifact/RLyEXxsgH4pnsnQiBMTbhX. A Apple Books, exactly; B The bindery; C Margin, refined (recommended). Each is shown as the app's reading page next to the site's home. Recommended answers to Rufus's questions: one identity, two volumes (shared faces, colours, notes and wordmark; the site is bigger and more pictorial); design the app first, then restyle the site from the built app in the same pass. Engraving: "Relieur doreur", Diderot's Encyclopédie, Rijksmuseum RP-P-2015-26-370, CC0.

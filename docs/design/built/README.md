@@ -16,6 +16,13 @@ Screenshots of the packaged macOS app on 11 December 2026, beside the mockups th
 | Mono theme, library | [themes.html](../mockups/themes.html) | [library-mono.png](library-mono.png) |
 | Bringing Zotero across: the sheet and the receipt | [adding.html](../mockups/adding.html) | [adding-zotero-sheet.png](adding-zotero-sheet.png), [adding-zotero-receipt.png](adding-zotero-receipt.png) |
 
+## Themes over time
+
+Whenever a theme changes, add a dated folder here with the same page of the same book in every theme, and keep the old ones, so each version can be compared with the last. An old theme file stays in `assets/themes/previous/`, so it can be loaded again as a custom theme to reshoot it.
+
+- [25 December 2026](themes-2026-12-25/README.md): Tufte added, Mono reworked; Margin, Warm and the 11 December Mono as they were.
+- 11 December 2026: the first build, in the table above.
+
 ![The library](library.png)
 
 ![The reading page](reader.png)
