@@ -28,6 +28,7 @@ Apple's finish around the page, a printer's care on it. Calm and exact; warm the
 The first feel, still true of how the app behaves (11 December 2026): **a clear desk in front of full shelves.**
 
 - The page comes first. While you read there is a page, a margin and almost nothing else.
+- A note sits level with its line. A long note that would push the next one down is cut short with an ellipsis, never below three lines; pointing at it shows the rest. The note being written is never cut (Rufus, 23 December 2026).
 - The shelves are already full. You point at a folder and watch your books arrive, in the folders you put them in.
 - Any book in a few keystrokes. Nothing takes longer than a tenth of a second to answer.
 - Nothing is hidden. Where a file lives and where a note was saved are always one glance away.
