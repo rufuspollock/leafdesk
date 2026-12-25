@@ -9,8 +9,6 @@ authors:
 
 I write notes as I read, and then want to send them to someone. One line is easy. A whole book's worth is not: I end up finding a file, tidying it and typing in the title and page numbers. So I looked at what reading tools offer. I am building one, [LeafDesk](/), so weigh what I say with that in mind.
 
-I have not tried these sharing features hands-on. This comes from help pages, project pages, one blog report and user forums, checked in December 2026, some of it only through search results.
-
 ## Sending a quote
 
 **Kindle.** In 2020 the Kindle iOS app added [quote images with the author and title](https://blog.the-ebook-reader.com/2020/01/16/kindle-ios-app-adds-option-to-turn-quotes-into-images-for-sharing/). A reader commented in 2022 that sharing sent only the cover; I do not know how it behaves now. Going by search results, you can also [export a book's notebook by email](https://help.goodreads.com/s/article/000001752). In 2017 Goodreads announced that you could [make chosen Kindle notes visible](https://www.goodreads.com/blog/show/1084) on a page where friends can comment. They start out private.
