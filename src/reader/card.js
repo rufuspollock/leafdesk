@@ -65,8 +65,23 @@ window.leafdeskCard = (() => {
     ctx.restore();
   }
 
-  // {quote, comment, title, authors, mark} -> a canvas at twice the card's size.
-  async function draw({ quote, comment, title, authors, mark: branded = true }) {
+  // A cover as a book lying on the paper: a hairline edge and a soft shadow under it.
+  function paint(ctx, img, x, y, w, h) {
+    ctx.save();
+    ctx.shadowColor = "rgba(22,23,26,0.18)";
+    ctx.shadowBlur = h > 200 ? 28 : 10;
+    ctx.shadowOffsetY = h > 200 ? 10 : 3;
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(22,23,26,0.12)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+
+  // {quote, comment, title, authors, mark, cover, layout} -> a canvas at twice the card's
+  // size. `cover` is a loaded image; `layout` puts it by the source ("foot"), or large to the
+  // "right" or "left" of the quote.
+  async function draw({ quote, comment, title, authors, mark: branded = true, cover, layout }) {
     const read = family("--read", "Literata, Georgia, serif"),
       ui = family("--ui", "'Source Sans 3', sans-serif");
     await Promise.all(
@@ -83,17 +98,37 @@ window.leafdeskCard = (() => {
     ctx.fillRect(0, 0, W, H);
     ctx.textBaseline = "alphabetic";
 
-    const width = W - PAD * 2,
-      foot = H - 78,
+    const foot = H - 78,
       words = (quote || "").replace(/\s+/g, " ").trim().replace(/^["“”']+|["“”']+$/g, ""),
-      said = plain(comment);
+      said = plain(comment),
+      top = PAD * 0.8;
+    // The book's cover, if there is one: small by the source, or large beside the quote.
+    const shown = cover && cover.naturalWidth ? layout || "foot" : null,
+      aspect = shown ? cover.naturalWidth / cover.naturalHeight : 0,
+      bigH = 400,
+      bigW = Math.round(bigH * aspect),
+      smallH = 76,
+      smallW = Math.round(smallH * aspect);
+    let left = PAD,
+      width = W - PAD * 2,
+      bottom = foot - 54;
+    if (shown === "right") width -= bigW + 72;
+    if (shown === "left") {
+      left += bigW + 80;
+      width -= bigW + 80;
+    }
+    if (shown === "foot") bottom = foot - smallH - 28;
+    if (shown === "right" || shown === "left") {
+      const cy = top + (bottom - top - bigH) / 2 + 6;
+      paint(ctx, cover, shown === "right" ? W - PAD - bigW : PAD, cy, bigW, bigH);
+    }
 
     // The comment first, so the quote knows how much room it has.
     ctx.font = `27px ${ui}`;
     const sayLines = said ? clip(ctx, said, width, 2) : [],
       sayHeight = sayLines.length ? sayLines.length * 38 + 34 : 0;
     // The largest quote size that fits, down to a floor; past that it is cut short.
-    const room = foot - 54 - PAD * 0.8 - sayHeight;
+    const room = bottom - top - sayHeight;
     let size = 60,
       quoteLines;
     for (; ; size -= 2) {
@@ -105,14 +140,14 @@ window.leafdeskCard = (() => {
     if (quoteLines.length * lead > room)
       quoteLines = clip(ctx, `“${words}”`, width, Math.max(1, Math.floor(room / lead)));
     const block = quoteLines.length * lead + sayHeight;
-    let y = PAD * 0.8 + Math.max(0, (room + sayHeight - block) / 2) + size;
+    let y = top + Math.max(0, (room + sayHeight - block) / 2) + size;
 
     ctx.fillStyle = PRINT;
     ctx.font = `${size}px ${read}`;
     quoteLines.forEach((line, i) => {
       // The opening quote mark hangs in the margin, so the words line up.
       const hang = i === 0 && line.startsWith("“") ? ctx.measureText("“").width : 0;
-      ctx.fillText(line, PAD - hang, y);
+      ctx.fillText(line, left - hang, y);
       y += lead;
     });
     if (sayLines.length) {
@@ -120,26 +155,37 @@ window.leafdeskCard = (() => {
       ctx.font = `27px ${ui}`;
       ctx.fillStyle = PRINT;
       for (const line of sayLines) {
-        ctx.fillText(line, PAD, y);
+        ctx.fillText(line, left, y);
         y += 38;
       }
     }
 
-    // The source: title in italic, then the authors.
-    let x = PAD;
+    // The source: title in italic, then the authors; beside a small cover, one above the other.
     const markWidth = branded ? 150 : 0;
     ctx.fillStyle = QUIET;
-    ctx.font = `italic 26px ${read}`;
-    const name = clip(ctx, title || "", width - markWidth - 40, 1)[0] || "";
-    ctx.fillText(name, x, foot);
-    x += ctx.measureText(name).width;
-    if (authors) {
+    if (shown === "foot") {
+      const ct = foot + 8 - smallH,
+        tx = PAD + smallW + 22,
+        tw = W - PAD - markWidth - 40 - tx;
+      paint(ctx, cover, PAD, ct, smallW, smallH);
+      ctx.font = `italic 26px ${read}`;
+      ctx.fillText(clip(ctx, title || "", tw, 1)[0] || "", tx, ct + 32);
       ctx.font = `24px ${ui}`;
-      x += 11;
-      ctx.fillText("·", x, foot);
-      x += ctx.measureText("·").width + 11;
-      const by = clip(ctx, authors, Math.max(0, W - PAD - markWidth - 40 - x), 1)[0];
-      if (by && by !== "…") ctx.fillText(by, x, foot);
+      if (authors) ctx.fillText(clip(ctx, authors, tw, 1)[0] || "", tx, ct + 66);
+    } else {
+      let x = PAD;
+      ctx.font = `italic 26px ${read}`;
+      const name = clip(ctx, title || "", W - PAD * 2 - markWidth - 40, 1)[0] || "";
+      ctx.fillText(name, x, foot);
+      x += ctx.measureText(name).width;
+      if (authors) {
+        ctx.font = `24px ${ui}`;
+        x += 11;
+        ctx.fillText("·", x, foot);
+        x += ctx.measureText("·").width + 11;
+        const by = clip(ctx, authors, Math.max(0, W - PAD - markWidth - 40 - x), 1)[0];
+        if (by && by !== "…") ctx.fillText(by, x, foot);
+      }
     }
 
     if (branded) {

@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Literata;src:url(../../../../assets/fonts/Literata-Regular.ttf)}
+@font-face{font-family:Literata;font-style:italic;src:url(../../../../assets/fonts/Literata-Italic.ttf)}
+@font-face{font-family:"Source Sans 3";src:url(../../../../assets/fonts/SourceSans3-Regular.ttf)}
+@font-face{font-family:"Source Sans 3";font-weight:600;src:url(../../../../assets/fonts/SourceSans3-Semibold.ttf)}
+:root{--read:"Literata",Georgia,serif;--ui:"Source Sans 3",sans-serif}
+body{margin:0}canvas{display:block;width:1200px;height:630px}
+</style><script src="../../../../src/reader/card.js"></script></head><body><script>
+const p=new URLSearchParams(location.search);
+const books={
+ m:{img:"moby.jpg",quote:"Call me Ishmael. Some years ago—never mind how long precisely—having little or no money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.",comment:"The most famous opening in American fiction is a man admitting he is broke and bored.",title:"Moby-Dick",authors:"Herman Melville"},
+ d:{img:"douglass.jpg",quote:"From that moment, I understood the pathway from slavery to freedom.",comment:"Told he must not be taught to read, he learned that reading was the way out.",title:"Narrative of the Life of Frederick Douglass",authors:"Frederick Douglass"},
+};
+const b=books[p.get('b')||'m'];const img=new Image();img.src=b.img;
+img.onload=()=>leafdeskCard.draw({...b,comment:p.get('n')==='0'?'':b.comment,cover:img,layout:p.get('l')}).then(c=>document.body.append(c));
+</script></body></html>
