@@ -442,6 +442,19 @@ impl Reader {
     }
     /// Puts a note, a selection or the book's notes on the clipboard with their source, as
     /// rich text and as Markdown, and says what was copied.
+    /// Give the page the book's own cover for quote cards, when it is big enough to look good.
+    /// Read and shrunk off the UI thread, so opening the book does not wait for it.
+    fn send_cover(&mut self, cx: &mut Context<Self>) {
+        let path = self.book.path.clone();
+        let job = cx.background_executor().spawn(async move { card_cover(&path) });
+        cx.spawn(async move |this, cx| {
+            if let Some(url) = job.await {
+                let _ = this.update(cx, |reader, _| reader.eval("cover", json!(url)));
+            }
+        })
+        .detach();
+    }
+
     /// Copy a quote card to the clipboard, or save it where the reader chooses.
     fn card(&mut self, png: String, save: bool, name: String, cx: &mut Context<Self>) {
         use base64::Engine as _;
@@ -696,6 +709,7 @@ impl Reader {
                 let source = crate::share::Source::of(&self.book);
                 self.eval("init",json!({"size":cx.global::<crate::ReadingSize>().0,"look":cx.global::<crate::theme::Look>().page(),"page":page,"ids":ids,"titles":titles,"continued":continued,"contents":self.book.contents,"notes":notes,"copy":copy,"error":self.warning,"savedLine":saved_line,"savedWhere":saved_where,"book":{"title":source.title,"authors":source.authors}}));
                 self.send_shares();
+                self.send_cover(cx);
                 if std::env::var_os("LEAFDESK_SMOKE_PROBE").is_some() {
                     self.eval("probe", Value::Null);
                 }
@@ -1084,4 +1098,35 @@ impl Render for Reader {
             .child(div().flex_none().child(fade(foot, "foot")))
             .into_any_element()
     }
+}
+
+/// A book's embedded cover as a JPEG data URL for quote cards, or none when the book has no
+/// cover of its own, or only a small or oddly shaped one that would look poor at card size.
+fn card_cover(path: &std::path::Path) -> Option<String> {
+    use base64::Engine as _;
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+    {
+        return None;
+    }
+    let data = crate::book::cover_metadata(path).ok()?.0?;
+    let cover = image::load_from_memory(&data).ok()?;
+    let (w, h) = (cover.width() as f32, cover.height() as f32);
+    if h < 500. || !(0.5..=0.85).contains(&(w / h)) {
+        return None;
+    }
+    let cover = if h > 840. {
+        cover.resize(u32::MAX, 840, image::imageops::FilterType::Lanczos3)
+    } else {
+        cover
+    };
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88)
+        .encode_image(&cover.to_rgb8())
+        .ok()?;
+    Some(format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(jpeg)
+    ))
 }

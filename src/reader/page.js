@@ -105,7 +105,12 @@
   // The book's title and authors, for quote cards; and whether a card carries the LeafDesk mark.
   let book = {},
     cardMark = true,
-    cardFrom = null; // what the ⋯ choices make a card of, kept while they show
+    cardFrom = null, // what the ⋯ choices make a card of, kept while they show
+    bookCover = null, // the book's own cover, when it has one good enough for a card
+    cardCover = true;
+  try {
+    cardCover = localStorage.getItem("leafdesk.cardCover") !== "0";
+  } catch {}
   // Draw the card and hand it to the app, to copy or to save.
   function makeCard(from, save) {
     if (!from || !window.leafdeskCard) return;
@@ -116,6 +121,8 @@
         title: book.title || "",
         authors: book.authors || "",
         mark: cardMark,
+        cover: cardCover ? bookCover : null,
+        layout: "left",
       })
       .then((png) => {
         const stem = (book.title || "Quote").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60).trim();
@@ -2023,10 +2030,21 @@
         showTools(
           [
             ["cardsave", "Save card…"],
+            ...(bookCover ? [["cardcover", cardCover ? "✓ Book cover" : "Book cover"]] : []),
             ["cardmark", cardMark ? "✓ LeafDesk mark" : "LeafDesk mark"],
           ],
           { left: box.left, top: box.bottom + 8, bottom: box.top - 8 },
         );
+        marked = id;
+        break;
+      }
+      case "cardcover": {
+        cardCover = !cardCover;
+        try {
+          localStorage.setItem("leafdesk.cardCover", cardCover ? "1" : "0");
+        } catch {}
+        const id = marked;
+        command("card");
         marked = id;
         break;
       }
@@ -2395,6 +2413,12 @@
   }
   window.leafdesk = {
     setLook, setFontSize,
+    // The book's cover for quote cards, sent after the book opens when it has a good one.
+    cover(url) {
+      const img = new Image();
+      img.onload = () => (bookCover = img);
+      img.src = url;
+    },
     init(data) {
       applyLook(data.look);
       applySize(data.size || 18);
@@ -2404,6 +2428,7 @@
       contents = data.contents || [];
       notes = data.notes;
       book = data.book || {};
+      bookCover = null;
       copy = !!data.copy;
       savedLine = data.savedLine || "";
       savedWhere = data.savedWhere || "";
