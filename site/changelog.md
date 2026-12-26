@@ -9,8 +9,20 @@ showToc: false
 <h1>Changelog</h1>
 <p>What is new in LeafDesk, newest first. The newest changes may reach the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">download</a> a little later.</p>
 <section class="ld-day"><time datetime="2026-12-26">26 December 2026</time><div>
+<h2 id="2026-12-26-leafdesk-0-4">LeafDesk 0.4: highlight figures, share a note as a link, and quote cards</h2>
+<p>LeafDesk 0.4 is for Macs with Apple silicon, with a Linux build too.</p>
+<ul>
+<li><strong>Highlight a figure.</strong> Click a figure in an EPUB or Markdown book to highlight it or write beside it. The picture is saved next to your notes and linked from the Markdown page. PDFs are not covered yet.</li>
+<li><strong>Share a note as a link.</strong> One click turns a note, or a book's notes, into an unlisted web page and copies the link. Unshare takes it down. It needs a Flowershow account and <a href="https://flowershow.app/docs/cli">Flowershow's <code>fl</code> program</a>.</li>
+<li><strong>Quote cards.</strong> Card in a note's menu copies or saves the quote as a picture, with the book and author underneath.</li>
+<li><strong>Notes follow the book.</strong> Open another copy of a book in your library and your highlights are there too, found by their words. The same file saved twice in the library shows once.</li>
+<li><strong>A cleaner Margin theme.</strong> The default look is now set in New York, on white in light mode and Apple's grey in dark.</li>
+<li><strong>Safer with Calibre and Apple Books.</strong> Notes on books in a Calibre library are kept in LeafDesk's own folder, so Calibre cannot lose them, and Apple Books comments are kept on passages you had already noted.</li>
+</ul>
+<p>The Mac app is not yet signed with an Apple certificate, so macOS will warn you the first time you open it.</p>
+<p><a href="https://github.com/rufuspollock/leafdesk/releases/latest">Download LeafDesk</a></p>
 <h2 id="2026-12-26-highlight-figures">Highlight a figure and keep the picture with your notes</h2>
-<p>Click a figure in an EPUB or Markdown book to highlight it or write a note beside it. LeafDesk saves a copy of the picture next to your notes and links it from the Markdown page, so it shows up in Obsidian or any Markdown editor. Highlight a passage with a figure in it and the picture comes along too. PDFs are not covered yet. This will be in the next release.</p>
+<p>Click a figure in an EPUB or Markdown book to highlight it or write a note beside it. LeafDesk saves a copy of the picture next to your notes and links it from the Markdown page, so it shows up in Obsidian or any Markdown editor. Highlight a passage with a figure in it and the picture comes along too. It is in <a href="https://github.com/rufuspollock/leafdesk/releases/tag/v0.4.0">LeafDesk 0.4</a>.</p>
 <h2 id="2026-12-26-figures-in-pdfs">Highlight a figure in a PDF</h2>
 <p>Drag a box round a figure or table in a PDF to highlight it or write a note beside it. LeafDesk cuts out that part of the page, saves the picture next to your notes and links it from the Markdown page, with the figure's caption when it finds one. Start the box in clear space, or hold Option to start on top of text. This will be in the release after 0.4.</p>
 </div></section>
