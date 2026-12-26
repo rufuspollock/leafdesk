@@ -137,7 +137,7 @@ Each chunk is a Beads task under the sharing epic `leaf-eef`, in this order. Chu
 
 ## Open decisions
 
-- **The shares site's name and address.** `leafdesk-<user>.flowershow.me` by default; Rufus may want his own domain, or `notes.rufuspollock.com`.
+- **The shares site's name and address.** Decided 26 December 2026: keep `leafdesk-notes`, so links read `leafdesk-notes-<user>.flowershow.me`. An own domain can come later.
 - **Readers without Flowershow.** The first version needs a Flowershow sign-in. Later: a seven-day anonymous site, or leafdesk.app hosting. Proposed: wait for leafdesk.app.
 - **What a book share includes.** Every tagged note, or only those with comments. Proposed: every tagged note, in book order, without the free prose of the notes page.
 - **Private notes.** Whether a note can be marked never to share. Proposed: not yet; a share is always a deliberate click on that note or book.
