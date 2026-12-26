@@ -1,5 +1,5 @@
 use crate::book::Book;
-use crate::store::{Note, State};
+use crate::store::{Note, Picture, State};
 use crate::ui::Skin;
 use gpui::{prelude::*, *};
 use serde::Deserialize;
@@ -93,6 +93,9 @@ enum Message {
         start: usize,
         end: usize,
         body: String,
+        /// The pictures in the passage, by their paths in the book.
+        #[serde(default)]
+        pictures: Vec<Picture>,
     },
     Remove {
         id: String,
@@ -728,13 +731,13 @@ impl Reader {
                 start,
                 end,
                 body,
+                mut pictures,
             } => {
                 // A note being written again may have been made in another copy of the book,
                 // whose chapters have other names. A new one must be in this one.
-                if exact.trim().is_empty()
-                    || start >= end
-                    || (id.is_empty() && !self.book.chapters.iter().any(|c| c.id == chapter))
-                {
+                let here = self.book.chapters.iter().find(|c| c.id == chapter);
+                let passage = !exact.trim().is_empty() && start < end;
+                if id.is_empty() && (here.is_none() || !(passage || !pictures.is_empty())) {
                     self.eval("error", json!("Select a passage first."));
                     return;
                 }
@@ -745,7 +748,25 @@ impl Reader {
                 // Preserve pending editor text and the last valid in-memory note list on write errors.
                 let old = state.notes.clone();
                 let saved_id = if id.is_empty() {
-                    let note = Note::new(chapter, exact, prefix, suffix, start, end, body);
+                    let page = crate::store::write_path(&self.book);
+                    for picture in &mut pictures {
+                        let kept = here
+                            .and_then(|c| crate::book::picture(c, &picture.src))
+                            .ok_or_else(|| anyhow::anyhow!("it is not in this chapter"))
+                            .and_then(|(kind, bytes)| {
+                                crate::notes::keep_picture(&page, &picture.src, &kind, &bytes)
+                            });
+                        match kept {
+                            Ok(file) => picture.file = file,
+                            Err(error) => {
+                                let said = format!("Couldn’t save the picture: {error:#}");
+                                self.eval("error", json!(said));
+                                return;
+                            }
+                        }
+                    }
+                    let mut note = Note::new(chapter, exact, prefix, suffix, start, end, body);
+                    note.pictures = pictures;
                     let id = note.id.clone();
                     state.notes.push(note);
                     id
@@ -782,6 +803,7 @@ impl Reader {
                         json!(format!("Couldn’t remove the note: {error:#}")),
                     );
                 } else {
+                    crate::notes::drop_pictures(&crate::store::write_path(&self.book), &old);
                     let data = json!({"id":null,"notes":shown(&self.book, &state.notes)});
                     self.eval("saved", data);
                     cx.emit(ReaderEvent::NotesChanged);

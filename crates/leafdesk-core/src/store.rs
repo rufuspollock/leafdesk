@@ -28,6 +28,23 @@ pub struct Note {
     /// before 21 December 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
+    /// The pictures in the passage. A highlight of a picture alone has no words in `exact`,
+    /// and its `start` and `end` are both the place in the text the picture stands at.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
+}
+
+/// A picture in a highlighted passage, and the copy of it kept with the notes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Picture {
+    /// The picture's path in the book.
+    pub src: String,
+    /// Its caption, or the book's description of it.
+    #[serde(default)]
+    pub alt: String,
+    /// The saved copy, as a path from the notes page: `garden.epub.notes/fig-1-6f1c2a9e.png`.
+    #[serde(default)]
+    pub file: String,
 }
 
 /// A moment, given in seconds since 1970, as `2026-11-22T22:57:40Z`.
@@ -77,6 +94,18 @@ impl Note {
             end,
             body,
             created: Some(now()),
+            pictures: Vec::new(),
+        }
+    }
+
+    /// The passage in words, for places that show no pictures.
+    pub fn words(&self) -> String {
+        match self.pictures.first() {
+            Some(picture) if self.exact.trim().is_empty() => match picture.alt.as_str() {
+                "" => "Picture".to_owned(),
+                alt => format!("Picture: {alt}"),
+            },
+            _ => self.exact.clone(),
         }
     }
 }
@@ -136,6 +165,12 @@ struct Target {
     source: String,
     #[serde(rename = "leafdesk:chapter")]
     chapter: String,
+    #[serde(
+        rename = "leafdesk:pictures",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pictures: Vec<Picture>,
     selector: Vec<Selector>,
 }
 #[derive(Serialize, Deserialize)]
@@ -377,6 +412,7 @@ fn snapshot(path: &Path) -> Result<Snapshot> {
             end,
             body: a.body.value,
             created: a.created,
+            pictures: a.target.pictures,
         });
     }
     Ok(Snapshot {
@@ -431,6 +467,7 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
                     kind: "SpecificResource".into(),
                     source: target_source,
                     chapter: n.chapter.clone(),
+                    pictures: n.pictures.clone(),
                     selector: vec![
                         Selector::TextQuoteSelector {
                             exact: n.exact.clone(),

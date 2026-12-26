@@ -392,7 +392,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                             .map_or(note.chapter.as_str(), |c| c.title.as_str());
                         if mode == "notes" {
                             writeln!(output, "## {chapter}\n")?;
-                            for line in note.exact.lines() {
+                            for line in note.words().lines() {
                                 writeln!(output, "> {line}")?;
                             }
                             writeln!(output, "\n{}\n", note.body)?;
@@ -403,7 +403,7 @@ pub fn run(mut args: Vec<OsString>) -> Result<Option<Launch>> {
                                 output,
                                 "{}\t{} — {}, {}",
                                 clean(&note.body),
-                                clean(&note.exact),
+                                clean(&note.words()),
                                 clean(&book.title),
                                 clean(chapter)
                             )?;

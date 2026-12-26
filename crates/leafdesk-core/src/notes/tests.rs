@@ -925,3 +925,77 @@ fn a_reading_position_is_written_as_it_reads() {
         "{locators}"
     );
 }
+
+/// A book with a figure, highlighted on its own and inside a passage, as the reader would.
+#[test]
+fn a_highlighted_figure_is_kept_beside_the_page_and_linked_from_it() {
+    const PNG: &[u8] = b"\x89PNG not really, but the bytes are what matters";
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("img")).unwrap();
+    fs::write(tmp.path().join("img/fig 1.png"), PNG).unwrap();
+    let path = tmp.path().join("my leaf.md");
+    fs::write(&path, "# Leaf\n\nGreen.\n\n![Veins](img/fig%201.png)\n\nGold.").unwrap();
+    let book = crate::book::load_for_reader(&path).unwrap();
+    let page = crate::store::write_path(&book);
+    let (kind, bytes) = crate::book::picture(&book.chapters[0], "img/fig 1.png").unwrap();
+    assert_eq!((kind.as_str(), bytes.as_slice()), ("png", PNG));
+    assert!(crate::book::picture(&book.chapters[0], "img/other.png").is_none());
+
+    let picture = |alt: &str| Picture {
+        src: "img/fig 1.png".into(),
+        alt: alt.into(),
+        file: keep_picture(&page, "img/fig 1.png", &kind, &bytes).unwrap(),
+    };
+    let mut state = State::load(&book).unwrap();
+    let mut alone = note("", "Look at the *veins*.");
+    alone.pictures = vec![picture("Veins [of a leaf]")];
+    let mut passage = note("Green.\n\nGold.", "");
+    passage.pictures = vec![picture("Veins")];
+    state.notes = vec![alone.clone(), passage.clone()];
+    state.save(&book).unwrap();
+
+    let file = alone.pictures[0].file.clone();
+    assert!(file.starts_with("my leaf.md.notes/fig1-") && file.ends_with(".png"), "{file}");
+    assert_eq!(fs::read(tmp.path().join(&file)).unwrap(), PNG);
+    let link = file.replace(' ', "%20");
+    let text = fs::read_to_string(&page).unwrap();
+    assert!(text.contains(&format!("\n> ![Veins \\[of a leaf\\]]({link}) ^")), "{text}");
+    assert!(text.contains(&format!("\n> Gold.\n>\n> ![Veins]({link}) ^")), "{text}");
+
+    // Read back the same, and a changed comment leaves the picture's line alone.
+    let mut again = State::load(&book).unwrap();
+    assert_eq!(again.notes, state.notes);
+    again.notes[0].body = "Look again.".into();
+    again.save(&book).unwrap();
+    let edited = fs::read_to_string(&page).unwrap();
+    assert_eq!(edited, text.replace("Look at the *veins*.", "Look again."));
+
+    // Said in words where pictures are not shown.
+    assert_eq!(alone.words(), "Picture: Veins [of a leaf]");
+    assert_eq!(passage.words(), passage.exact);
+
+    // The file goes with the last highlight that keeps it, and never one outside the folder.
+    let old = again.notes.remove(0);
+    again.save(&book).unwrap();
+    drop_pictures(&page, &old);
+    assert!(tmp.path().join(&file).exists(), "the passage still has it");
+    let mut old = again.notes.remove(0);
+    old.pictures.push(Picture {
+        file: "../my leaf.md".into(),
+        ..Picture::default()
+    });
+    again.save(&book).unwrap();
+    drop_pictures(&page, &old);
+    assert!(!tmp.path().join("my leaf.md.notes").exists());
+    assert!(path.exists() && tmp.path().join("img/fig 1.png").exists());
+}
+
+#[test]
+fn pictures_in_a_form_not_known_here_are_carried_through() {
+    let line = r#"{"tag":"aa","id":"a","chapter":"c","start":3,"end":3,"exact":"","pictures":"later"}"#;
+    let doc = assemble(Some("> ![x](y.png) ^aa\n"), line).unwrap();
+    assert!(doc.notes[0].pictures.is_empty());
+    let (page, locators) = compose(&doc, &meta());
+    assert_eq!(page, "> ![x](y.png) ^aa\n");
+    assert!(locators.contains(r#""pictures":"later""#), "{locators}");
+}

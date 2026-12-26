@@ -225,6 +225,9 @@ body.narrow #page {
   max-height: 70vh;
   object-fit: contain;
 }
+#text img[data-src] {
+  cursor: pointer;
+}
 #text figure {
   margin: 1.2em 0;
 }
@@ -303,6 +306,17 @@ body.narrow #page {
   display: block;
   background: var(--wash);
   border-radius: 1px;
+}
+/* A highlighted picture: a frame round it, since a wash behind it would not show. */
+#highlights i.picture {
+  box-sizing: content-box;
+  background: none;
+  border: 5px solid var(--wash);
+  margin: -5px;
+  border-radius: var(--r-control);
+}
+#highlights i.picture.picked {
+  border-color: var(--select);
 }
 #highlights i.found {
   background: var(--select);
@@ -779,6 +793,12 @@ body.narrow #notesList {
 /* Each line of the quotation is marked as it is in the book. */
 #notesList .quote span {
   background: var(--wash);
+}
+#notesList .thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  margin: 2px 0 6px;
 }
 #notesList .hand {
   font-size: calc(14px * var(--ui-scale));

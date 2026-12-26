@@ -195,7 +195,7 @@ pub fn in_book_order(book: &Book, notes: &[crate::store::Note]) -> Vec<Quote> {
                 Quote {
                     tag: note.id.clone(),
                     id: note.id.clone(),
-                    exact: note.exact.clone(),
+                    exact: note.words(),
                     body: note.body.clone(),
                     place: index.map_or(String::new(), |i| place_in(book, i)),
                 },

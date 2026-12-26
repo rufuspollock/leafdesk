@@ -441,6 +441,7 @@ fn place_annotations<'a>(
                 end,
                 body: a.comment.clone(),
                 created: a.created.clone(),
+                pictures: Vec::new(),
             }),
             None => loose.push(a),
         }

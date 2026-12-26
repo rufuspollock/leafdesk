@@ -56,6 +56,16 @@ pub fn image_data(path: &str, bytes: Vec<u8>) -> Option<String> {
     ))
 }
 
+/// A picture shown in a chapter, by its path in the book: its kind (`png`) and its bytes.
+pub fn picture(chapter: &Chapter, path: &str) -> Option<(String, Vec<u8>)> {
+    let open = format!("<img data-src=\"{}\" src=\"data:image/", escape(path));
+    let (_, rest) = chapter.html.split_once(&open)?;
+    let (kind, rest) = rest.split_once(";base64,")?;
+    let (data, _) = rest.split_once('"')?;
+    let kind = if kind == "jpeg" { "jpg" } else { kind };
+    Some((kind.to_owned(), STANDARD.decode(data).ok()?))
+}
+
 pub fn clean(
     id: &str,
     title: &str,
@@ -137,7 +147,8 @@ fn render(
             && let Some(data) = image(&path)
         {
             html.push_str(&format!(
-                "<img src=\"{data}\" alt=\"{}\">",
+                "<img data-src=\"{}\" src=\"{data}\" alt=\"{}\">",
+                escape(&path),
                 escape(el.attr("alt").unwrap_or_default())
             ));
         }

@@ -454,11 +454,11 @@ pub fn refresh_marks(conn: &Connection) -> Result<()> {
             (Some(stamp), Some(doc)) => {
                 let through = (doc.position.chapter as f32 + doc.position.offset.clamp(0., 1.))
                     / chapters.max(1) as f32;
-                let text: Vec<(&str, &str, &str)> = doc
+                let text: Vec<(&str, String, &str)> = doc
                     .notes
                     .iter()
                     .filter(|n| !n.body.trim().is_empty())
-                    .map(|n| (n.chapter.as_str(), n.exact.as_str(), n.body.as_str()))
+                    .map(|n| (n.chapter.as_str(), n.words(), n.body.as_str()))
                     .collect();
                 tx.execute(
                     "INSERT OR REPLACE INTO marks(work,notes,progress,stamp,text) VALUES(?1,?2,?3,?4,?5)",
@@ -487,7 +487,7 @@ pub fn latest_notes(path: &Path, limit: usize) -> Vec<(String, String)> {
                 .take(limit)
                 .map(|n| {
                     (
-                        n.exact.split_whitespace().collect::<Vec<_>>().join(" "),
+                        n.words().split_whitespace().collect::<Vec<_>>().join(" "),
                         n.body.trim().to_owned(),
                     )
                 })

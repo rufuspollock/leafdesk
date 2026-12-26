@@ -37,6 +37,23 @@ Rules that follow from this:
 - **Editing the quotation on the page** changes what you read there and nothing else. The highlighted passage itself is recorded in the locator file.
 - Turning pages in the book does not touch the notes page.
 
+## Pictures
+
+Highlight a figure in an EPUB or a Markdown book, or a passage with a figure in it, and Leafdesk keeps a copy of the picture (since 26 December 2026). The copy goes in a folder beside the page, named after it, and the page shows it with an ordinary Markdown image link, captioned with the figure's caption or the book's description of it:
+
+```markdown
+> ![Figure 1. Rainfall by month](garden.epub.notes/rainfall-a0f4c428.png) ^91e52838
+
+Steady climb. Check the source.
+```
+
+- The file is the book's own picture, unchanged. The code in its name is made from the picture itself, so the same picture is kept once, and two devices that save it agree on the name.
+- Pictures smaller than 40 pixels either way (ornaments, letters drawn as pictures) are left out.
+- Removing the highlight in the app deletes the file too, unless the page or another highlight still names it. Deleting the quotation on the page leaves the file.
+- The locator line lists them under `pictures`: `[{"src":"OEBPS/img/rainfall.png","alt":"Figure 1. Rainfall by month","file":"garden.epub.notes/rainfall-a0f4c428.png"}]`. A figure highlighted alone has an empty `exact`, and `start` and `end` are both the place in the text where it stands. A Leafdesk from before this keeps the line and the page as they are, but does not mark the figure.
+- PDFs are not covered yet: each page is drawn as one picture, so a figure in it cannot be picked out.
+- Copies with source, share links and quote cards carry words only; a figure alone is given as "Picture:" and its caption.
+
 ## The locator file
 
 ```json
@@ -57,7 +74,7 @@ A comment that Markdown cannot carry exactly (one that ends with a blank line, s
 - For a book inside a Calibre library: in the library folder under `Notes/`, named `calibre-<library id>-<book number>.<format>.notes.md`, because Calibre moves and renames its folders. Notes already beside such a book stay there.
 - If the book's folder cannot be written to: in the library folder under `Notes/`, with a short edition code in the name.
 
-Copy or move the two files together. If the page is lost, the quotations and their places in the book can still be recovered from the locator file; the comments cannot. Notes pages are skipped when a folder is indexed and are never treated as chapters.
+Copy or move the two files together, with the folder of pictures (`book.epub.notes`) if there is one. If the page is lost, the quotations and their places in the book can still be recovered from the locator file; the comments cannot. Notes pages are skipped when a folder is indexed and are never treated as chapters.
 
 ## Transparent, open, transactional
 

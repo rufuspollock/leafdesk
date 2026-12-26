@@ -24,6 +24,7 @@
     copy = false, // another copy of a library book, sharing that book's notes
     selection = null,
     marked = null, // the highlight the tools are open on
+    picked = null, // the picture the tools are open on, not highlighted yet
     editing = null, // id of the note being typed
     wantEdit = false, // a new note is being saved; put the caret in it when it lands
     found = null,
@@ -151,6 +152,71 @@
     range.setEnd(...point(end, end > start));
     return range;
   }
+  // ---- pictures: kept with the note when a passage has them, or highlighted on their own ----
+  // Ornaments and letters drawn as pictures are left out. A PDF page is one picture itself.
+  const isPicture = (node) =>
+    !pdf && node?.tagName === "IMG" && !!node.dataset.src && node.width >= 40 && node.height >= 40;
+  const picturesIn = (part, range) =>
+    Array.from(part.body.querySelectorAll("img")).filter(
+      (img) => isPicture(img) && range.intersectsNode(img),
+    );
+  function describe(img) {
+    const said = img.closest("figure")?.querySelector("figcaption")?.textContent || img.alt || "";
+    return { src: img.dataset.src, alt: [...said.replace(/\s+/g, " ").trim()].slice(0, 200).join("") };
+  }
+  function textBefore(part, node) {
+    const head = document.createRange();
+    head.selectNodeContents(part.body);
+    head.setEndBefore(node);
+    return head.toString();
+  }
+  // Pictures with no words among them: the place is where the first stands in the text.
+  function anchorPictures(part, images) {
+    const before = textBefore(part, images[0]),
+      start = [...before].length;
+    return {
+      chapter: ids[part.index],
+      exact: "",
+      prefix: [...before].slice(-40).join(""),
+      suffix: [...part.cached.joined.slice(before.length)].slice(0, 40).join(""),
+      start,
+      end: start,
+      pictures: images.map(describe),
+    };
+  }
+  function resolvePictures(note, part) {
+    const all = Array.from(part.body.querySelectorAll("img[data-src]")),
+      wanted = note.pictures?.map((p) => p.src) || [];
+    let first = null,
+      nearest = Infinity;
+    for (const img of all) {
+      if (img.dataset.src !== wanted[0]) continue;
+      const away = Math.abs([...textBefore(part, img)].length - note.start);
+      if (away < nearest) [first, nearest] = [img, away];
+    }
+    if (!first) return null;
+    let last = first;
+    for (const src of wanted.slice(1))
+      last = all.slice(all.indexOf(last) + 1).find((img) => img.dataset.src === src) || last;
+    const range = document.createRange();
+    range.setStartBefore(first);
+    range.setEndAfter(last);
+    return range;
+  }
+  function pickPicture(img) {
+    const part = partOf(img);
+    if (!part) return;
+    picked = img;
+    selection = anchorPictures(part, [img]);
+    showTools(
+      [
+        ["highlight", "Highlight", "H"],
+        ["annotate", "Note", "N"],
+      ],
+      img.getBoundingClientRect(),
+    );
+    drawMarks();
+  }
   function anchorSelection() {
     const sel = getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return null;
@@ -172,7 +238,8 @@
     const before = head.toString(),
       exact = r.toString(),
       start = [...before].length;
-    if (!exact.trim()) return null;
+    const images = picturesIn(part, r);
+    if (!exact.trim()) return images.length ? anchorPictures(part, images) : null;
     const after = part.cached.joined.slice(before.length + exact.length);
     return {
       chapter: ids[part.index],
@@ -181,11 +248,13 @@
       suffix: [...after].slice(0, 40).join(""),
       start,
       end: start + [...exact].length,
+      pictures: images.map(describe),
     };
   }
   function resolve(note, part) {
     const { cached } = part;
     const content = cached.joined;
+    if (!note.exact) return resolvePictures(note, part);
     if (!cached.nodes.length || !note.exact) return null;
     let lo = 0,
       hi = cached.astral.length;
@@ -329,7 +398,28 @@
         batch.append(mark);
       }
     }
-    for (const range of locations.values()) draw(range, "");
+    // A picture has no lines to wash, so it is framed in the highlight's colour.
+    function frame(img, cls) {
+      const box = img.getBoundingClientRect(),
+        mark = element("i", undefined, "picture" + cls);
+      mark.style.left = box.left - origin.left + "px";
+      mark.style.top = box.top - origin.top + "px";
+      mark.style.width = box.width + "px";
+      mark.style.height = box.height + "px";
+      batch.append(mark);
+    }
+    for (const [id, range] of locations) {
+      const note = notes.find((n) => n.id === id);
+      if (!note?.pictures?.length) {
+        draw(range, "");
+        continue;
+      }
+      if (note.exact) draw(range, "");
+      const kept = new Set(note.pictures.map((p) => p.src));
+      for (const img of picturesIn(partOf(range.startContainer), range))
+        if (kept.has(img.dataset.src)) frame(img, "");
+    }
+    if (picked?.isConnected) frame(picked, " picked");
     if (found) draw(found, "found");
     layer.replaceChildren(batch);
     drawFinds();
@@ -659,7 +749,9 @@
     for (const note of notes) {
       const range = locations.get(note.id);
       if (!range || (!note.body && editing !== note.id)) continue;
-      const first = lineBoxes(range)[0] || range.getBoundingClientRect();
+      let first = lineBoxes(range)[0] || range.getBoundingClientRect();
+      // Beside a picture, the note starts level with its top.
+      if (!note.exact) first = { top: first.top, bottom: first.top + 24, left: first.left };
       shown.push({ note, range, top: first.top, bottom: first.bottom, left: first.left });
     }
     shown.sort((a, b) => a.top - b.top || a.left - b.left);
@@ -728,7 +820,11 @@
       // Folded: each note sits under the paragraph its passage ends in, with room made for it.
       const groups = new Map();
       for (const item of shown) {
-        const block = blockOf(item.range.endContainer);
+        const block = blockOf(
+          item.note.exact
+            ? item.range.endContainer
+            : item.range.endContainer.childNodes[item.range.endOffset - 1] || item.range.endContainer,
+        );
         if (!block) continue;
         item.node.style.left = column.left - origin.left + "px";
         item.node.style.width = column.width + "px";
@@ -785,6 +881,7 @@
       suffix: note.suffix,
       start: note.start,
       end: note.end,
+      pictures: note.pictures || [],
       body,
     });
   }
@@ -844,6 +941,11 @@
   function hideTools() {
     tools.hidden = true;
     marked = null;
+    if (picked) {
+      picked = null;
+      selection = null;
+      drawMarks();
+    }
   }
   function showTools(items, box) {
     tools.replaceChildren(
@@ -866,10 +968,12 @@
     if (document.activeElement?.matches?.("textarea")) return;
     const n = anchorSelection();
     if (!n) {
+      if (picked) return;
       selection = null;
       if (!marked) tools.hidden = true;
       return;
     }
+    if (picked) hideTools();
     selection = n;
     marked = null;
     showTools(
@@ -884,7 +988,7 @@
   });
   document.addEventListener("pointerdown", (e) => {
     if (tools.contains(e.target)) e.preventDefault();
-    else if (marked) hideTools();
+    else if (marked || picked) hideTools();
     const open = openPanel();
     if (open && open !== "notes" && !$(panelId(open)).contains(e.target)) showPanel(null);
   });
@@ -998,8 +1102,10 @@
       if (name !== under) list.append(element("div", name, "chapter"));
       under = name;
       const quote = element("div", undefined, "quote");
-      quote.append(element("span", note.exact));
-      item.append(quote);
+      if (note.exact) quote.append(element("span", note.exact));
+      else quote.textContent = note.pictures?.[0]?.alt || "";
+      for (const picture of note.pictures || []) item.append(thumbnail(picture, idx));
+      if (quote.textContent) item.append(quote);
       if (note.body) item.append(element("div", note.body.replace(/\n\s*\n/g, "\n"), "hand"));
       const date = dateLine(note);
       if (date) item.append(date);
@@ -1016,6 +1122,19 @@
       list.append(item);
     }
     list.append(element("div", savedWhere, "where"));
+  }
+  // The picture is in the chapter's own text, which may not be on the page.
+  function thumbnail(picture, index) {
+    const img = element("img", undefined, "thumb");
+    img.alt = picture.alt || "Picture";
+    if (index >= 0 && !pdf)
+      chapterDocument(index).then((doc) => {
+        const from = Array.from(doc?.querySelectorAll("img") || []).find(
+          (i) => i.dataset.src === picture.src,
+        );
+        if (from) img.src = from.src;
+      });
+    return img;
   }
   let savedWhere = "";
   function visit(id) {
@@ -1779,32 +1898,49 @@
       !document.caretRangeFromPoint
     )
       return;
+    if (isPicture(e.target)) {
+      const part = partOf(e.target);
+      for (const [id, r] of locations) {
+        const note = notes.find((n) => n.id === id);
+        if (
+          partOf(r.startContainer) === part &&
+          r.intersectsNode(e.target) &&
+          note?.pictures?.some((p) => p.src === e.target.dataset.src)
+        )
+          return offer(id, { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 });
+      }
+      return pickPicture(e.target);
+    }
     // A click on a highlight offers what can be done with it.
     const caret = document.caretRangeFromPoint(e.clientX, e.clientY);
     if (!caret) return;
     for (const [id, r] of locations)
       if (r.isPointInRange(caret.startContainer, caret.startOffset)) {
-        const note = notes.find((n) => n.id === id);
-        showTools(
-          [
-            ["annotate", note?.body ? "Edit note" : "Note", "N"],
-            ["remove", "Remove", "⌫"],
-            ["copy", "Copy"],
-            ["copysource", "Copy with source"],
-            ["card", "Card"],
-            ...(shared[id]
-              ? [
-                  ["copylink", "Copy link"],
-                  ["unshare", "Unshare"],
-                ]
-              : [["sharelink", "Share link"]]),
-          ],
-          { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 },
-        );
-        marked = id;
-        return;
+        return offer(id, { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 });
       }
   });
+  // What can be done with a highlight. One of a picture alone has no words to copy or set.
+  function offer(id, box) {
+    const note = notes.find((n) => n.id === id),
+      words = !!note?.exact;
+    showTools(
+      [
+        ["annotate", note?.body ? "Edit note" : "Note", "N"],
+        ["remove", "Remove", "⌫"],
+        ...(words ? [["copy", "Copy"]] : []),
+        ["copysource", "Copy with source"],
+        ...(words ? [["card", "Card"]] : []),
+        ...(shared[id]
+          ? [
+              ["copylink", "Copy link"],
+              ["unshare", "Unshare"],
+            ]
+          : [["sharelink", "Share link"]]),
+      ],
+      box,
+    );
+    marked = id;
+  }
   reading.addEventListener("scroll", () => {
     if (held && held.top !== reading.scrollTop) held = null;
     if (steady && steady.scroll !== reading.scrollTop) steady = null;
@@ -1814,7 +1950,7 @@
       if (box.bottom < 0 || box.top > innerHeight) hideFootnote();
       else placeFootnote(footnoteFor);
     }
-    if (!marked) tools.hidden = true;
+    if (!marked && !picked) tools.hidden = true;
     else hideTools();
     clearTimeout(saveTimer);
     const passing = glancing();

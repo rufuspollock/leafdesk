@@ -158,9 +158,9 @@ impl Library {
             .notes
             .into_iter()
             .map(|n| Highlight {
+                quote: n.words(),
                 id: n.id,
                 chapter: n.chapter,
-                quote: n.exact,
                 comment: n.body,
             })
             .collect())

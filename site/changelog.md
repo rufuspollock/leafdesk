@@ -8,6 +8,10 @@ showToc: false
 <article class="leaf-guide ld-changelog">
 <h1>Changelog</h1>
 <p>What is new in LeafDesk, newest first. The newest changes may reach the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">download</a> a little later.</p>
+<section class="ld-day"><time datetime="2026-12-26">26 December 2026</time><div>
+<h2 id="2026-12-26-highlight-figures">Highlight a figure and keep the picture with your notes</h2>
+<p>Click a figure in an EPUB or Markdown book to highlight it or write a note beside it. LeafDesk saves a copy of the picture next to your notes and links it from the Markdown page, so it shows up in Obsidian or any Markdown editor. Highlight a passage with a figure in it and the picture comes along too. PDFs are not covered yet. This will be in the next release.</p>
+</div></section>
 <section class="ld-day"><time datetime="2026-12-25">25 December 2026</time><div>
 <h2 id="2026-12-25-share-your-notes">Share a note with its source, as a paste or a link</h2>
 <p>Notes made while reading are worth passing on, but a quote without its book is hard to trust or follow up. LeafDesk can now share a note, a passage or all of a book's notes with the source attached.</p>
@@ -16,6 +20,9 @@ showToc: false
 <li><strong>Share link.</strong> One click turns a note, or a book's notes, into a simple web page and copies the link, about 12 seconds later. Pages are unlisted: search engines are asked to stay away, and no page links to the others. Unshare takes the page down. LeafDesk asks you to sign in to Flowershow the first time.</li>
 </ul>
 <p>The thinking is in <a href="https://github.com/rufuspollock/leafdesk/blob/main/docs/plans/2026-12-24-sharing-notes.md">the sharing plan</a>.</p>
+<h2 id="2026-12-25-quote-cards">Turn a note into a quote card</h2>
+<p>A note's menu now has <strong>Card</strong>: copy or save the quote, with your comment, as a clean 1200×630 picture on LeafDesk's paper, in the type you read in, with the book and author underneath. A small LeafDesk mark sits in the corner; one click in the same menu turns it off.</p>
+<p><img loading="lazy" src="/assets/changelog/2026-12-25-quote-cards.jpg" alt="A quote card from Walden" /></p>
 <h2 id="2026-12-25-one-copy-of-each-book">One book, one entry: LeafDesk now spots copies of books you already have</h2>
 <p>Libraries collect copies. A book comes in from Zotero, then turns up again in Apple Books, in a folder of books on your Mac, in Downloads. Before, you could end up seeing the same book twice in search, with your highlights on one copy and your reading position on the other. We measured Rufus's own library first (219 groups of duplicates among about 3,800 records) and worked out where they come from before changing anything.</p>
 <p>LeafDesk now treats the very same file as one book, wherever it sits:</p>

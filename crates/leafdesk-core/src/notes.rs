@@ -6,8 +6,9 @@
 //! docs/notes-format.md. This module also reads the two earlier formats (JSON-LD sidecars and
 //! the single-file `notes/1` Markdown) and backs the `leafdesk notes-convert` command.
 use crate::book::Book;
-use crate::store::{self, Note, Position};
+use crate::store::{self, Note, Picture, Position};
 use anyhow::{Context, Result, bail, ensure};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -350,14 +351,106 @@ fn segments<'a, 'b>(lines: &'a [&'b str], known: &HashSet<&str>) -> Vec<Segment<
     out
 }
 
-fn quote_lines(exact: &str, tag: &str) -> Vec<String> {
-    let mut lines: Vec<String> = exact
-        .split('\n')
-        .map(|l| format!("> {l}").trim_end().to_owned())
-        .collect();
+fn quote_lines(note: &Note, tag: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    if note.pictures.is_empty() || !note.exact.trim().is_empty() {
+        lines.extend(
+            note.exact
+                .split('\n')
+                .map(|l| format!("> {l}").trim_end().to_owned()),
+        );
+    }
+    for picture in &note.pictures {
+        if !lines.is_empty() {
+            lines.push(">".to_owned());
+        }
+        lines.push(format!("> {}", picture_link(picture)));
+    }
     let last = lines.last_mut().expect("split yields a line");
     last.push_str(&format!(" ^{tag}"));
     lines
+}
+
+/// A picture as Markdown shows it, linked to the copy beside the page.
+fn picture_link(picture: &Picture) -> String {
+    let mut alt = String::new();
+    for c in picture.alt.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
+        if matches!(c, '\\' | '[' | ']' | '`' | '*' | '_' | '<') {
+            alt.push('\\');
+        }
+        alt.push(c);
+    }
+    const PLAIN: percent_encoding::AsciiSet = percent_encoding::NON_ALPHANUMERIC
+        .remove(b'/')
+        .remove(b'.')
+        .remove(b'-')
+        .remove(b'_');
+    let file = percent_encoding::utf8_percent_encode(&picture.file, &PLAIN);
+    format!("![{alt}]({file})")
+}
+
+/// The folder beside a notes page that holds the pictures its highlights keep.
+fn picture_folder(page: &Path) -> PathBuf {
+    page.with_extension("")
+}
+
+/// Keeps a copy of a picture beside a notes page, and returns its path from the page. The
+/// name carries a code made from the picture itself, so the same picture is kept once and two
+/// devices that save it agree.
+pub fn keep_picture(page: &Path, src: &str, kind: &str, bytes: &[u8]) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let stem: String = Path::new(src)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(40)
+        .collect();
+    let stem = if stem.is_empty() { "picture" } else { &stem };
+    let code = format!("{:x}", Sha256::digest(bytes));
+    let name = format!("{stem}-{}.{kind}", &code[..8]);
+    let folder = picture_folder(page);
+    std::fs::create_dir_all(&folder)
+        .with_context(|| format!("Could not make {}", folder.display()))?;
+    let path = folder.join(&name);
+    if !std::fs::read(&path).is_ok_and(|old| old == bytes) {
+        let mut temp = tempfile::NamedTempFile::new_in(&folder)?;
+        temp.write_all(bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist(&path)
+            .with_context(|| format!("Could not save {}", path.display()))?;
+    }
+    let folder = folder.file_name().unwrap_or_default().to_string_lossy();
+    Ok(format!("{folder}/{name}"))
+}
+
+/// Deletes the saved pictures of a highlight that has been removed, except any that the notes
+/// page or another highlight still names. Only files in the page's own picture folder are
+/// touched, whatever the locator file says.
+pub fn drop_pictures(page: &Path, note: &Note) {
+    let folder = picture_folder(page);
+    // When either file cannot be read, nothing can be said to be unused.
+    let (Ok(text), Ok(locators)) = (
+        std::fs::read_to_string(page),
+        std::fs::read_to_string(locator_path(page)),
+    ) else {
+        return;
+    };
+    for picture in &note.pictures {
+        let Some((_, name)) = picture.file.rsplit_once('/') else {
+            continue;
+        };
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+        if name.is_empty() || name.starts_with('.') || !name.chars().all(plain) {
+            continue;
+        }
+        if !text.contains(name) && !locators.contains(name) {
+            let _ = std::fs::remove_file(folder.join(name));
+        }
+    }
+    // Fails, as it should, while anything is left in it.
+    let _ = std::fs::remove_dir(&folder);
 }
 
 /// A comment as it is shown on the page: without blank lines at either end, and with any line
@@ -484,6 +577,14 @@ fn locator(map: &mut Map<String, Value>) -> Result<(Note, Option<String>, Option
         created: match map.get("created") {
             Some(Value::String(_)) => text(map, "created")?,
             _ => None,
+        },
+        // So are pictures in a form this Leafdesk cannot read.
+        pictures: match map.get("pictures").map(|v| Vec::deserialize(v)) {
+            Some(Ok(pictures)) => {
+                map.remove("pictures");
+                pictures
+            }
+            _ => Vec::new(),
         },
     };
     Ok((note, exact, body))
@@ -783,7 +884,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
                 if seen.is_some_and(|s| s.0 == note.exact) {
                     out.extend(quote.iter().map(|l| (*l).to_owned()));
                 } else {
-                    out.extend(quote_lines(&note.exact, tag));
+                    out.extend(quote_lines(note, tag));
                 }
                 if seen.is_some_and(|s| s.1 == note.body) {
                     on_page.insert(&note.id, read_body(body));
@@ -803,7 +904,7 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         if out.last().is_some_and(|l| !l.is_empty()) {
             out.push(String::new());
         }
-        out.extend(quote_lines(&note.exact, &tags[&note.id]));
+        out.extend(quote_lines(note, &tags[&note.id]));
         let lines = body_lines(&note.body, &named);
         on_page.insert(&note.id, read_body(&lines));
         out.extend(lines);
@@ -853,6 +954,10 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         }
         if let Some(created) = &note.created {
             locators.push_str(&format!(",\"created\":{}", json(created)));
+        }
+        if !note.pictures.is_empty() {
+            let pictures = serde_json::to_string(&note.pictures).expect("pictures serialize");
+            locators.push_str(&format!(",\"pictures\":{pictures}"));
         }
         for (key, value) in doc.extra.get(&note.id).into_iter().flatten() {
             locators.push_str(&format!(",{}:{value}", json(key)));
