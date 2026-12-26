@@ -104,7 +104,18 @@
   let shared = {};
   // The book's title and authors, for quote cards; and whether a card carries the LeafDesk mark.
   let book = {},
-    cardMark = true;
+    cardMark = true,
+    cardFrom = null; // what the ⋯ choices make a card of, kept while they show
+  // A card's words: the marked note's, with its comment, or else the words selected.
+  function cardSource() {
+    if (marked) {
+      const note = notes.find((n) => n.id === marked);
+      return note?.exact ? { quote: note.exact, comment: note.body || "" } : null;
+    }
+    const range = getSelection().rangeCount ? getSelection().getRangeAt(0) : null;
+    const words = range && !range.collapsed ? plainText(range) : "";
+    return words.trim() ? { quote: words, comment: "" } : null;
+  }
   try {
     cardMark = localStorage.getItem("leafdesk.cardMark") !== "0";
   } catch {}
@@ -1184,6 +1195,8 @@
         ["annotate", "Note", "N"],
         ["copy", "Copy", "⌘C"],
         ["copysource", "Copy with source"],
+        ["cardcopy", "Copy card"],
+        ["card", "⋯"],
       ],
       getSelection().getRangeAt(0).getBoundingClientRect(),
     );
@@ -1973,12 +1986,12 @@
         break;
       }
       case "card": {
-        // The card's own choices take the place of the note's, for the same note.
+        // The card's other choices take the place of the menu, for the same note or words.
         const id = marked;
+        cardFrom = cardSource() || cardFrom;
         const box = tools.getBoundingClientRect();
         showTools(
           [
-            ["cardcopy", "Copy card"],
             ["cardsave", "Save card…"],
             ["cardmark", cardMark ? "✓ LeafDesk mark" : "LeafDesk mark"],
           ],
@@ -1999,14 +2012,15 @@
       }
       case "cardcopy":
       case "cardsave": {
-        const note = notes.find((n) => n.id === marked);
+        const from = (name === "cardsave" && cardFrom) || cardSource();
+        cardFrom = null;
         hideTools();
-        if (!note || !window.leafdeskCard) break;
+        if (!from || !window.leafdeskCard) break;
         const save = name === "cardsave";
         window.leafdeskCard
           .png({
-            quote: note.exact,
-            comment: note.body,
+            quote: from.quote,
+            comment: from.comment,
             title: book.title || "",
             authors: book.authors || "",
             mark: cardMark,
@@ -2158,13 +2172,14 @@
         ["remove", "Remove", "⌫"],
         ...(words ? [["copy", "Copy"]] : []),
         ["copysource", "Copy with source"],
-        ...(words ? [["card", "Card"]] : []),
+        ...(words ? [["cardcopy", "Copy card"]] : []),
         ...(shared[id]
           ? [
               ["copylink", "Copy link"],
               ["unshare", "Unshare"],
             ]
           : [["sharelink", "Share link"]]),
+        ...(words ? [["card", "⋯"]] : []),
       ],
       box,
     );
