@@ -106,6 +106,22 @@
   let book = {},
     cardMark = true,
     cardFrom = null; // what the ⋯ choices make a card of, kept while they show
+  // Draw the card and hand it to the app, to copy or to save.
+  function makeCard(from, save) {
+    if (!from || !window.leafdeskCard) return;
+    window.leafdeskCard
+      .png({
+        quote: from.quote,
+        comment: from.comment,
+        title: book.title || "",
+        authors: book.authors || "",
+        mark: cardMark,
+      })
+      .then((png) => {
+        const stem = (book.title || "Quote").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60).trim();
+        post({ action: "card", png, save, name: `${stem || "Quote"} quote.png` });
+      });
+  }
   // A card's words: the marked note's, with its comment, or else the words selected.
   function cardSource() {
     if (marked) {
@@ -1332,6 +1348,17 @@
       if (note.body) item.append(element("div", note.body.replace(/\n\s*\n/g, "\n"), "hand"));
       const date = dateLine(note);
       if (date) item.append(date);
+      // The panel's item is itself a button, so its own Copy card is a span that acts as one.
+      if (note.exact) {
+        const card = element("span", "Copy card", "itemcard");
+        card.setAttribute("role", "button");
+        card.title = "Copy this note as a picture, with the book's title and author";
+        card.onclick = (e) => {
+          e.stopPropagation();
+          makeCard({ quote: note.exact, comment: note.body || "" }, false);
+        };
+        (date || item.appendChild(element("div", undefined, "date"))).append(card);
+      }
       item.onclick = () => {
         if (idx === -1)
           return status(
@@ -2018,20 +2045,7 @@
         const from = (name === "cardsave" && cardFrom) || cardSource();
         cardFrom = null;
         hideTools();
-        if (!from || !window.leafdeskCard) break;
-        const save = name === "cardsave";
-        window.leafdeskCard
-          .png({
-            quote: from.quote,
-            comment: from.comment,
-            title: book.title || "",
-            authors: book.authors || "",
-            mark: cardMark,
-          })
-          .then((png) => {
-            const stem = (book.title || "Quote").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60).trim();
-            post({ action: "card", png, save, name: `${stem || "Quote"} quote.png` });
-          });
+        makeCard(from, name === "cardsave");
         break;
       }
       case "sharelink":

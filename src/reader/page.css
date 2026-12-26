@@ -839,6 +839,24 @@ body.narrow #notesList {
   color: var(--quiet);
   margin-top: 4px;
 }
+/* Copy card shows on the item under the pointer, quiet like the links in the head. */
+#notesList .itemcard {
+  float: right;
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 400;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  visibility: hidden;
+}
+#notesList .item:hover .itemcard {
+  visibility: visible;
+}
+#notesList .itemcard:hover {
+  color: var(--print);
+}
 #notesList .quote + .date {
   margin-top: 8px;
 }
