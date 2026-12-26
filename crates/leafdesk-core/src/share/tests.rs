@@ -443,3 +443,210 @@ mod hosting {
         );
     }
 }
+
+/// Share and Unshare start to finish, with a stand-in `fl` that publishes nothing: it answers
+/// `whoami`, notes each sync and the files it was handed, and links the folder to its site as
+/// the real one does.
+mod publishing {
+    use super::super::site::*;
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    const FAKE_FL: &str = r#"#!/bin/sh
+dir="$(dirname "$0")"
+if [ "$1" = whoami ]; then
+  if [ -f "$dir/signed-out" ]; then echo "Not authenticated"; exit 1; fi
+  echo "Logged in as: tester"; exit 0
+fi
+echo "$@" >> "$dir/calls"
+if [ -f "$dir/fail" ]; then echo "Error: no network" >&2; exit 1; fi
+name=""; folder=""
+while [ $# -gt 0 ]; do
+  case "$1" in --name) name="$2"; shift ;; --*) ;; *) folder="$1" ;; esac
+  shift
+done
+[ -f "$folder/.flowershow" ] || echo "{\"name\":\"$name\"}" > "$folder/.flowershow"
+(cd "$folder" && find . -type f ! -name .flowershow | sort) > "$dir/sent"
+echo '{"url":"https://test-site.example/"}'
+"#;
+
+    struct Mac {
+        _tmp: tempfile::TempDir,
+        bin: PathBuf,
+        library: PathBuf,
+    }
+
+    impl Mac {
+        /// A Mac whose library folder does not exist yet, as before anything was saved.
+        fn new() -> Self {
+            let tmp = tempfile::tempdir().unwrap();
+            let bin = tmp.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let fl = bin.join("fl");
+            std::fs::write(&fl, FAKE_FL).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&fl, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let library = tmp.path().join("data").join("Library");
+            Self {
+                _tmp: tmp,
+                bin,
+                library,
+            }
+        }
+        fn fl(&self) -> PathBuf {
+            self.bin.join("fl")
+        }
+        fn share(&self, note: Option<&str>) -> anyhow::Result<Done> {
+            let rendered = Rendered {
+                markdown: "> At dawn the garden held its breath.\n\n— *A Small Garden*\n".into(),
+                html: "<blockquote><p>At dawn</p></blockquote>".into(),
+                title: "From A Small Garden".into(),
+                description: "At dawn the garden held its breath.".into(),
+                count: 1,
+            };
+            let book = super::super::site::Book {
+                id: "urn:garden".into(),
+                title: "A Small Garden".into(),
+            };
+            share_with(
+                &self.fl(),
+                Duration::ZERO,
+                &self.library,
+                "test-site",
+                &book,
+                &rendered,
+                note,
+            )
+        }
+        fn unshare(&self, page: &str) -> anyhow::Result<Done> {
+            unshare_with(&self.fl(), &self.library, "test-site", page)
+        }
+        fn calls(&self) -> Vec<String> {
+            std::fs::read_to_string(self.bin.join("calls"))
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        }
+        fn sent(&self) -> String {
+            std::fs::read_to_string(self.bin.join("sent")).unwrap_or_default()
+        }
+        fn shares(&self) -> Vec<String> {
+            current(&events(&self.library).unwrap())
+                .into_keys()
+                .collect()
+        }
+        fn folder(&self) -> PathBuf {
+            folder(&self.library, "test-site")
+        }
+    }
+
+    #[test]
+    fn a_first_share_makes_the_site_records_the_share_and_keeps_the_link() {
+        let mac = Mac::new();
+        let done = mac.share(Some("aa11bb22")).unwrap();
+        assert!(done.page.starts_with("n/") && done.page.ends_with(".md"));
+        assert_eq!(
+            done.url,
+            format!(
+                "https://test-site.example/{}",
+                done.page.trim_end_matches(".md")
+            )
+        );
+        // The first sync names the site; the page and the site's own files went.
+        assert_eq!(mac.calls().len(), 1);
+        assert!(mac.calls()[0].contains("--name test-site"));
+        let sent = mac.sent();
+        for file in [
+            "./robots.txt",
+            "./config.json",
+            "./index.md",
+            "./custom.css",
+        ] {
+            assert!(sent.contains(file), "{file} not sent: {sent}");
+        }
+        assert!(sent.contains(&format!("./{}", done.page)));
+        // The list says so, and the site link is kept in the library for other Macs.
+        assert_eq!(mac.shares(), [done.page.clone()]);
+        assert!(mac.library.join("shares.test-site.flowershow").exists());
+    }
+
+    #[test]
+    fn sharing_again_updates_the_same_site_and_the_same_page() {
+        let mac = Mac::new();
+        let first = mac.share(Some("aa11bb22")).unwrap();
+        let again = mac.share(Some("aa11bb22")).unwrap();
+        assert_eq!(first.page, again.page);
+        let book = mac.share(None).unwrap();
+        assert_eq!(book.page, "b/a-small-garden.md");
+        let calls = mac.calls();
+        assert_eq!(calls.len(), 3);
+        assert!(calls[1..].iter().all(|c| !c.contains("--name")));
+        assert_eq!(mac.shares().len(), 2);
+        assert!(mac.sent().contains("./n/") && mac.sent().contains("./b/a-small-garden.md"));
+    }
+
+    #[test]
+    fn unshare_takes_the_page_out_of_the_site_and_the_list() {
+        let mac = Mac::new();
+        let note = mac.share(Some("aa11bb22")).unwrap();
+        let book = mac.share(None).unwrap();
+        mac.unshare(&note.page).unwrap();
+        assert_eq!(mac.shares(), [book.page.clone()]);
+        assert!(!mac.sent().contains(&note.page));
+        assert!(!mac.folder().join(&note.page).exists());
+        assert!(mac.sent().contains(&book.page));
+    }
+
+    #[test]
+    fn a_failed_publish_records_nothing_and_a_failed_unshare_keeps_the_page_listed() {
+        let mac = Mac::new();
+        std::fs::write(mac.bin.join("fail"), "").unwrap();
+        let error = mac.share(Some("aa11bb22")).unwrap_err().to_string();
+        assert!(
+            error.contains("Flowershow did not take the page"),
+            "{error}"
+        );
+        assert!(error.contains("no network"), "{error}");
+        assert!(mac.shares().is_empty());
+
+        std::fs::remove_file(mac.bin.join("fail")).unwrap();
+        let note = mac.share(Some("aa11bb22")).unwrap();
+        std::fs::write(mac.bin.join("fail"), "").unwrap();
+        assert!(mac.unshare(&note.page).is_err());
+        assert_eq!(mac.shares(), [note.page.clone()]);
+    }
+
+    #[test]
+    fn sharing_when_signed_out_says_how_to_sign_in_and_sends_nothing() {
+        let mac = Mac::new();
+        std::fs::write(mac.bin.join("signed-out"), "").unwrap();
+        let error = mac.share(Some("aa11bb22")).unwrap_err().to_string();
+        assert!(error.contains("fl login"), "{error}");
+        assert!(mac.calls().is_empty());
+        assert!(mac.shares().is_empty());
+    }
+
+    #[test]
+    fn a_second_mac_updates_the_same_site_and_keeps_the_first_macs_pages() {
+        let first = Mac::new();
+        let shared = first.share(Some("aa11bb22")).unwrap();
+        // The second Mac has the synced library (list and site link) but no shares folder.
+        let second = Mac::new();
+        std::fs::create_dir_all(&second.library).unwrap();
+        for file in ["shares.jsonl", "shares.test-site.flowershow"] {
+            std::fs::copy(first.library.join(file), second.library.join(file)).unwrap();
+        }
+        let book = second.share(None).unwrap();
+        let calls = second.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(
+            !calls[0].contains("--name"),
+            "made a new site: {}",
+            calls[0]
+        );
+        assert!(second.sent().contains(&shared.page));
+        assert!(second.sent().contains(&book.page));
+    }
+}

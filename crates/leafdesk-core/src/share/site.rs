@@ -403,10 +403,9 @@ fn catch_up(library: &Path, folder: &Path) -> Result<()> {
 }
 
 /// Signs-in check, lock, catching up, and the site link, before any publish.
-fn ready(library: &Path, site: &str) -> Result<(PathBuf, PathBuf, Hold)> {
-    let fl = fl()?;
+fn ready(fl: &Path, library: &Path, site: &str) -> Result<(PathBuf, Hold)> {
     ensure!(
-        signed_in(&fl)?.is_some(),
+        signed_in(fl)?.is_some(),
         "Sign in to Flowershow first: run fl login in Terminal, then try again."
     );
     let folder = folder(library, site);
@@ -418,7 +417,7 @@ fn ready(library: &Path, site: &str) -> Result<(PathBuf, PathBuf, Hold)> {
     if !link.exists() && copy.exists() {
         std::fs::copy(&copy, &link)?;
     }
-    Ok((fl, folder, hold))
+    Ok((folder, hold))
 }
 
 /// Keeps the library's copy of the site link up to date.
@@ -612,18 +611,34 @@ pub fn share(
     rendered: &Rendered,
     note: Option<&str>,
 ) -> Result<Done> {
+    share_with(&fl()?, WAIT, library, site, book, rendered, note)
+}
+
+/// How long a share waits for its new page to answer.
+const WAIT: Duration = Duration::from_secs(90);
+
+/// `share`, with the `fl` program and the wait given, so tests can use a stand-in `fl`.
+pub(crate) fn share_with(
+    fl: &Path,
+    wait: Duration,
+    library: &Path,
+    site: &str,
+    book: &Book,
+    rendered: &Rendered,
+    note: Option<&str>,
+) -> Result<Done> {
     let started = Instant::now();
-    let (fl, folder, _hold) = ready(library, site)?;
+    let (folder, _hold) = ready(fl, library, site)?;
     let events = events(library)?;
     let (mut entry, all) = entry(&events, book, rendered, note);
     let pages = build(&folder, &all)?;
-    let base = publish(&fl, &folder, site)?;
+    let base = publish(fl, &folder, site)?;
     entry.url = page_url(&base, &entry.page);
     // The site has it now, so the list must say so before anything else can fail.
     record(library, &Event::Shared(entry.clone()))?;
     remember_sent(&folder, &pages)?;
     keep_link(library, site, &folder)?;
-    let up = wait_until_up(&entry.url, Duration::from_secs(90));
+    let up = wait_until_up(&entry.url, wait);
     Ok(Done {
         url: entry.url,
         page: entry.page,
@@ -636,8 +651,13 @@ pub fn share(
 /// Takes down a page: syncs the site without it, then records that it is gone, so a failed
 /// sync leaves it listed and Unshare can be tried again.
 pub fn unshare(library: &Path, site: &str, page: &str) -> Result<Done> {
+    unshare_with(&fl()?, library, site, page)
+}
+
+/// `unshare`, with the `fl` program given.
+pub(crate) fn unshare_with(fl: &Path, library: &Path, site: &str, page: &str) -> Result<Done> {
     let started = Instant::now();
-    let (fl, folder, _hold) = ready(library, site)?;
+    let (folder, _hold) = ready(fl, library, site)?;
     let events = events(library)?;
     let gone = Event::Unshared(Unshared {
         page: page.to_owned(),
@@ -646,7 +666,7 @@ pub fn unshare(library: &Path, site: &str, page: &str) -> Result<Done> {
     let mut all = events;
     all.push(gone.clone());
     let pages = build(&folder, &all)?;
-    let base = publish(&fl, &folder, site)?;
+    let base = publish(fl, &folder, site)?;
     record(library, &gone)?;
     remember_sent(&folder, &pages)?;
     keep_link(library, site, &folder)?;
