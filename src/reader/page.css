@@ -318,6 +318,25 @@ body.narrow #page {
 #highlights i.picture.picked {
   border-color: var(--select);
 }
+#leaf.sheet #highlights i.picture {
+  background: none;
+  border-color: var(--wash-light);
+}
+#leaf.sheet #highlights i.picture.picked {
+  border-color: var(--select-light);
+}
+/* A figure marked on a PDF page: the box itself is only drawn while it is being made. */
+.pdf-sheet.drawable {
+  cursor: crosshair;
+}
+.pdf-area {
+  position: absolute;
+  display: block;
+}
+.pdf-area.drawing {
+  outline: 1.5px dashed #1f3fa8;
+  background: color-mix(in srgb, var(--select-light) 25%, transparent);
+}
 #highlights i.found {
   background: var(--select);
 }

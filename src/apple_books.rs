@@ -754,6 +754,7 @@ fn place<'a>(
                     body: h.note.clone(),
                     created: h.created.clone(),
                     pictures: Vec::new(),
+                    area: None,
                 },
             )),
             None => loose.push(*h),

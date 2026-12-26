@@ -32,12 +32,18 @@ pub struct Note {
     /// and its `start` and `end` are both the place in the text the picture stands at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
+    /// For a figure marked on a PDF page, where its box is: left, top, width and height, in
+    /// ten-thousandths of the page. Whole numbers, so that it reads back exactly as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<Area>,
 }
+
+pub type Area = [u16; 4];
 
 /// A picture in a highlighted passage, and the copy of it kept with the notes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Picture {
-    /// The picture's path in the book.
+    /// The picture's path in the book, or the page of a PDF it was marked on (`page-3`).
     pub src: String,
     /// Its caption, or the book's description of it.
     #[serde(default)]
@@ -95,6 +101,7 @@ impl Note {
             body,
             created: Some(now()),
             pictures: Vec::new(),
+            area: None,
         }
     }
 
@@ -171,6 +178,12 @@ struct Target {
         skip_serializing_if = "Vec::is_empty"
     )]
     pictures: Vec<Picture>,
+    #[serde(
+        rename = "leafdesk:area",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    area: Option<Area>,
     selector: Vec<Selector>,
 }
 #[derive(Serialize, Deserialize)]
@@ -413,6 +426,7 @@ fn snapshot(path: &Path) -> Result<Snapshot> {
             body: a.body.value,
             created: a.created,
             pictures: a.target.pictures,
+            area: a.target.area,
         });
     }
     Ok(Snapshot {
@@ -468,6 +482,7 @@ fn page(book: &Book, snapshot: &Snapshot) -> Page {
                     source: target_source,
                     chapter: n.chapter.clone(),
                     pictures: n.pictures.clone(),
+                    area: n.area,
                     selector: vec![
                         Selector::TextQuoteSelector {
                             exact: n.exact.clone(),

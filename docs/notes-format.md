@@ -51,7 +51,7 @@ Steady climb. Check the source.
 - Pictures smaller than 40 pixels either way (ornaments, letters drawn as pictures) are left out.
 - Removing the highlight in the app deletes the file too, unless the page or another highlight still names it. Deleting the quotation on the page leaves the file.
 - The locator line lists them under `pictures`: `[{"src":"OEBPS/img/rainfall.png","alt":"Figure 1. Rainfall by month","file":"garden.epub.notes/rainfall-a0f4c428.png"}]`. A figure highlighted alone has an empty `exact`, and `start` and `end` are both the place in the text where it stands. A Leafdesk from before this keeps the line and the page as they are, but does not mark the figure.
-- PDFs are not covered yet: each page is drawn as one picture, so a figure in it cannot be picked out.
+- In a PDF each page is drawn as one picture, so there is no figure to click: drag a box round it, from any clear space on the page. Hold Option to start a box on top of text. What is inside the box is saved as a JPEG, captioned with the "Figure 1. …" line in or beside the box when there is one, else with the page's name. The picture's `src` is the page (`page-3`), and the locator line also has `area`: the box's left, top, width and height, in ten-thousandths of the page.
 - Copies with source, share links and quote cards carry words only; a figure alone is given as "Picture:" and its caption.
 
 ## The locator file

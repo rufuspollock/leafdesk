@@ -1,5 +1,5 @@
 use crate::book::Book;
-use crate::store::{Note, Picture, State};
+use crate::store::{Area, Note, Picture, State};
 use crate::ui::Skin;
 use gpui::{prelude::*, *};
 use serde::Deserialize;
@@ -95,7 +95,14 @@ enum Message {
         body: String,
         /// The pictures in the passage, by their paths in the book.
         #[serde(default)]
-        pictures: Vec<Picture>,
+        pictures: Vec<Shown>,
+        /// Where a figure marked on a PDF page is.
+        #[serde(default)]
+        area: Option<Area>,
+    },
+    /// The page wants to show a picture kept with the notes.
+    Picture {
+        file: String,
     },
     Remove {
         id: String,
@@ -146,6 +153,33 @@ enum Message {
         message: String,
     },
     Terminated,
+}
+
+/// A picture as the page tells of it. One marked on a PDF page comes with the part of the
+/// page inside its box, as base64 JPEG, since there is no such picture in the file.
+#[derive(Deserialize)]
+struct Shown {
+    src: String,
+    #[serde(default)]
+    alt: String,
+    #[serde(default)]
+    data: Option<String>,
+}
+
+impl Shown {
+    /// Its kind and bytes: what was cut from the page, or the book's own picture.
+    fn bytes(&self, chapter: &crate::book::Chapter) -> Option<(String, Vec<u8>)> {
+        use base64::Engine as _;
+        match &self.data {
+            Some(data) => {
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .ok()?;
+                (!bytes.is_empty()).then(|| ("jpg".to_owned(), bytes))
+            }
+            None => crate::book::picture(chapter, &self.src),
+        }
+    }
 }
 
 /// Which of the page's panels is open, so its word in the top line can be set in print.
@@ -424,7 +458,11 @@ impl Reader {
         let folder = dirs::desktop_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_else(std::env::temp_dir);
-        let name = if name.trim().is_empty() { "Quote.png".to_owned() } else { name };
+        let name = if name.trim().is_empty() {
+            "Quote.png".to_owned()
+        } else {
+            name
+        };
         let chosen = cx.prompt_for_new_path(&folder, Some(&name));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(path))) = chosen.await else {
@@ -731,7 +769,8 @@ impl Reader {
                 start,
                 end,
                 body,
-                mut pictures,
+                pictures,
+                area,
             } => {
                 // A note being written again may have been made in another copy of the book,
                 // whose chapters have other names. A new one must be in this one.
@@ -749,15 +788,20 @@ impl Reader {
                 let old = state.notes.clone();
                 let saved_id = if id.is_empty() {
                     let page = crate::store::write_path(&self.book);
-                    for picture in &mut pictures {
+                    let mut saved = Vec::new();
+                    for picture in pictures {
                         let kept = here
-                            .and_then(|c| crate::book::picture(c, &picture.src))
+                            .and_then(|c| picture.bytes(c))
                             .ok_or_else(|| anyhow::anyhow!("it is not in this chapter"))
                             .and_then(|(kind, bytes)| {
                                 crate::notes::keep_picture(&page, &picture.src, &kind, &bytes)
                             });
                         match kept {
-                            Ok(file) => picture.file = file,
+                            Ok(file) => saved.push(Picture {
+                                src: picture.src,
+                                alt: picture.alt,
+                                file,
+                            }),
                             Err(error) => {
                                 let said = format!("Couldn’t save the picture: {error:#}");
                                 self.eval("error", json!(said));
@@ -766,7 +810,8 @@ impl Reader {
                         }
                     }
                     let mut note = Note::new(chapter, exact, prefix, suffix, start, end, body);
-                    note.pictures = pictures;
+                    note.pictures = saved;
+                    note.area = area;
                     let id = note.id.clone();
                     state.notes.push(note);
                     id
@@ -787,6 +832,17 @@ impl Reader {
                     cx.emit(ReaderEvent::NotesChanged);
                     cx.notify();
                 }
+            }
+            Message::Picture { file } => {
+                use base64::Engine as _;
+                let page = crate::store::sidecar_path(&self.book);
+                let kind = file.rsplit('.').next().unwrap_or_default();
+                let kind = if kind == "jpg" { "jpeg" } else { kind };
+                let data = crate::notes::kept_picture(&page, &file).map(|bytes| {
+                    let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
+                    format!("data:image/{kind};base64,{bytes}")
+                });
+                self.eval("picture", json!({"file": file, "data": data}));
             }
             Message::Remove { id } => {
                 let Some(state) = self.state.as_mut() else {

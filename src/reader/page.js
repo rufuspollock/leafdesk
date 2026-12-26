@@ -206,16 +206,211 @@
   function pickPicture(img) {
     const part = partOf(img);
     if (!part) return;
-    picked = img;
-    selection = anchorPictures(part, [img]);
+    pick(img, anchorPictures(part, [img]));
+  }
+  function pick(node, anchor) {
+    picked = node;
+    marked = null;
+    selection = anchor;
     showTools(
       [
         ["highlight", "Highlight", "H"],
         ["annotate", "Note", "N"],
       ],
-      img.getBoundingClientRect(),
+      node.getBoundingClientRect(),
     );
     drawMarks();
+  }
+
+  // ---- a figure on a PDF page: the page is one picture, so the reader draws a box round it ----
+  // Boxes are kept in ten-thousandths of the page, whatever size it is shown at.
+  const WHOLE = 10000;
+  let drawing = null, // the box being drawn
+    drew = false; // the click that ends a drag is not a click on the page
+  function areaNode(sheet, area) {
+    const node = element("i", undefined, "pdf-area");
+    placeArea(node, area);
+    // Under the words, which stay selectable, and after the other boxes: put in before one, it
+    // would come into the range that marks it.
+    sheet.insertBefore(node, sheet.querySelector(":scope > :not(.pdf-area)"));
+    return node;
+  }
+  function placeArea(node, area) {
+    ["left", "top", "width", "height"].forEach((side, i) => {
+      node.style[side] = area[i] / (WHOLE / 100) + "%";
+    });
+  }
+  // Every word on the page and its box, as parts of the page.
+  function sheetWords(sheet) {
+    if (!sheet.words) {
+      const page = sheet.getBoundingClientRect();
+      sheet.words = Array.from(sheet.querySelectorAll(".pdf-word"), (node) => {
+        const box = node.getBoundingClientRect();
+        return {
+          node,
+          left: (box.left - page.left) / page.width,
+          right: (box.right - page.left) / page.width,
+          top: (box.top - page.top) / page.height,
+          bottom: (box.bottom - page.top) / page.height,
+        };
+      });
+    }
+    return sheet.words;
+  }
+  // The sheet, when a drag from here would draw a box: from clear space, or anywhere with ⌥.
+  // Near words, and in the side margins level with a line, a drag selects text as ever.
+  function drawable(e) {
+    const sheet = pdf && e.target.closest?.(".pdf-sheet");
+    if (!sheet || !text.contains(sheet)) return null;
+    if (e.altKey) return sheet;
+    const page = sheet.getBoundingClientRect(),
+      x = (e.clientX - page.left) / page.width,
+      y = (e.clientY - page.top) / page.height,
+      nearX = 10 / page.width,
+      nearY = 10 / page.height,
+      words = sheetWords(sheet);
+    let first = 1,
+      last = 0,
+      level = false;
+    for (const w of words) {
+      first = Math.min(first, w.left);
+      last = Math.max(last, w.right);
+      if (y < w.top - nearY || y > w.bottom + nearY) continue;
+      level = true;
+      if (x > w.left - nearX && x < w.right + nearX) return null;
+    }
+    return level && (x < first || x > last) ? null : sheet;
+  }
+  document.addEventListener("mousedown", (e) => {
+    drew = false;
+    drawing = null;
+    const sheet = e.button === 0 && !tools.contains(e.target) && drawable(e);
+    if (!sheet) return;
+    e.preventDefault();
+    if (editing) document.activeElement.blur();
+    hideTools(); // whatever they were open on, the box is what is meant now
+    getSelection().removeAllRanges();
+    reading.focus({ preventScroll: true });
+    drawing = { sheet, x: e.clientX, y: e.clientY, node: null, area: null };
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!drawing) {
+      const sheet = pdf && !e.buttons && e.target.closest?.(".pdf-sheet");
+      if (sheet) sheet.classList.toggle("drawable", !!drawable(e));
+      return;
+    }
+    const { sheet, x, y } = drawing;
+    if (!drawing.node && Math.hypot(e.clientX - x, e.clientY - y) < 6) return;
+    const page = sheet.getBoundingClientRect(),
+      part = (at, from, size) =>
+        Math.round(Math.max(0, Math.min(1, (at - from) / size)) * WHOLE),
+      xs = [part(x, page.left, page.width), part(e.clientX, page.left, page.width)],
+      ys = [part(y, page.top, page.height), part(e.clientY, page.top, page.height)];
+    drawing.area = [
+      Math.min(...xs),
+      Math.min(...ys),
+      Math.abs(xs[1] - xs[0]),
+      Math.abs(ys[1] - ys[0]),
+    ];
+    if (!drawing.node) {
+      drawing.node = areaNode(sheet, drawing.area);
+      drawing.node.classList.add("drawing");
+    } else placeArea(drawing.node, drawing.area);
+  });
+  document.addEventListener("mouseup", () => {
+    const done = drawing;
+    drawing = null;
+    if (!done?.node) return;
+    drew = true;
+    done.node.classList.remove("drawing");
+    const box = done.node.getBoundingClientRect();
+    if (box.width < 24 || box.height < 24) return done.node.remove();
+    pickArea(done.sheet, done.node, done.area);
+  });
+  async function pickArea(sheet, node, area) {
+    const part = partOf(sheet);
+    picked = node;
+    drawMarks();
+    let data;
+    try {
+      data = await cut(sheet, area);
+    } catch {
+      if (picked === node) hideTools();
+      return status("Couldn’t read this part of the page.");
+    }
+    // Dismissed, or the page turned, while it was being cut out.
+    if (picked !== node || !node.isConnected) return;
+    const next = sheetWords(sheet).find((w) => w.top * WHOLE >= area[1]),
+      before = next ? textBefore(part, next.node) : part.cached.joined,
+      start = [...before].length;
+    pick(node, {
+      chapter: ids[part.index],
+      exact: "",
+      prefix: [...before].slice(-40).join(""),
+      suffix: [...part.cached.joined.slice(before.length)].slice(0, 40).join(""),
+      start,
+      end: start,
+      pictures: [
+        { src: ids[part.index], alt: captionNear(sheet, area) || titles[part.index], data },
+      ],
+      area,
+    });
+  }
+  // The part of the page's picture inside the box, as base64 JPEG.
+  async function cut(sheet, [left, top, width, height]) {
+    const page = new Image();
+    page.src = sheet.style.backgroundImage.replace(/^url\(["']?|["']?\)$/g, "");
+    await page.decode();
+    const across = page.naturalWidth / WHOLE,
+      down = page.naturalHeight / WHOLE,
+      canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * across));
+    canvas.height = Math.max(1, Math.round(height * down));
+    canvas
+      .getContext("2d")
+      .drawImage(page, left * across, top * down, width * across, height * down, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+  }
+  // "Figure 3. Rainfall by month", when a line that starts so is in the box or just by it.
+  function captionNear(sheet, area) {
+    const [left, top, width, height] = area.map((n) => n / WHOLE),
+      words = sheetWords(sheet),
+      at = words.findIndex(
+        (w, i) =>
+          /^(fig(ure|\.)?|table|chart|plate|exhibit|map|diagram)$/i.test(w.node.textContent.trim()) &&
+          /^[\dA-Z][\w.:–-]*$/.test(words[i + 1]?.node.textContent.trim() || "") &&
+          w.right > left &&
+          w.left < left + width &&
+          w.top > top - 0.06 &&
+          w.top < top + height + 0.06 &&
+          // The start of a line, not a mention in a sentence.
+          !(words[i - 1] && Math.abs(words[i - 1].top - w.top) < 0.004 && w.left - words[i - 1].right < 0.02),
+      );
+    if (at < 0) return "";
+    const said = [];
+    for (let i = at; i < words.length; i++) {
+      const w = words[i],
+        was = words[i - 1];
+      // A new paragraph, or the next column.
+      if (i > at && (w.top - was.top > (was.bottom - was.top) * 1.9 || w.top < was.top - 0.01)) break;
+      said.push(w.node.textContent.trim());
+      const line = said.join(" ");
+      if (line.length > 200) return line.slice(0, 199).trimEnd() + "…";
+      if (said.length > 3 && /[.?!]$/.test(line)) break;
+    }
+    return said.join(" ");
+  }
+  function resolveArea(note, part) {
+    const sheet = part.body.querySelector(".pdf-sheet");
+    if (!sheet) return null;
+    if (copy) {
+      // Another copy of the book may have something else on this page: the words must agree.
+      const squash = (s) => s.replace(/\s+/g, "");
+      if (!squash(part.cached.joined).includes(squash(note.prefix + note.suffix))) return null;
+    }
+    const range = document.createRange();
+    range.selectNode(areaNode(sheet, note.area));
+    return range;
   }
   function anchorSelection() {
     const sel = getSelection();
@@ -254,7 +449,7 @@
   function resolve(note, part) {
     const { cached } = part;
     const content = cached.joined;
-    if (!note.exact) return resolvePictures(note, part);
+    if (!note.exact) return note.area ? resolveArea(note, part) : resolvePictures(note, part);
     if (!cached.nodes.length || !note.exact) return null;
     let lo = 0,
       hi = cached.astral.length;
@@ -374,6 +569,7 @@
   const chapterOf = (note) => note.here || note.chapter;
   function paint() {
     locations.clear();
+    for (const node of text.querySelectorAll(".pdf-area")) if (node !== picked) node.remove();
     const shown = new Map(parts.map((p) => [ids[p.index], p]));
     for (const note of notes) {
       const part = shown.get(chapterOf(note));
@@ -415,6 +611,10 @@
         continue;
       }
       if (note.exact) draw(range, "");
+      if (note.area) {
+        frame(range.startContainer.childNodes[range.startOffset], "");
+        continue;
+      }
       const kept = new Set(note.pictures.map((p) => p.src));
       for (const img of picturesIn(partOf(range.startContainer), range))
         if (kept.has(img.dataset.src)) frame(img, "");
@@ -882,6 +1082,7 @@
       start: note.start,
       end: note.end,
       pictures: note.pictures || [],
+      area: note.area,
       body,
     });
   }
@@ -942,6 +1143,7 @@
     tools.hidden = true;
     marked = null;
     if (picked) {
+      if (picked.matches(".pdf-area")) picked.remove();
       picked = null;
       selection = null;
       drawMarks();
@@ -1085,7 +1287,12 @@
     list.replaceChildren(head);
     if (!notes.length)
       list.append(
-        element("p", "Select a passage, then press H to highlight it or N to write beside it.", "empty"),
+        element(
+          "p",
+          "Select a passage, then press H to highlight it or N to write beside it." +
+            (pdf ? " To mark a figure, drag a box round it." : ""),
+          "empty",
+        ),
       );
     const order = (n) => [ids.indexOf(chapterOf(n)), n.start];
     const sorted = [...notes].sort((a, b) => {
@@ -1123,11 +1330,17 @@
     }
     list.append(element("div", savedWhere, "where"));
   }
-  // The picture is in the chapter's own text, which may not be on the page.
+  // The picture is in the chapter's own text, which may not be on the page. One marked on a
+  // page of a PDF is only in the file kept with the notes.
+  const kept = new Map();
   function thumbnail(picture, index) {
     const img = element("img", undefined, "thumb");
     img.alt = picture.alt || "Picture";
-    if (index >= 0 && !pdf)
+    if (pdf) {
+      img.dataset.file = picture.file;
+      if (kept.has(picture.file)) img.src = kept.get(picture.file);
+      else post({ action: "picture", file: picture.file });
+    } else if (index >= 0)
       chapterDocument(index).then((doc) => {
         const from = Array.from(doc?.querySelectorAll("img") || []).find(
           (i) => i.dataset.src === picture.src,
@@ -1838,6 +2051,10 @@
     }
   }
   document.addEventListener("click", (e) => {
+    if (drew) {
+      drew = false;
+      return;
+    }
     const cmd = e.target.closest("[data-command]");
     if (cmd && !text.contains(cmd)) {
       command(cmd.dataset.command);
@@ -1918,6 +2135,18 @@
       if (r.isPointInRange(caret.startContainer, caret.startOffset)) {
         return offer(id, { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 });
       }
+    // In the box of a marked figure, the smallest when one is inside another.
+    let inside = null;
+    for (const [id, r] of locations) {
+      if (!notes.find((n) => n.id === id)?.area) continue;
+      const box = r.getBoundingClientRect(),
+        size = box.width * box.height;
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+        continue;
+      if (!inside || size < inside.size) inside = { id, size };
+    }
+    if (inside)
+      offer(inside.id, { left: e.clientX - 40, top: e.clientY - 14, bottom: e.clientY + 14 });
   });
   // What can be done with a highlight. One of a picture alone has no words to copy or set.
   function offer(id, box) {
@@ -2202,6 +2431,12 @@
       status(message);
     },
     status,
+    picture({ file, data }) {
+      if (!data) return;
+      kept.set(file, data);
+      for (const img of $("notesList").querySelectorAll("img.thumb"))
+        if (img.dataset.file === file) img.src = data;
+    },
     publishing(message) {
       toast(message, [], true);
     },

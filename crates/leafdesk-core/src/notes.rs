@@ -374,7 +374,13 @@ fn quote_lines(note: &Note, tag: &str) -> Vec<String> {
 /// A picture as Markdown shows it, linked to the copy beside the page.
 fn picture_link(picture: &Picture) -> String {
     let mut alt = String::new();
-    for c in picture.alt.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
+    for c in picture
+        .alt
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+    {
         if matches!(c, '\\' | '[' | ']' | '`' | '*' | '_' | '<') {
             alt.push('\\');
         }
@@ -425,6 +431,18 @@ pub fn keep_picture(page: &Path, src: &str, kind: &str, bytes: &[u8]) -> Result<
     Ok(format!("{folder}/{name}"))
 }
 
+/// The name of a saved picture, when it is one `keep_picture` could have made.
+fn picture_name(file: &str) -> Option<&str> {
+    let (_, name) = file.rsplit_once('/')?;
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    (!name.is_empty() && !name.starts_with('.') && name.chars().all(plain)).then_some(name)
+}
+
+/// The bytes of a picture kept with a page's notes. Only its own picture folder is read.
+pub fn kept_picture(page: &Path, file: &str) -> Option<Vec<u8>> {
+    std::fs::read(picture_folder(page).join(picture_name(file)?)).ok()
+}
+
 /// Deletes the saved pictures of a highlight that has been removed, except any that the notes
 /// page or another highlight still names. Only files in the page's own picture folder are
 /// touched, whatever the locator file says.
@@ -438,13 +456,9 @@ pub fn drop_pictures(page: &Path, note: &Note) {
         return;
     };
     for picture in &note.pictures {
-        let Some((_, name)) = picture.file.rsplit_once('/') else {
+        let Some(name) = picture_name(&picture.file) else {
             continue;
         };
-        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-        if name.is_empty() || name.starts_with('.') || !name.chars().all(plain) {
-            continue;
-        }
         if !text.contains(name) && !locators.contains(name) {
             let _ = std::fs::remove_file(folder.join(name));
         }
@@ -585,6 +599,13 @@ fn locator(map: &mut Map<String, Value>) -> Result<(Note, Option<String>, Option
                 pictures
             }
             _ => Vec::new(),
+        },
+        area: match map.get("area").map(|v| store::Area::deserialize(v)) {
+            Some(Ok(area)) => {
+                map.remove("area");
+                Some(area)
+            }
+            _ => None,
         },
     };
     Ok((note, exact, body))
@@ -958,6 +979,11 @@ pub fn compose(doc: &Doc, meta: &Meta) -> (String, String) {
         if !note.pictures.is_empty() {
             let pictures = serde_json::to_string(&note.pictures).expect("pictures serialize");
             locators.push_str(&format!(",\"pictures\":{pictures}"));
+        }
+        // Apart from the picture it belongs to, so that Leafdesk 0.4.0, which knows pictures
+        // but not areas, carries it through.
+        if let Some([left, top, width, height]) = note.area {
+            locators.push_str(&format!(",\"area\":[{left},{top},{width},{height}]"));
         }
         for (key, value) in doc.extra.get(&note.id).into_iter().flatten() {
             locators.push_str(&format!(",{}:{value}", json(key)));

@@ -934,7 +934,11 @@ fn a_highlighted_figure_is_kept_beside_the_page_and_linked_from_it() {
     fs::create_dir(tmp.path().join("img")).unwrap();
     fs::write(tmp.path().join("img/fig 1.png"), PNG).unwrap();
     let path = tmp.path().join("my leaf.md");
-    fs::write(&path, "# Leaf\n\nGreen.\n\n![Veins](img/fig%201.png)\n\nGold.").unwrap();
+    fs::write(
+        &path,
+        "# Leaf\n\nGreen.\n\n![Veins](img/fig%201.png)\n\nGold.",
+    )
+    .unwrap();
     let book = crate::book::load_for_reader(&path).unwrap();
     let page = crate::store::write_path(&book);
     let (kind, bytes) = crate::book::picture(&book.chapters[0], "img/fig 1.png").unwrap();
@@ -955,12 +959,21 @@ fn a_highlighted_figure_is_kept_beside_the_page_and_linked_from_it() {
     state.save(&book).unwrap();
 
     let file = alone.pictures[0].file.clone();
-    assert!(file.starts_with("my leaf.md.notes/fig1-") && file.ends_with(".png"), "{file}");
+    assert!(
+        file.starts_with("my leaf.md.notes/fig1-") && file.ends_with(".png"),
+        "{file}"
+    );
     assert_eq!(fs::read(tmp.path().join(&file)).unwrap(), PNG);
     let link = file.replace(' ', "%20");
     let text = fs::read_to_string(&page).unwrap();
-    assert!(text.contains(&format!("\n> ![Veins \\[of a leaf\\]]({link}) ^")), "{text}");
-    assert!(text.contains(&format!("\n> Gold.\n>\n> ![Veins]({link}) ^")), "{text}");
+    assert!(
+        text.contains(&format!("\n> ![Veins \\[of a leaf\\]]({link}) ^")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("\n> Gold.\n>\n> ![Veins]({link}) ^")),
+        "{text}"
+    );
 
     // Read back the same, and a changed comment leaves the picture's line alone.
     let mut again = State::load(&book).unwrap();
@@ -992,10 +1005,43 @@ fn a_highlighted_figure_is_kept_beside_the_page_and_linked_from_it() {
 
 #[test]
 fn pictures_in_a_form_not_known_here_are_carried_through() {
-    let line = r#"{"tag":"aa","id":"a","chapter":"c","start":3,"end":3,"exact":"","pictures":"later"}"#;
+    let line =
+        r#"{"tag":"aa","id":"a","chapter":"c","start":3,"end":3,"exact":"","pictures":"later"}"#;
     let doc = assemble(Some("> ![x](y.png) ^aa\n"), line).unwrap();
     assert!(doc.notes[0].pictures.is_empty());
     let (page, locators) = compose(&doc, &meta());
     assert_eq!(page, "> ![x](y.png) ^aa\n");
     assert!(locators.contains(r#""pictures":"later""#), "{locators}");
+}
+
+#[test]
+fn a_figure_marked_on_a_pdf_page_keeps_its_box_and_its_picture() {
+    let tmp = tempfile::tempdir().unwrap();
+    let page = tmp.path().join("paper.pdf.notes.md");
+    let mut figure = note("", "Compare with table 2.");
+    figure.area = Some([1250, 3333, 5001, 2400]);
+    figure.pictures = vec![Picture {
+        src: "page-3".into(),
+        alt: "Figure 1. Rain".into(),
+        file: keep_picture(&page, "page-3", "jpg", b"jpeg").unwrap(),
+    }];
+    let file = figure.pictures[0].file.clone();
+    assert!(file.starts_with("paper.pdf.notes/page-3-"), "{file}");
+    assert_eq!(kept_picture(&page, &file).unwrap(), b"jpeg");
+    assert!(kept_picture(&page, "paper.pdf.notes/../paper.pdf").is_none());
+    assert!(kept_picture(&page, "/etc/hosts").is_none_or(|b| b != fs::read("/etc/hosts").unwrap()));
+
+    let doc = Doc::new(vec![figure.clone()], Position::default());
+    let (text, locators) = compose(&doc, &meta());
+    assert!(
+        locators.contains(r#","area":[1250,3333,5001,2400]"#),
+        "{locators}"
+    );
+    assert_eq!(assemble(Some(&text), &locators).unwrap().notes, [figure]);
+
+    // A box this version cannot read is carried through.
+    let odd = locators.replace("[1250,3333,5001,2400]", r#"{"page":3}"#);
+    let doc = assemble(Some(&text), &odd).unwrap();
+    assert_eq!(doc.notes[0].area, None);
+    assert!(compose(&doc, &meta()).1.contains(r#""area":{"page":3}"#));
 }

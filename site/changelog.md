@@ -11,6 +11,8 @@ showToc: false
 <section class="ld-day"><time datetime="2026-12-26">26 December 2026</time><div>
 <h2 id="2026-12-26-highlight-figures">Highlight a figure and keep the picture with your notes</h2>
 <p>Click a figure in an EPUB or Markdown book to highlight it or write a note beside it. LeafDesk saves a copy of the picture next to your notes and links it from the Markdown page, so it shows up in Obsidian or any Markdown editor. Highlight a passage with a figure in it and the picture comes along too. PDFs are not covered yet. This will be in the next release.</p>
+<h2 id="2026-12-26-figures-in-pdfs">Highlight a figure in a PDF</h2>
+<p>Drag a box round a figure or table in a PDF to highlight it or write a note beside it. LeafDesk cuts out that part of the page, saves the picture next to your notes and links it from the Markdown page, with the figure's caption when it finds one. Start the box in clear space, or hold Option to start on top of text. This will be in the release after 0.4.</p>
 </div></section>
 <section class="ld-day"><time datetime="2026-12-25">25 December 2026</time><div>
 <h2 id="2026-12-25-share-your-notes">Share a note with its source, as a paste or a link</h2>
