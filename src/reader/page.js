@@ -1153,6 +1153,7 @@
   function hideTools() {
     tools.hidden = true;
     marked = null;
+    cardFrom = null;
     if (picked) {
       if (picked.matches(".pdf-area")) picked.remove();
       picked = null;
@@ -1186,6 +1187,8 @@
       if (!marked) tools.hidden = true;
       return;
     }
+    // The card's ⋯ choices stay up over the same selection.
+    if (cardFrom && !tools.hidden) return;
     if (picked) hideTools();
     selection = n;
     marked = null;
