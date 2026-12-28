@@ -1130,3 +1130,17 @@ fn card_cover(path: &std::path::Path) -> Option<String> {
         base64::engine::general_purpose::STANDARD.encode(jpeg)
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    /// Writes the card cover for the EPUB named in LEAFDESK_COVER_EPUB as a data URL to
+    /// LEAFDESK_COVER_OUT. Run by hand: cargo test card_cover_by_hand -- --ignored
+    #[test]
+    #[ignore]
+    fn card_cover_by_hand() {
+        let epub = std::env::var("LEAFDESK_COVER_EPUB").expect("LEAFDESK_COVER_EPUB");
+        let out = std::env::var("LEAFDESK_COVER_OUT").expect("LEAFDESK_COVER_OUT");
+        let url = super::card_cover(std::path::Path::new(&epub)).unwrap_or_default();
+        std::fs::write(out, url).unwrap();
+    }
+}

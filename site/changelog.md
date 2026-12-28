@@ -8,6 +8,11 @@ showToc: false
 <article class="leaf-guide ld-changelog">
 <h1>Changelog</h1>
 <p>What is new in LeafDesk, newest first. The newest changes may reach the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">download</a> a little later.</p>
+<section class="ld-day"><time datetime="2026-12-28">28 December 2026</time><div>
+<h2 id="2026-12-28-covers-on-quote-cards">Quote cards show the book's cover</h2>
+<p>When a book has a good cover of its own, its quote cards now show it beside the quote, like the book lying on the page. Copy card works as before; the ⋯ menu has a Book cover switch to leave it off.</p>
+<p><img loading="lazy" src="/assets/changelog/2026-12-28-covers-on-quote-cards.jpg" alt="A quote card from Moby-Dick with its cover" /></p>
+</div></section>
 <section class="ld-day"><time datetime="2026-12-26">26 December 2026</time><div>
 <h2 id="2026-12-26-leafdesk-0-4">LeafDesk 0.4: highlight figures, share a note as a link, and quote cards</h2>
 <p>LeafDesk 0.4 is for Macs with Apple silicon, with a Linux build too.</p>
