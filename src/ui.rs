@@ -1,6 +1,6 @@
 //! The design system as GPUI values: the current theme's tokens and the few shapes every
 //! screen shares. Sizes and layout come from docs/design/README.md and never from a theme.
-use crate::theme::{Colors, Look};
+use crate::theme::{Colors, Look, available};
 use gpui::{
     App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, InteractiveElement, Pixels, Rgba,
     SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea, div, hsla,
@@ -62,8 +62,8 @@ impl Skin {
         let theme = look.theme();
         Self {
             c: look.colors(),
-            read: theme.read.clone(),
-            ui: theme.ui.clone(),
+            read: available(&theme.read),
+            ui: available(&theme.ui),
             note_italic: theme.note_italic,
             note_ui: theme.note_ui,
             r_control: px(theme.r_control),

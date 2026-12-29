@@ -281,6 +281,16 @@ pub struct Look {
 
 impl gpui::Global for Look {}
 
+/// The typeface to draw with for one a theme names. The default theme uses two that only a Mac
+/// has; elsewhere the bundled faces stand in, so every machine shows a face we chose.
+pub fn available(face: &SharedString) -> SharedString {
+    match face.as_ref() {
+        "New York" if !cfg!(target_os = "macos") => "Literata".into(),
+        ".SystemUIFont" if !cfg!(target_os = "macos") => "Source Sans 3".into(),
+        _ => face.clone(),
+    }
+}
+
 impl Look {
     /// Writes the two built-in themes into `themes/` the first time, so there is a file to
     /// copy, then reads every `.theme` file there. Built-ins always come first.
@@ -445,8 +455,8 @@ impl Look {
             vars.insert(key.into(), format!("#{value:06x}").into());
         }
         let face = |name: &SharedString| format!("\"{}\"", name.replace(['"', '\\', ';'], ""));
-        let read = format!("{},Georgia,serif", face(&theme.read));
-        let ui = format!("{},-apple-system,sans-serif", face(&theme.ui));
+        let read = format!("{},Georgia,serif", face(&available(&theme.read)));
+        let ui = format!("{},-apple-system,sans-serif", face(&available(&theme.ui)));
         vars.insert(
             "--note-face".into(),
             if theme.note_ui { &ui } else { &read }.clone().into(),
