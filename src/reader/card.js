@@ -2,8 +2,10 @@
 // Kept apart from page.js, which only asks for a card and passes on the picture.
 window.leafdeskCard = (() => {
   "use strict";
-  const W = 1200,
-    H = 630,
+  // The card's size: wide (1200x630, a link's preview) or portrait (1080x1350, Instagram's).
+  let W = 1200,
+    H = 630;
+  const
     SCALE = 2,
     PAD = 96;
   // The app's own paper and print.
@@ -81,7 +83,17 @@ window.leafdeskCard = (() => {
   // {quote, comment, title, authors, mark, cover, layout} -> a canvas at twice the card's
   // size. `cover` is a loaded image; `layout` puts it by the source ("foot"), or large to the
   // "right" or "left" of the quote.
-  async function draw({ quote, comment, title, authors, mark: branded = true, cover, layout }) {
+  async function draw({
+    quote,
+    comment,
+    title,
+    authors,
+    mark: branded = true,
+    cover,
+    layout,
+    shape,
+  }) {
+    const tall = shape === "portrait";
     const read = family("--read", "Literata, Georgia, serif"),
       ui = family("--ui", "'Source Sans 3', sans-serif");
     await Promise.all(
@@ -89,6 +101,7 @@ window.leafdeskCard = (() => {
         document.fonts.load(f).catch(() => {}),
       ),
     );
+    [W, H] = tall ? [1080, 1350] : [1200, 630];
     const canvas = document.createElement("canvas");
     canvas.width = W * SCALE;
     canvas.height = H * SCALE;
@@ -100,24 +113,29 @@ window.leafdeskCard = (() => {
 
     const foot = H - 78,
       words = (quote || "").replace(/\s+/g, " ").trim().replace(/^["“”']+|["“”']+$/g, ""),
-      said = plain(comment),
-      top = PAD * 0.8;
+      said = plain(comment);
     // The book's cover, if there is one: small by the source, or large beside the quote.
-    const shown = cover && cover.naturalWidth ? layout || "foot" : null,
+    // On a portrait card a large cover stands above the quote.
+    const shown = cover && cover.naturalWidth ? (tall && layout !== "foot" ? "top" : layout || "foot") : null,
       aspect = shown ? cover.naturalWidth / cover.naturalHeight : 0,
-      bigH = 400,
+      bigH = tall ? 480 : 400,
       bigW = Math.round(bigH * aspect),
       smallH = 76,
       smallW = Math.round(smallH * aspect);
     let left = PAD,
       width = W - PAD * 2,
-      bottom = foot - 54;
+      bottom = foot - 54,
+      top = PAD * 0.8;
     if (shown === "right") width -= bigW + 72;
     if (shown === "left") {
       left += bigW + 80;
       width -= bigW + 80;
     }
     if (shown === "foot") bottom = foot - smallH - 28;
+    if (shown === "top") {
+      paint(ctx, cover, PAD, PAD, bigW, bigH);
+      top = PAD + bigH + 40;
+    }
     if (shown === "right" || shown === "left") {
       const cy = top + (bottom - top - bigH) / 2 + 6;
       paint(ctx, cover, shown === "right" ? W - PAD - bigW : PAD, cy, bigW, bigH);
@@ -125,11 +143,11 @@ window.leafdeskCard = (() => {
 
     // The comment first, so the quote knows how much room it has.
     ctx.font = `27px ${ui}`;
-    const sayLines = said ? clip(ctx, said, width, 2) : [],
+    const sayLines = said ? clip(ctx, said, width, tall ? 4 : 2) : [],
       sayHeight = sayLines.length ? sayLines.length * 38 + 34 : 0;
     // The largest quote size that fits, down to a floor; past that it is cut short.
     const room = bottom - top - sayHeight;
-    let size = 60,
+    let size = tall ? 64 : 60,
       quoteLines;
     for (; ; size -= 2) {
       ctx.font = `${size}px ${read}`;

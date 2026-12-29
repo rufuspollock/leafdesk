@@ -107,9 +107,11 @@
     cardMark = true,
     cardFrom = null, // what the ⋯ choices make a card of, kept while they show
     bookCover = null, // the book's own cover, when it has one good enough for a card
-    cardCover = true;
+    cardCover = true,
+    cardTall = false; // portrait (1080x1350, for Instagram) rather than wide
   try {
     cardCover = localStorage.getItem("leafdesk.cardCover") !== "0";
+    cardTall = localStorage.getItem("leafdesk.cardTall") === "1";
   } catch {}
   // Draw the card and hand it to the app, to copy or to save.
   function makeCard(from, save) {
@@ -123,6 +125,7 @@
         mark: cardMark,
         cover: cardCover ? bookCover : null,
         layout: "left",
+        shape: cardTall ? "portrait" : "wide",
       })
       .then((png) => {
         const stem = (book.title || "Quote").replace(/[\\/:*?"<>|]+/g, "").slice(0, 60).trim();
@@ -2030,11 +2033,22 @@
         showTools(
           [
             ["cardsave", "Save card…"],
+            ["cardshape", cardTall ? "✓ Portrait" : "Portrait"],
             ...(bookCover ? [["cardcover", cardCover ? "✓ Book cover" : "Book cover"]] : []),
             ["cardmark", cardMark ? "✓ LeafDesk mark" : "LeafDesk mark"],
           ],
           { left: box.left, top: box.bottom + 8, bottom: box.top - 8 },
         );
+        marked = id;
+        break;
+      }
+      case "cardshape": {
+        cardTall = !cardTall;
+        try {
+          localStorage.setItem("leafdesk.cardTall", cardTall ? "1" : "0");
+        } catch {}
+        const id = marked;
+        command("card");
         marked = id;
         break;
       }
