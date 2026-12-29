@@ -63,10 +63,24 @@ pub struct Tally {
 }
 
 const LATELY: i64 = 14 * 24 * 60 * 60;
+/// The library's own records, among all the paths in the index.
+#[cfg(not(windows))]
+macro_rules! records {
+    () => {
+        "'%/sources/%.md'"
+    };
+}
+#[cfg(windows)]
+macro_rules! records {
+    () => {
+        r"'%\sources\%.md'"
+    };
+}
+const RECORDS: &str = records!();
 /// A managed record with no author whose title is still a file name, such as `2008ar.pdf`:
 /// an attachment that came across from Zotero without a parent item.
-pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.author IN ('','Unknown')
-    AND (catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]' OR catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]'))";
+pub(super) const LOOSE: &str = concat!("(works.path LIKE ", records!(), " AND catalog.author IN ('','Unknown')
+    AND (catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]' OR catalog.title GLOB '*.[A-Za-z0-9][A-Za-z0-9][A-Za-z0-9][A-Za-z0-9]'))");
 /// A book that is the very same file as a library record, found somewhere else (an indexed
 /// folder, a file opened from Finder, the library's own `files/`): the record stands for it,
 /// so the copy is left out of search and the shelves. Opening it opens the record anyway.
@@ -74,10 +88,18 @@ pub(super) const LOOSE: &str = "(works.path LIKE '%/sources/%.md' AND catalog.au
 /// folds the same way; the record's margin lists it among the book's other files.
 /// So does a second library record of the same file (see `find_doubles`), unless it has notes:
 /// a record with notes is never left out.
-pub(super) const FOLDED: &str = "(
-    (works.path NOT LIKE '%/sources/%.md' AND coalesce(works.sha,'') <> '' AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE '%/sources/%.md'))
+pub(super) const FOLDED: &str = concat!(
+    "(
+    (works.path NOT LIKE ",
+    records!(),
+    " AND coalesce(works.sha,'') <> '' AND EXISTS (SELECT 1 FROM works lib WHERE lib.sha=works.sha AND lib.id<>works.id AND lib.path LIKE ",
+    records!(),
+    "))
     OR (works.twin IS NOT NULL AND EXISTS (SELECT 1 FROM works lib WHERE lib.path=works.twin)
-        AND NOT (works.path LIKE '%/sources/%.md' AND EXISTS (SELECT 1 FROM marks own WHERE own.work=works.id AND own.notes > 0))))";
+        AND NOT (works.path LIKE ",
+    records!(),
+    " AND EXISTS (SELECT 1 FROM marks own WHERE own.work=works.id AND own.notes > 0))))"
+);
 const STARTED: &str = "marks.progress > 0.004 AND marks.progress < 0.995";
 
 fn now() -> i64 {
@@ -860,8 +882,8 @@ fn find_doubles(conn: &Connection) -> Result<()> {
         .prepare(&format!(
             "SELECT works.id,works.path,works.sha,coalesce(works.tkey,''),catalog.title,catalog.author,{LOOSE},coalesce(marks.notes,0)>0,works.twin
              FROM works JOIN catalog ON catalog.rowid=works.id LEFT JOIN marks ON marks.work=works.id
-             WHERE works.path LIKE '%/sources/%.md' AND (works.twin IS NOT NULL OR (coalesce(works.sha,'')<>''
-               AND EXISTS (SELECT 1 FROM works o WHERE o.sha=works.sha AND o.id<>works.id AND o.path LIKE '%/sources/%.md')))
+             WHERE works.path LIKE {RECORDS} AND (works.twin IS NOT NULL OR (coalesce(works.sha,'')<>''
+               AND EXISTS (SELECT 1 FROM works o WHERE o.sha=works.sha AND o.id<>works.id AND o.path LIKE {RECORDS})))
              ORDER BY works.sha,{LOOSE},coalesce(marks.notes,0)>0 DESC,marks.progress IS NULL,coalesce(works.opened,0) DESC,works.path"
         ))?
         .query_map([], |r| {
@@ -908,8 +930,8 @@ fn find_doubles(conn: &Connection) -> Result<()> {
 fn find_twins(conn: &Connection, root: &str) -> Result<()> {
     let mut library: std::collections::HashMap<String, Vec<(String, String)>> = Default::default();
     let mut rows = conn.prepare(
-        "SELECT works.path,works.tkey,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
-         WHERE works.path LIKE '%/sources/%.md' AND coalesce(works.tkey,'')<>'' AND works.twin IS NULL",
+        &format!("SELECT works.path,works.tkey,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
+         WHERE works.path LIKE {RECORDS} AND coalesce(works.tkey,'')<>'' AND works.twin IS NULL"),
     )?;
     for row in rows.query_map([], |r| {
         Ok((
@@ -921,11 +943,11 @@ fn find_twins(conn: &Connection, root: &str) -> Result<()> {
         let (path, key, author) = row?;
         library.entry(key).or_default().push((path, author));
     }
-    let mut copies = conn.prepare(
+    let mut copies = conn.prepare(&format!(
         "SELECT works.id,coalesce(works.tkey,''),catalog.author,works.twin FROM works
          JOIN members ON members.work=works.id JOIN catalog ON catalog.rowid=works.id
-         WHERE members.root=?1 AND works.path NOT LIKE '%/sources/%.md'",
-    )?;
+         WHERE members.root=?1 AND works.path NOT LIKE {RECORDS}"
+    ))?;
     let found = copies
         .query_map([root], |r| {
             Ok((
@@ -988,8 +1010,8 @@ pub fn twin_of(path: &Path) -> Option<PathBuf> {
 fn twin_in(conn: &Connection, path: &Path) -> Option<PathBuf> {
     let twin: String = conn
         .query_row(
-            "SELECT twin FROM works WHERE path=?1 AND twin IS NOT NULL
-             AND NOT (path LIKE '%/sources/%.md' AND EXISTS (SELECT 1 FROM marks WHERE marks.work=works.id AND marks.notes > 0))",
+            &format!("SELECT twin FROM works WHERE path=?1 AND twin IS NOT NULL
+             AND NOT (path LIKE {RECORDS} AND EXISTS (SELECT 1 FROM marks WHERE marks.work=works.id AND marks.notes > 0))"),
             [path.to_string_lossy()],
             |r| r.get(0),
         )
@@ -1001,11 +1023,11 @@ fn twin_in(conn: &Connection, path: &Path) -> Option<PathBuf> {
 /// A library record's other files: copies elsewhere on disk that fold onto it.
 pub fn other_files(conn: &Connection, record: &Path) -> Result<Vec<OtherFile>> {
     let mut rows = conn.prepare(
-        "SELECT w.path,w.format,(coalesce(r.sha,'')<>'' AND w.sha=r.sha),coalesce(marks.notes,0)
+        &format!("SELECT w.path,w.format,(coalesce(r.sha,'')<>'' AND w.sha=r.sha),coalesce(marks.notes,0)
          FROM works r JOIN works w ON w.id<>r.id
-           AND ((w.path NOT LIKE '%/sources/%.md' AND coalesce(r.sha,'')<>'' AND w.sha=r.sha) OR w.twin=r.path)
+           AND ((w.path NOT LIKE {RECORDS} AND coalesce(r.sha,'')<>'' AND w.sha=r.sha) OR w.twin=r.path)
          LEFT JOIN marks ON marks.work=w.id
-         WHERE r.path=?1 ORDER BY w.path",
+         WHERE r.path=?1 ORDER BY w.path"),
     )?;
     let found = rows
         .query_map([record.to_string_lossy()], |r| {
@@ -1037,8 +1059,8 @@ pub fn likely_copy(
         return Ok(None);
     }
     let mut rows = conn.prepare(
-        "SELECT works.path,catalog.title,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
-         WHERE works.tkey=?1 AND works.path LIKE '%/sources/%.md' AND works.path<>?2 AND works.twin IS NULL",
+        &format!("SELECT works.path,catalog.title,catalog.author FROM works JOIN catalog ON catalog.rowid=works.id
+         WHERE works.tkey=?1 AND works.path LIKE {RECORDS} AND works.path<>?2 AND works.twin IS NULL"),
     )?;
     let found = rows
         .query_map(params![key, record.to_string_lossy()], |r| {
@@ -1235,7 +1257,8 @@ mod tests {
     fn a_book_whose_file_is_away_keeps_its_notes_beside_its_record() {
         let tmp = tempfile::tempdir().unwrap();
         let sources = tmp.path().join("sources");
-        fs::create_dir_all(sources.join("../files")).unwrap();
+        fs::create_dir_all(&sources).unwrap();
+        fs::create_dir_all(tmp.path().join("files")).unwrap();
         let record = sources.join("garden.md");
         fs::write(&record, "---\ntype: leafdesk-source\nid: g\ntitle: G\nsource: capture\nattachment: ../files/garden.epub\n---\n").unwrap();
         let beside = sources.join("garden.notes.md");

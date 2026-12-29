@@ -247,6 +247,8 @@ pub(super) fn revise(path: &Path, change: impl FnOnce(&mut Record) -> bool) -> R
     }
     let mut body = String::new();
     reader.read_to_string(&mut body)?;
+    // Windows does not replace a file that is still open.
+    drop(reader);
     if record.title != title
         && let Some(rest) = body.strip_prefix(&format!("\n# {title}\n"))
     {
