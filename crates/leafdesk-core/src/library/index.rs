@@ -1783,6 +1783,7 @@ mod tests {
             // A file in a folder of the reader's own is theirs to name.
             (4, "/papers/draft.pdf", "draft.pdf", ""),
         ] {
+            let path = path.replace('/', std::path::MAIN_SEPARATOR_STR);
             db.execute(
                 "INSERT INTO works(id,path,stamp,format) VALUES(?1,?2,'','PDF')",
                 params![id, path],
