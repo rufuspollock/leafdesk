@@ -90,11 +90,18 @@ impl View {
                         })
                     }
                     Command::Resize(rect) => web.set_bounds(rect),
-                    Command::Visible(visible) => web.set_visible(visible),
+                    Command::Visible(true) => web.set_visible(true),
+                    // A hidden page keeps the keyboard unless the window takes it back,
+                    // and then nothing typed in the library arrives.
+                    Command::Visible(false) => {
+                        let _ = web.focus_parent();
+                        web.set_visible(false)
+                    }
                     Command::Focus => web.focus(),
                     Command::Evaluate(script) => web.evaluate_script(&script),
                 };
             }
+            let _ = web.focus_parent();
         }).detach();
         Ok(Self(send))
     }

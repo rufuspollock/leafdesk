@@ -922,7 +922,17 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+        let mut wanted = size(px(1280.), px(800.));
+        // The Mac keeps a new window on the screen by itself. Elsewhere one larger than the
+        // screen opens with its title bar, and so its close button, out of reach.
+        if !cfg!(target_os = "macos")
+            && let Some(screen) = cx.primary_display()
+        {
+            let room = screen.bounds().size;
+            wanted.width = wanted.width.min(room.width - px(40.)).max(px(640.));
+            wanted.height = wanted.height.min(room.height - px(120.)).max(px(440.));
+        }
+        let bounds = Bounds::centered(None, wanted, cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
