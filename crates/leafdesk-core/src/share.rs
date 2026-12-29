@@ -92,7 +92,10 @@ impl Source {
 
     /// The source of a book: its library record when it has one, otherwise what the file says.
     pub fn of(book: &Book) -> Self {
+        // Our own record is the authority: the book's, or the library book a copy elsewhere
+        // on disk folds onto, before what the file itself says.
         let record = crate::library::capture::managed_record(&book.path)
+            .or_else(|| crate::library::index::twin_of(&book.path))
             .or_else(|| Some(book.path.clone()))
             .and_then(|p| crate::library::capture::record_citation(&p));
         match record {
