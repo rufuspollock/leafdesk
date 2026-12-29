@@ -147,12 +147,14 @@ window.leafdeskCard = (() => {
       sayHeight = sayLines.length ? sayLines.length * 38 + 34 : 0;
     // The largest quote size that fits, down to a floor; past that it is cut short.
     const room = bottom - top - sayHeight;
+    // Past the floor the quote is cut short; a portrait card is seen small, on a phone.
+    const floor = tall ? 42 : 30;
     let size = tall ? 64 : 60,
       quoteLines;
     for (; ; size -= 2) {
       ctx.font = `${size}px ${read}`;
       quoteLines = lines(ctx, `“${words}”`, width);
-      if (quoteLines.length * size * 1.28 <= room || size <= 30) break;
+      if (quoteLines.length * size * 1.28 <= room || size <= floor) break;
     }
     const lead = size * 1.28;
     if (quoteLines.length * lead > room)
