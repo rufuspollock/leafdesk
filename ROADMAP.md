@@ -40,7 +40,7 @@ The work runs in three phases, in order. Phase 1 produced the vision and this ro
 
 ## Later
 
-- iPhone: read and annotate offline, with notes from both devices kept. Plan and recommendation in [docs/research/iphone-app.md](docs/research/iphone-app.md) (Beads `leaf-42u`); its first step, a safer merge of notes from two devices, is done and helps two Macs too.
+- iPhone (in prototype): read and annotate offline, with notes from both devices kept. The prototype lists the library, searches it and shows highlights; it cannot open a book yet. Plan and recommendation in [docs/research/iphone-app.md](docs/research/iphone-app.md) (Beads `leaf-42u`); its first step, a safer merge of notes from two devices, is done and helps two Macs too.
 - Publish a library, or part of one, as a website.
 - Ask your library: answers drawn from your own books and notes inside the app (a proposal; external AI tools can already read the Markdown).
 - Share a note, or a book's notes, as a link, copy a quote with its source, and make quote cards: hosted on Flowershow first, leafdesk.app later. Plan in [docs/plans/2026-12-24-sharing-notes.md](docs/plans/2026-12-24-sharing-notes.md); the Flowershow version is out; leafdesk.app is `leaf-eef.6`.

@@ -48,6 +48,6 @@ Export excerpts as Markdown for an Obsidian vault, or export an EPUB as a Markdo
 
 ## Where the product is going
 
-The ambition is a reader that can also do four everyday reference tasks. Find the work, open the file, recover the passage and cite it. Desktop reading comes first. The next platform is iPhone, with books and notes synced through storage you control. Better paper metadata and citation export can develop alongside that work.
+The ambition is a reader that can also do four everyday reference tasks. Find the work, open the file, recover the passage and cite it. Desktop reading comes first. The next platform is iPhone, with books and notes synced through storage you control. That app is in prototype: it lists the library, searches it and shows your highlights, but cannot open a book yet, and there is nothing to download. Better paper metadata and citation export can develop alongside that work.
 
 Leafdesk is written in Rust with GPUI and a native web view. The code is licensed under Apache 2.0. The preview build workflow targets Apple silicon Macs and x86-64 Windows and Linux desktops.

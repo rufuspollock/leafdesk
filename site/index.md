@@ -72,7 +72,7 @@ image: /assets/home/share.jpg
 <div>
 <h2>Download for Mac</h2>
 <p>Apple has not yet checked this app, so macOS will stop it the first time. Go to System Settings, then Privacy &amp; Security, and choose Open Anyway.</p>
-<p class="ld-quiet">Needs a Mac with Apple silicon and macOS 15 or later. Opens books without copy protection. No iPhone app yet. A Linux build is on the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">same page</a>, and the <a href="https://github.com/rufuspollock/leafdesk">source</a> is on GitHub.</p>
+<p class="ld-quiet">Needs a Mac with Apple silicon and macOS 15 or later. Opens books without copy protection. An iPhone app is in prototype: it lists your library and shows your highlights, but cannot open a book yet, and there is nothing to download. A Linux build is on the <a href="https://github.com/rufuspollock/leafdesk/releases/latest">same page</a>, and the <a href="https://github.com/rufuspollock/leafdesk">source</a> is on GitHub.</p>
 </div>
 <p><a class="ld-btn" href="https://github.com/rufuspollock/leafdesk/releases/latest">Download for Mac</a></p>
 </div>
