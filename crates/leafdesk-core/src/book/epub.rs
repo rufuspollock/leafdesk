@@ -99,7 +99,20 @@ pub fn read(path: &Path, images: bool) -> Result<(String, String, Vec<Chapter>, 
             .join(", ")
     };
     let title = meta("title");
-    let author = meta("creator");
+    let mut author = meta("creator");
+    // Calibre keeps a second author only in the sort name of the first ("Acemoglu, Daron &
+    // Robinson, James A."), so a lone creator may be hiding the rest.
+    let creators: Vec<_> = metadata
+        .into_iter()
+        .flat_map(|m| m.children())
+        .filter(|n| n.has_tag_name("creator"))
+        .collect();
+    if let [one] = creators.as_slice()
+        && let Some(file_as) = one.attributes().find(|a| a.name() == "file-as")
+        && let Some(all) = fuller_authors(&author, file_as.value())
+    {
+        author = all;
+    }
     let items: HashMap<_, _> = opf
         .descendants()
         .filter(|n| n.has_tag_name("item"))
@@ -473,8 +486,31 @@ fn file_titles(links: &[Link]) -> HashMap<String, String> {
     titles
 }
 
+/// All the authors from a sort name that joins several with "&", written as they read
+/// ("Daron Acemoglu and James A. Robinson"), when it starts with the one creator named.
+fn fuller_authors(creator: &str, file_as: &str) -> Option<String> {
+    let names: Vec<String> = file_as
+        .split('&')
+        .map(|n| match n.split_once(',') {
+            Some((last, first)) => format!("{} {}", first.trim(), last.trim()),
+            None => n.trim().to_owned(),
+        })
+        .filter(|n| !n.is_empty())
+        .collect();
+    (names.len() > 1 && names[0].eq_ignore_ascii_case(creator.trim())).then(|| names.join(" and "))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sort_name_brings_the_other_authors() {
+        assert_eq!(
+            super::fuller_authors("Daron Acemoglu", "Acemoglu, Daron & Robinson, James A."),
+            Some("Daron Acemoglu and James A. Robinson".to_owned())
+        );
+        assert_eq!(super::fuller_authors("Daron Acemoglu", "Acemoglu, Daron"), None);
+        assert_eq!(super::fuller_authors("Ada Finch", "Reed, Tom & Finch, Ada"), None);
+    }
     use super::*;
 
     fn depths(lines: &[(&str, &str, usize)]) -> Vec<usize> {
