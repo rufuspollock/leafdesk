@@ -179,18 +179,10 @@ fn tilde(path: &Path) -> String {
 }
 
 fn machine_name() -> String {
-    let mut buf = [0u8; 256];
-    // SAFETY: the buffer outlives the call and its length is passed with it.
-    let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
-    let name = if ok {
-        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-        String::from_utf8_lossy(&buf[..end]).into_owned()
-    } else {
-        String::new()
-    };
+    let name = gethostname::gethostname().to_string_lossy().into_owned();
     let name = name.trim_end_matches(".local").trim();
     if name.is_empty() {
-        "this Mac".into()
+        crate::THIS_COMPUTER.into()
     } else {
         name.into()
     }

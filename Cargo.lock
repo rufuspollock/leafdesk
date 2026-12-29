@@ -3738,6 +3738,7 @@ dependencies = [
  "dirs 5.0.1",
  "ego-tree",
  "fs2",
+ "gethostname",
  "hmac",
  "image",
  "libc",

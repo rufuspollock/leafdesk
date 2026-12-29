@@ -12,6 +12,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platforms to build
+        type: choice
+        options: [all, macos, linux, windows]
+        default: all
 
 permissions:
   contents: read
@@ -49,6 +55,7 @@ jobs:
   macos:
     name: macOS ${{ matrix.arch }}
     needs: version
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'macos'
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +136,7 @@ jobs:
   linux:
     name: Linux x86_64
     needs: version
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'linux'
     # WebKitGTK 4.1 and the X11 preview target are available on Ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -226,6 +234,7 @@ jobs:
   windows:
     name: Windows x86_64
     needs: version
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -240,7 +249,7 @@ jobs:
         run: |
           rustup update stable --no-self-update
           rustup default stable
-          cargo test --locked --release
+          cargo test --locked --release --workspace --no-fail-fast
           cargo build --locked --release --bin leafdesk
       - name: Package and smoke-test
         shell: bash
