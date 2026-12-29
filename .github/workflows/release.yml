@@ -5,8 +5,9 @@ name: Release
 # the macos-release environment holds the Apple credentials; otherwise they carry an
 # ad-hoc signature and the download page explains how to open them.
 # Run it by hand (workflow_dispatch) for preview builds as workflow artifacts.
-# Windows is still built and tested, but is not published and does not hold up a release
-# while it is parked in the roadmap (its Zotero import tests fail on Windows paths).
+# Windows is built and tested, but is not published and does not hold up a release:
+# whether to offer it is still to be decided. To publish it, add the windows job to
+# the publish job's needs and its zip to the files list.
 
 on:
   push:
