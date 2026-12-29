@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// The list of shares, in the library folder.
@@ -396,7 +395,7 @@ fn catch_up(library: &Path, folder: &Path) -> Result<()> {
         Ok(_) => Ok(()),
         Err(_) if beside(folder, "sent.json").exists() => Ok(()),
         Err(e) => Err(e.context(
-            "Couldn’t sync the library first, which this Mac needs before its first share so it \
+            "Couldn’t sync the library first, which this computer needs before its first share so it \
              cannot take down pages shared from another Mac",
         )),
     }
@@ -445,7 +444,7 @@ pub fn fl() -> Result<PathBuf> {
             home.join(".local/bin"),
             home.join("go/bin"),
         ])
-        .map(|dir| dir.join("fl"))
+        .map(|dir| dir.join(format!("fl{}", std::env::consts::EXE_SUFFIX)))
         .find(|p| p.is_file())
         .context(
             "Sharing links needs the Flowershow program, fl, which is not installed. See \
@@ -455,7 +454,7 @@ pub fn fl() -> Result<PathBuf> {
 
 /// The Flowershow user `fl` is signed in as, or none.
 pub fn signed_in(fl: &Path) -> Result<Option<String>> {
-    let out = Command::new(fl).arg("whoami").output()?;
+    let out = crate::quiet(fl).arg("whoami").output()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let user = text
         .lines()
@@ -467,7 +466,7 @@ pub fn signed_in(fl: &Path) -> Result<Option<String>> {
 /// Syncs the folder to its site with `fl` and gives the site's address. The first sync makes
 /// the site, named `site`; later ones find it from the folder's `.flowershow`.
 pub fn publish(fl: &Path, folder: &Path, site: &str) -> Result<String> {
-    let mut command = Command::new(fl);
+    let mut command = crate::quiet(fl);
     command.arg("--json");
     if !folder.join(".flowershow").exists() {
         command.args(["--name", site]);

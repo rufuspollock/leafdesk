@@ -634,6 +634,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::RealPath as _;
 
     #[test]
     fn moments_are_written_as_calendar_dates() {
@@ -826,7 +827,7 @@ mod tests {
     #[test]
     fn notes_on_a_book_in_a_calibre_library_stay_out_of_it_and_survive_a_rename() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let root = tmp.path().real_path().unwrap();
         let (calibre, library) = (root.join("Calibre 100% #1"), root.join("library"));
         let old = calibre.join("Ann Gardener/The Gardn (3)");
         std::fs::create_dir_all(&old).unwrap();

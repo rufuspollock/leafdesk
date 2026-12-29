@@ -2,7 +2,7 @@
 //! screen opens a list: tick what to add, or add them all; what is added waits in Unfiled, and
 //! then the Downloads copies can go to the Trash.
 use super::{Library, capture, covers, details, parts};
-use crate::ui::{Skin, count};
+use crate::ui::{Skin, TRASH, count};
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
 use leafdesk_core::library::downloads::{self, Offer};
 use std::collections::HashSet;
@@ -253,9 +253,9 @@ impl Library {
             let (moved, failed) = job.await;
             let _ = this.update(cx, |this, cx| {
                 let what = if moved == 1 {
-                    "Moved 1 file from Downloads to the Trash.".to_owned()
+                    format!("Moved 1 file from Downloads to the {TRASH}.")
                 } else {
-                    format!("Moved {moved} files from Downloads to the Trash.")
+                    format!("Moved {moved} files from Downloads to the {TRASH}.")
                 };
                 if failed.is_empty() {
                     this.say(what, cx);
@@ -329,7 +329,7 @@ impl Library {
                 let n = files.len();
                 bx.child(title("Added to Unfiled"))
                     .child(said(format!(
-                        "{} now waiting in Unfiled. The {} in Downloads can go to the Trash, from where you can still put {} back.",
+                        "{} now waiting in Unfiled. The {} in Downloads can go to the {TRASH}, from where you can still put {} back.",
                         if *titles == 1 { "1 book is".to_owned() } else { format!("{titles} books are") },
                         if n == 1 { "copy".to_owned() } else { format!("{n} copies") },
                         if n == 1 { "it" } else { "them" },
@@ -348,9 +348,9 @@ impl Library {
                                 parts::button(
                                     "offers-trash",
                                     if n == 1 {
-                                        "Move 1 file to Trash".to_owned()
+                                        format!("Move 1 file to {TRASH}")
                                     } else {
-                                        format!("Move {n} files to Trash")
+                                        format!("Move {n} files to {TRASH}")
                                     },
                                     parts::Kind::Solid,
                                     skin,

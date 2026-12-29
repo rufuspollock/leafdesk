@@ -22,6 +22,23 @@ pub fn title_bar_space(id: impl Into<ElementId>) -> Stateful<Div> {
         })
 }
 
+/// Room at the left of the top bar. On the Mac the window's own buttons sit there, over the
+/// app's bar; elsewhere the system draws a title bar above it.
+pub const BAR_LEFT: f32 = if cfg!(target_os = "macos") { 84. } else { 20. };
+/// How a shortcut or a place is called here: the Mac's way, or everyone else's.
+pub const fn here(mac: &'static str, other: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        other
+    }
+}
+pub const TRASH: &str = if cfg!(windows) {
+    "Recycle Bin"
+} else {
+    "Trash"
+};
+
 #[derive(Clone)]
 pub struct Skin {
     pub c: Colors,

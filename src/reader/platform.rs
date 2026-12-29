@@ -61,6 +61,23 @@ fn configure<'a>(
         })
 }
 
+/// Puts a picture on the clipboard. The reader's GTK loop answers for it while it is open.
+#[cfg(target_os = "linux")]
+pub(super) fn copy_picture(png: &[u8]) -> bool {
+    use gtk::gdk_pixbuf::{PixbufLoader, prelude::PixbufLoaderExt};
+    let loader = PixbufLoader::new();
+    if loader.write(png).is_err() || loader.close().is_err() {
+        return false;
+    }
+    let Some(picture) = loader.pixbuf() else {
+        return false;
+    };
+    let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+    clipboard.set_image(&picture);
+    clipboard.store();
+    true
+}
+
 pub(super) struct Surface {
     #[cfg(target_os = "linux")]
     web: wry::WebView,

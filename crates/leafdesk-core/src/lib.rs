@@ -12,6 +12,31 @@ pub mod storage;
 pub mod store;
 pub mod sync;
 
+/// Asking for the real path of a file, links followed. Windows' own answer begins `\\?\`, which
+/// other programs refuse and nobody wants to read, so it is given in its ordinary form where
+/// there is one. Use this rather than `canonicalize`, so paths compare equal everywhere.
+pub trait RealPath {
+    fn real_path(&self) -> std::io::Result<PathBuf>;
+}
+impl RealPath for std::path::Path {
+    fn real_path(&self) -> std::io::Result<PathBuf> {
+        dunce::canonicalize(self)
+    }
+}
+
+/// A program to run behind the window. On Windows it gets no console of its own, which would
+/// otherwise flash up on the screen.
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
 /// What this computer is called in things said to the reader.
 pub const THIS_COMPUTER: &str = if cfg!(target_os = "macos") {
     "this Mac"

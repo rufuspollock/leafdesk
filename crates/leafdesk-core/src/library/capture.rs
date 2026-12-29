@@ -1,4 +1,5 @@
 //! A source record is portable Markdown. Attachments are copied separately and may be synced independently.
+use crate::RealPath as _;
 use anyhow::{Context, Result, bail, ensure};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -85,7 +86,7 @@ pub fn vault_root() -> Result<PathBuf> {
 }
 pub fn set_vault_root(path: &Path) -> Result<()> {
     fs::create_dir_all(path)?;
-    let dir = path.canonicalize()?;
+    let dir = path.real_path()?;
     initialize(&dir)?;
     fs::create_dir_all(crate::data_dir())?;
     write_atomic(
@@ -620,7 +621,7 @@ pub fn library_copy(path: &Path) -> Option<PathBuf> {
 
 /// Of several records of the same file, the one the library shows.
 fn standing(record: PathBuf) -> PathBuf {
-    let known = record.canonicalize().unwrap_or_else(|_| record.clone());
+    let known = record.real_path().unwrap_or_else(|_| record.clone());
     super::index::twin_of(&known).unwrap_or(record)
 }
 
@@ -1042,14 +1043,10 @@ mod tests {
         assert_eq!(fs::read_to_string(&saved.record).unwrap(), notes);
         assert_eq!(reading_path(&saved.record), Some(attachment.clone()));
         let book = crate::book::load(&attachment).unwrap();
-        assert_eq!(crate::store::sidecar_path(&book).canonicalize().ok(), None);
+        assert_eq!(crate::store::sidecar_path(&book).real_path().ok(), None);
         assert_eq!(
             crate::store::sidecar_path(&book),
-            saved
-                .record
-                .canonicalize()
-                .unwrap()
-                .with_extension("notes.md")
+            saved.record.real_path().unwrap().with_extension("notes.md")
         );
         assert_eq!(fs::read_dir(folder(&root, FILES)).unwrap().count(), 1);
     }

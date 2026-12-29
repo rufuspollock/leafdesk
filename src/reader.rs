@@ -2,6 +2,7 @@ use crate::book::Book;
 use crate::store::{Area, Note, Picture, State};
 use crate::ui::Skin;
 use gpui::{prelude::*, *};
+use leafdesk_core::RealPath as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
@@ -21,6 +22,8 @@ pub enum ReaderEvent {
     AdjustSize(i8),
     Library,
     Find,
+    /// A shortcut of the window pressed while the page had the keyboard, as `ctrl-shift-t`.
+    Shortcut(String),
     Look {
         theme: String,
     },
@@ -147,6 +150,9 @@ enum Message {
         chapter: Option<usize>,
     },
     Find,
+    Shortcut {
+        keys: String,
+    },
     Activity,
     Themes,
     SurfaceError {
@@ -284,9 +290,9 @@ impl Reader {
         let mine = [crate::notes::locator_path(&page), page];
         let same = |a: &PathBuf, b: &PathBuf| {
             a == b
-                || a.canonicalize()
+                || a.real_path()
                     .ok()
-                    .is_some_and(|a| b.canonicalize().ok() == Some(a))
+                    .is_some_and(|a| b.real_path().ok() == Some(a))
         };
         if !changed.iter().any(|c| mine.iter().any(|m| same(c, m))) {
             return;
@@ -446,7 +452,9 @@ impl Reader {
     /// Read and shrunk off the UI thread, so opening the book does not wait for it.
     fn send_cover(&mut self, cx: &mut Context<Self>) {
         let path = self.book.path.clone();
-        let job = cx.background_executor().spawn(async move { card_cover(&path) });
+        let job = cx
+            .background_executor()
+            .spawn(async move { card_cover(&path) });
         cx.spawn(async move |this, cx| {
             if let Some(url) = job.await {
                 let _ = this.update(cx, |reader, _| reader.eval("cover", json!(url)));
@@ -462,10 +470,22 @@ impl Reader {
             return;
         };
         if !save {
+            // GPUI puts only text on the clipboard under X11.
+            #[cfg(target_os = "linux")]
+            return self.eval(
+                "status",
+                json!(if native::copy_picture(&bytes) {
+                    "Card copied"
+                } else {
+                    "Could not copy the card. Save it instead."
+                }),
+            );
+            #[cfg(not(target_os = "linux"))]
             cx.write_to_clipboard(ClipboardItem::new_image(&gpui::Image::from_bytes(
                 gpui::ImageFormat::Png,
                 bytes,
             )));
+            #[cfg(not(target_os = "linux"))]
             return self.eval("status", json!("Card copied"));
         }
         let folder = dirs::desktop_dir()
@@ -670,6 +690,7 @@ impl Reader {
             }
             Message::Open { path } => cx.emit(ReaderEvent::Open(path)),
             Message::Find => cx.emit(ReaderEvent::Find),
+            Message::Shortcut { keys } => cx.emit(ReaderEvent::Shortcut(keys)),
             Message::Look { theme } => cx.emit(ReaderEvent::Look { theme }),
             Message::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Message::CopySource {
@@ -988,7 +1009,7 @@ impl Render for Reader {
             .flex()
             .items_center()
             .gap(px(18.))
-            .pl(px(92.))
+            .pl(px(crate::ui::BAR_LEFT + 8.))
             .pr(px(20.))
             .text_size(skin.label(13.5))
             .text_color(rgb(skin.c.faint))

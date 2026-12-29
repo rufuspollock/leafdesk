@@ -508,8 +508,14 @@ mod tests {
             super::fuller_authors("Daron Acemoglu", "Acemoglu, Daron & Robinson, James A."),
             Some("Daron Acemoglu and James A. Robinson".to_owned())
         );
-        assert_eq!(super::fuller_authors("Daron Acemoglu", "Acemoglu, Daron"), None);
-        assert_eq!(super::fuller_authors("Ada Finch", "Reed, Tom & Finch, Ada"), None);
+        assert_eq!(
+            super::fuller_authors("Daron Acemoglu", "Acemoglu, Daron"),
+            None
+        );
+        assert_eq!(
+            super::fuller_authors("Ada Finch", "Reed, Tom & Finch, Ada"),
+            None
+        );
     }
     use super::*;
 

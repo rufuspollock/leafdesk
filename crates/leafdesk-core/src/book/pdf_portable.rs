@@ -3,18 +3,12 @@
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::io::ErrorKind;
-use std::process::Command;
 
 fn run(tool: &str, args: &[&str], path: &Path, stdout_arg: bool) -> Result<Option<Vec<u8>>> {
-    let mut command = Command::new(tool);
+    let mut command = crate::quiet(tool);
     command.args(args).arg(path);
     if stdout_arg {
         command.arg("-");
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW for desktop launches
     }
     let output = match command.output() {
         Ok(value) => value,

@@ -3736,6 +3736,7 @@ dependencies = [
  "base64 0.22.1",
  "cc",
  "dirs 5.0.1",
+ "dunce",
  "ego-tree",
  "fs2",
  "gethostname",

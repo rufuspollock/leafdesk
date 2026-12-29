@@ -8,6 +8,8 @@
   const post = (message) =>
     window.chrome?.webview ? window.chrome.webview.postMessage(JSON.stringify(message)) :
     window.ipc ? window.ipc.postMessage(JSON.stringify(message)) : window.webkit.messageHandlers.leafdesk.postMessage(message);
+  // Windows and Linux, where the page sits in a window of its own inside the app's.
+  const beside = !!(window.chrome?.webview || window.ipc);
   const root = document.documentElement,
     text = $("text"),
     reading = $("reading"),
@@ -1222,7 +1224,7 @@
       [
         ["highlight", "Highlight", "H"],
         ["annotate", "Note", "N"],
-        ["copy", "Copy", "⌘C"],
+        ["copy", "Copy", beside ? "Ctrl C" : "⌘C"],
         ["copysource", "Copy with source"],
         ["cardcopy", "Copy card"],
         ["card", "⋯"],
@@ -2311,6 +2313,16 @@
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "g") {
       e.preventDefault();
       return command(e.shiftKey ? "findprevious" : "findnext");
+    }
+    // The Mac window sees its shortcuts before the page does. Elsewhere the page has the
+    // keyboard to itself and passes on the ones it does not answer.
+    if (beside && e.ctrlKey && !e.altKey && !e.metaKey) {
+      const name = e.key.toLowerCase();
+      if ((e.shiftKey ? "ohtd" : "omlqw\\0").includes(name) && name.length === 1) {
+        e.preventDefault();
+        endEdit();
+        return post({ action: "shortcut", keys: `ctrl-${e.shiftKey ? "shift-" : ""}${name}` });
+      }
     }
     if (e.target === $("findText")) {
       // An input method uses Return and Escape itself while it is composing.

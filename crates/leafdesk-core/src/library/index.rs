@@ -1,3 +1,4 @@
+use crate::RealPath as _;
 use crate::book;
 use anyhow::{Context, Result, anyhow};
 use regex::Regex;
@@ -1118,7 +1119,7 @@ pub fn index_as(
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Vec<String>> {
     // When a mounted library disappears, keep its last known collection intact.
-    let path = match path.canonicalize() {
+    let path = match path.real_path() {
         Ok(p) => p,
         Err(e)
             if e.kind() == std::io::ErrorKind::NotFound
@@ -1283,7 +1284,7 @@ mod tests {
     #[test]
     fn a_folder_gives_up_its_epubs_and_pdfs_and_markdown_only_when_named() {
         let tmp = tempfile::tempdir().unwrap();
-        let folder = tmp.path().canonicalize().unwrap();
+        let folder = tmp.path().real_path().unwrap();
         epub(
             &folder.join("gift.epub"),
             "The Gift",
@@ -1322,7 +1323,7 @@ mod tests {
         assert!(index(&mut db, &vault).unwrap().is_empty());
         assert_eq!(results(&db, "", None, None).unwrap().len(), 1);
         let hits = results(&db, "garden", None, None).unwrap();
-        assert_eq!(hits[0].path, saved.record.canonicalize().unwrap());
+        assert_eq!(hits[0].path, saved.record.real_path().unwrap());
         assert_eq!(hits[0].format, "EPUB");
         assert!(hits[0].passage.is_some());
     }
@@ -1362,11 +1363,11 @@ mod tests {
         assert_eq!(all.len(), 2, "{titles:?}");
         assert!(titles.contains(&"The Garden") && titles.contains(&"Another Book"));
         let garden: Vec<_> = all.iter().filter(|h| h.title == "The Garden").collect();
-        assert_eq!(garden[0].path, record.canonicalize().unwrap());
+        assert_eq!(garden[0].path, record.real_path().unwrap());
         assert_eq!(shelf(&db, &Shelf::All, 10).unwrap().len(), 2);
         assert_eq!(tally(&db).unwrap().all, 2);
         // The folder's own shelf still shows everything in it.
-        let folder = books.canonicalize().unwrap();
+        let folder = books.real_path().unwrap();
         assert_eq!(
             shelf(&db, &Shelf::Folder(folder.clone()), 10)
                 .unwrap()
@@ -1400,7 +1401,7 @@ mod tests {
                 format!("---\ntype: leafdesk-source\nid: {id}\ntitle: '{title}'\nsource: zotero\n{authors}attachment: ../files/{id}.pdf\nattachment_sha256: {}\n---\n", sha.repeat(64)),
             )
             .unwrap();
-            path.canonicalize().unwrap()
+            path.real_path().unwrap()
         };
         // Saved twice, and once more as a bare file.
         let first = record("plain-a", "A Darkling Plain", "Philip Reeve", "a");
@@ -1531,12 +1532,12 @@ mod tests {
         setup(&db).unwrap();
         index(&mut db, &vault).unwrap();
         index(&mut db, &books).unwrap();
-        let record = record.canonicalize().unwrap();
+        let record = record.real_path().unwrap();
         let all = results(&db, "", None, None).unwrap();
         let paths: Vec<_> = all.iter().map(|h| h.path.clone()).collect();
         assert_eq!(all.len(), 3, "{paths:?}");
         assert_eq!(
-            other_files(&db, &wilber.canonicalize().unwrap())
+            other_files(&db, &wilber.real_path().unwrap())
                 .unwrap()
                 .len(),
             1
@@ -1546,10 +1547,10 @@ mod tests {
         // The copy knows its book, so it can share the book's notes; the namesake does not.
         let copy = books
             .join("acemoglu-narrow-corridor.epub")
-            .canonicalize()
+            .real_path()
             .unwrap();
         assert_eq!(twin_in(&db, &copy), Some(record.clone()));
-        let namesake = books.join("namesake.epub").canonicalize().unwrap();
+        let namesake = books.join("namesake.epub").real_path().unwrap();
         assert_eq!(twin_in(&db, &namesake), None);
         // The box on Home finds it once too.
         let (found, total) = super::super::titles::find(&db, "narrow corridor", 10).unwrap();
@@ -1620,7 +1621,7 @@ mod tests {
         assert_eq!(tally(&db).unwrap().unfiled, 1);
         let waiting = shelf(&db, &Shelf::Unfiled, 10).unwrap();
         assert_eq!(waiting.len(), 1);
-        assert_eq!(waiting[0].path, saved.record.canonicalize().unwrap());
+        assert_eq!(waiting[0].path, saved.record.real_path().unwrap());
         crate::library::capture::mark_filed(&saved.record).unwrap();
         index(&mut db, &vault).unwrap();
         assert_eq!(tally(&db).unwrap().unfiled, 0);
@@ -1630,7 +1631,7 @@ mod tests {
     #[test]
     fn deleted_loose_files_and_changed_unreadable_files_leave_no_stale_hits() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().canonicalize().unwrap().join("a.md");
+        let file = tmp.path().real_path().unwrap().join("a.md");
         let mut db = Connection::open_in_memory().unwrap();
         setup(&db).unwrap();
         fs::write(&file, "# Cats").unwrap();
@@ -1650,7 +1651,7 @@ mod tests {
     #[test]
     fn shelves_counts_notes_and_progress_come_from_the_files_beside_the_books() {
         let tmp = tempfile::tempdir().unwrap();
-        let folder = tmp.path().canonicalize().unwrap().join("papers");
+        let folder = tmp.path().real_path().unwrap().join("papers");
         fs::create_dir(&folder).unwrap();
         epub(
             &folder.join("commons.epub"),

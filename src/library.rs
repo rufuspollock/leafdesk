@@ -14,7 +14,7 @@ mod offers;
 mod parts;
 mod sheet;
 use crate::book;
-use crate::ui::{Skin, count, hsl, tilde};
+use crate::ui::{Skin, count, here, hsl, tilde};
 use field::{QueryEvent, QueryField};
 use gpui::{
     App, ClickEvent, Context, Div, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable,
@@ -24,10 +24,20 @@ use gpui::{
 };
 use index::SearchHit;
 pub use index::{Passage, Shelf, Tally, forget_path, index_path, search};
+use leafdesk_core::RealPath as _;
+use leafdesk_core::THIS_COMPUTER;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+const REVEAL_HINT: &str = if cfg!(target_os = "macos") {
+    "⌘↵ Show in Finder"
+} else if cfg!(windows) {
+    "Ctrl ↵ Show in File Explorer"
+} else {
+    "Ctrl ↵ Show in Files"
+};
 
 #[derive(Debug, Clone, PartialEq)]
 enum SourceInput {
@@ -1290,7 +1300,7 @@ impl Library {
                         .map(|b| b.author)
                         .unwrap_or_default();
                     let conn = index::connect().ok()?;
-                    let record = saved.record.canonicalize().unwrap_or(saved.record.clone());
+                    let record = saved.record.real_path().unwrap_or(saved.record.clone());
                     index::likely_copy(&conn, &record, &saved.title, &author)
                         .ok()
                         .flatten()
@@ -1363,7 +1373,7 @@ impl Library {
                             cx.emit(OpenBook(reading, None, saved.title.clone()));
                         }
                         if !saved.existing
-                            && let Ok(record) = saved.record.canonicalize()
+                            && let Ok(record) = saved.record.real_path()
                         {
                             this.unfiled.insert(record);
                         }
@@ -1509,7 +1519,7 @@ impl Library {
             let folder = folder.clone();
             async move {
                 let conn = index::connect().ok()?;
-                let canonical = folder.canonicalize().unwrap_or(folder);
+                let canonical = folder.real_path().unwrap_or(folder);
                 index::tally(&conn)
                     .ok()?
                     .folders
@@ -1538,7 +1548,7 @@ impl Library {
         .detach();
     }
     pub fn add_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
+        let canonical = path.real_path().unwrap_or_else(|_| path.clone());
         self.busy(
             vec![
                 ("Looking in ".into(), false),
@@ -1958,7 +1968,7 @@ impl Library {
             .items_center()
             .gap(px(16.))
             .pr(px(20.))
-            .pl(px(if side { 20. } else { 84. }))
+            .pl(px(if side { 20. } else { crate::ui::BAR_LEFT }))
             .when(!side, |d| {
                 let print = skin.c.print;
                 d.child(self.side_toggle(skin, cx)).child(
@@ -1991,7 +2001,7 @@ impl Library {
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, window, cx| this.open_find(window, cx)))
                     .child(div().truncate().child("Find by title or author"))
-                    .child(parts::key("⌘K", skin)),
+                    .child(parts::key(here("⌘K", "Ctrl K"), skin)),
             )
             .child(
                 crate::ui::title_bar_space("title-bar-space-2")
@@ -2012,7 +2022,7 @@ impl Library {
         let n = self.hits.len();
         let soaking = match (&self.shelf, &self.indexing) {
             (Shelf::Folder(shown), Some(busy)) => {
-                busy.canonicalize().ok().as_ref() == Some(shown) || busy == shown
+                busy.real_path().ok().as_ref() == Some(shown) || busy == shown
             }
             _ => false,
         };
@@ -2426,9 +2436,9 @@ impl Library {
                     div()
                         .text_color(rgb(skin.c.faint))
                         .child(if self.others.len() == 1 {
-                            "Also on this Mac".to_owned()
+                            format!("Also on {THIS_COMPUTER}")
                         } else {
-                            format!("Also on this Mac, {} files", self.others.len())
+                            format!("Also on {THIS_COMPUTER}, {} files", self.others.len())
                         }),
                 );
             for (i, other) in self.others.iter().enumerate() {
@@ -2717,11 +2727,11 @@ impl Library {
                     div()
                         .text_size(skin.label(14.))
                         .text_color(rgb(skin.c.quiet))
-                        .child("No title or author matches. To find words inside a book, open it and press ⌘F."),
+                        .child(format!("No title or author matches. To find words inside a book, open it and press {}.", here("⌘F", "Ctrl+F"))),
                 ));
             }
             if !find.hits.is_empty() || !find.sets.is_empty() {
-                hint = vec!["↵ Open", "⌘↵ Show in Finder", "esc Close"];
+                hint = vec!["↵ Open", REVEAL_HINT, "esc Close"];
             } else if !find.query.trim().is_empty() {
                 if !find.asked {
                     hint.insert(0, "↵ Search");
@@ -2785,7 +2795,7 @@ impl Library {
             .flex()
             .items_center()
             .pr(px(20.))
-            .pl(px(if side { 20. } else { 84. }))
+            .pl(px(if side { 20. } else { crate::ui::BAR_LEFT }))
             .when(!side, |d| d.child(self.side_toggle(skin, cx)))
             .child(
                 crate::ui::title_bar_space("title-bar-space-3")

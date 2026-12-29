@@ -1,3 +1,5 @@
+// Not under test: the test runner's report should reach the terminal as usual.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod apple_books;
 mod cli;
 mod library;
@@ -183,7 +185,10 @@ impl Desk {
                 self.change_look(cx, |look| *look = look.reload_choosing(&directory, &id));
                 let name = cx.global::<Look>().theme().name.clone();
                 self.say(
-                    format!("Installed the theme {name}. Switch themes in Aa or with ⇧⌘T."),
+                    format!(
+                        "Installed the theme {name}. Switch themes in Aa or with {}.",
+                        ui::here("⇧⌘T", "Ctrl+Shift+T")
+                    ),
                     cx,
                 );
             }
@@ -512,7 +517,7 @@ impl Desk {
                                     this.library_view(cx)
                                 }
                                 reader::ReaderEvent::Find => {
-                                    let Some(window) = cx.active_window() else {
+                                    let Some(window) = front_window(cx) else {
                                         return;
                                     };
                                     cx.defer(move |cx| {
@@ -520,6 +525,17 @@ impl Desk {
                                             window.dispatch_action(Box::new(Find), cx)
                                         });
                                     });
+                                }
+                                reader::ReaderEvent::Shortcut(keys) => {
+                                    if let (Some(window), Ok(keys)) =
+                                        (front_window(cx), gpui::Keystroke::parse(keys))
+                                    {
+                                        cx.defer(move |cx| {
+                                            let _ = window.update(cx, |_, window, cx| {
+                                                window.dispatch_keystroke(keys, cx)
+                                            });
+                                        });
+                                    }
                                 }
                                 reader::ReaderEvent::NotesChanged => this.notes_saved(cx),
                                 reader::ReaderEvent::Look { theme } => {
@@ -697,7 +713,7 @@ impl Render for Desk {
                         .flex_none()
                         .flex()
                         .items_center()
-                        .pl(px(84.))
+                        .pl(px(ui::BAR_LEFT))
                         .child(
                             div()
                                 .id("stop-opening")
@@ -754,7 +770,34 @@ impl Render for Desk {
     }
 }
 
+/// The window being used. Outside the Mac GPUI counts its window as inactive while the page
+/// inside it has the keyboard, so the one there is stands in.
+fn front_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
+    cx.active_window().or_else(|| cx.windows().first().copied())
+}
+
+/// Leafdesk is a windowed program on Windows, so opening it shows no console. Started from a
+/// terminal it still answers there, as the command line tool it also is.
+#[cfg(windows)]
+fn join_terminal() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(which: u32) -> isize;
+        fn AttachConsole(process: u32) -> i32;
+    }
+    const OUTPUT: u32 = -11i32 as u32;
+    const PARENT: u32 = u32::MAX;
+    // SAFETY: neither call touches memory of ours. Redirected output is left as it is.
+    unsafe {
+        if matches!(GetStdHandle(OUTPUT), 0 | -1) {
+            AttachConsole(PARENT);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    join_terminal();
     // GPUI's topmost DirectComposition target covers native child HWNDs. Its
     // regular DirectX swap chain leaves the WebView2 reader visible above it.
     #[cfg(windows)]
@@ -886,7 +929,9 @@ fn main() {
                 window_min_size: Some(size(px(640.), px(440.))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Leafdesk".into()),
-                    appears_transparent: true,
+                    // The Mac keeps its window buttons over the app's bar. Elsewhere the system's own
+                    // title bar has them, and hiding it would leave no way to close the window.
+                    appears_transparent: cfg!(target_os = "macos"),
                     traffic_light_position: Some(point(px(18.), px(18.))),
                 }),
                 ..Default::default()

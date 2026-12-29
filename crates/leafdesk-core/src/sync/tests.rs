@@ -10,7 +10,7 @@ struct World {
 }
 
 fn run(dir: &Path, args: &[&str]) -> bool {
-    Command::new("git")
+    std::process::Command::new("git")
         .args(["-c", "init.defaultBranch=main"])
         .args(args)
         .current_dir(dir)

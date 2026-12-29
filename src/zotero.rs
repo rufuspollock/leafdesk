@@ -6,6 +6,7 @@
 use crate::store::{Note, State};
 use anyhow::{Context, Result, bail, ensure};
 use fs2::FileExt;
+use leafdesk_core::RealPath as _;
 use serde_yaml_ng::{Mapping, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -231,7 +232,7 @@ fn resolved(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut at = path.to_owned();
     loop {
-        if let Ok(real) = at.canonicalize() {
+        if let Ok(real) = at.real_path() {
             return rest.iter().rev().fold(real, |p, part| p.join(part));
         }
         match (
@@ -486,7 +487,7 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
     let zotero_dirs: Vec<PathBuf> = source
         .home
         .iter()
-        .filter_map(|p| p.canonicalize().ok())
+        .filter_map(|p| p.real_path().ok())
         .collect();
     let target = resolved(root);
     ensure!(
@@ -500,7 +501,7 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
     ] {
         fs::create_dir_all(crate::library::capture::folder(root, dir))?;
     }
-    let root = root.canonicalize()?;
+    let root = root.real_path()?;
     let ignore = root.join(".gitignore");
     if !ignore.exists() {
         fs::write(
@@ -519,7 +520,7 @@ pub(crate) fn import(source: &Source, root: &Path, options: &Options) -> Result<
     let mut elsewhere = Elsewhere::default();
     for dir in &options.also_in {
         let dir = dir
-            .canonicalize()
+            .real_path()
             .with_context(|| format!("Cannot read {}", dir.display()))?;
         ensure!(
             !zotero_dirs
@@ -661,11 +662,11 @@ impl Writer<'_> {
             fs::remove_file(&target)?;
         }
         let inside_zotero = |p: &Path| {
-            p.canonicalize()
+            p.real_path()
                 .is_ok_and(|p| self.zotero_dirs.iter().any(|z| p.starts_with(z)))
         };
         let original = if attachment.linked && !inside_zotero(from) {
-            Some(from.canonicalize()?)
+            Some(from.real_path()?)
         } else {
             self.elsewhere.find(from)
         };
@@ -674,8 +675,14 @@ impl Writer<'_> {
             std::os::unix::fs::symlink(&original, &target)?;
             return Ok(Placed::Linked);
         }
-        #[cfg(not(unix))]
-        let _ = original;
+        // Windows lets a program make links only as an administrator or in Developer Mode.
+        // Without that the file is copied: a second copy, and nothing lost.
+        #[cfg(windows)]
+        if let Some(original) = original
+            && std::os::windows::fs::symlink_file(&original, &target).is_ok()
+        {
+            return Ok(Placed::Linked);
+        }
         let mut tmp = tempfile::Builder::new().prefix(".import-").tempfile_in(
             crate::library::capture::folder(&self.root, crate::library::capture::FILES),
         )?;

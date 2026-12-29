@@ -34,7 +34,7 @@ fn render(id: &str, title: &str, body: &str, root: &Path, images: bool) -> Chapt
         if !images {
             return None;
         }
-        let image = root.join(path).canonicalize().ok()?;
+        let image = root.join(path).real_path().ok()?;
         if !image.starts_with(root) || fs::metadata(&image).ok()?.len() > 8 * 1024 * 1024 {
             return None;
         }
@@ -115,7 +115,7 @@ fn listed_files(root: &Path, summary: &Path) -> Result<Vec<(String, PathBuf)>> {
         }
         let path = root
             .join(&relative)
-            .canonicalize()
+            .real_path()
             .with_context(|| format!("Missing chapter {relative} in {}", summary.display()))?;
         ensure!(
             path.starts_with(root),

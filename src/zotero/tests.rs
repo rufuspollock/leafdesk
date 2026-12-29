@@ -15,7 +15,7 @@ struct Fixture {
 /// A Zotero data folder, a folder of files that already live on disk, and an empty library.
 fn fixture() -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = tmp.path().real_path().unwrap();
     let (zotero, elsewhere) = (root.join("Zotero"), root.join("Books"));
     let put = |path: PathBuf, bytes: &[u8]| {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -306,7 +306,7 @@ fn files_already_on_disk_are_linked_not_copied() {
     .unwrap()
     {
         let path = entry.unwrap().path();
-        assert!(!path.canonicalize().unwrap().starts_with(&f.zotero));
+        assert!(!path.real_path().unwrap().starts_with(&f.zotero));
     }
     let inside = Options {
         also_in: vec![f.zotero.join("storage")],

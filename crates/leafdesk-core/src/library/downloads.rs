@@ -231,12 +231,66 @@ pub fn trash(path: &Path) -> Result<()> {
     );
     Ok(())
 }
-#[cfg(not(target_os = "macos"))]
+/// GLib's own command, which knows where each desktop and each disk keeps its trash.
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn trash(path: &Path) -> Result<()> {
-    anyhow::bail!(
-        "Moving {} to the Trash works on the Mac only",
+    let out = crate::quiet("gio")
+        .arg("trash")
+        .arg("--")
+        .arg(path)
+        .output()?;
+    anyhow::ensure!(
+        out.status.success(),
+        "The Trash refused {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    Ok(())
+}
+/// Move a file to the Recycle Bin.
+#[cfg(windows)]
+pub fn trash(path: &Path) -> Result<()> {
+    use std::{ffi::c_void, os::windows::ffi::OsStrExt, ptr};
+    #[repr(C)]
+    struct FileOperation {
+        window: *mut c_void,
+        action: u32,
+        from: *const u16,
+        to: *const u16,
+        flags: u16,
+        aborted: i32,
+        names: *mut c_void,
+        title: *const u16,
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHFileOperationW(operation: *mut FileOperation) -> i32;
+    }
+    const DELETE: u32 = 3;
+    // Keep it recoverable, ask nothing and show nothing; but do ask before the shell would
+    // delete for good, as it does for a file too big for the Recycle Bin.
+    const FLAGS: u16 = 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000;
+    anyhow::ensure!(path.is_absolute(), "{} is not a full path", path.display());
+    // The list of names ends with an empty one.
+    let from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+    let mut operation = FileOperation {
+        window: ptr::null_mut(),
+        action: DELETE,
+        from: from.as_ptr(),
+        to: ptr::null(),
+        flags: FLAGS,
+        aborted: 0,
+        names: ptr::null_mut(),
+        title: ptr::null(),
+    };
+    // SAFETY: the structure and the names it points to outlive the call.
+    let code = unsafe { SHFileOperationW(&mut operation) };
+    anyhow::ensure!(
+        code == 0 && operation.aborted == 0 && !path.exists(),
+        "The Recycle Bin refused {} (code {code})",
         path.display()
-    )
+    );
+    Ok(())
 }
 
 /// Where downloads land.

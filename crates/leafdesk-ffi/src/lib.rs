@@ -1,6 +1,7 @@
 //! The phone app's door into the engine. Swift calls these through bindings UniFFI writes
 //! (see scripts/build-ios-core.sh); everything they do is in leafdesk-core, so the phone
 //! reads the library and its notes with the same code as the desktop.
+use leafdesk_core::RealPath as _;
 use leafdesk_core::library::{capture, index, titles};
 use leafdesk_core::notes;
 use std::path::{Path, PathBuf};
@@ -89,7 +90,7 @@ impl Library {
         // The index works on real paths; a temporary or container folder is often reached
         // through a link (/var is /private/var), and the two must agree.
         let root = PathBuf::from(root);
-        let root = root.canonicalize().unwrap_or(root);
+        let root = root.real_path().unwrap_or(root);
         capture::set_vault_root(&root)?;
         Ok(Arc::new(Library { root }))
     }
@@ -100,7 +101,7 @@ impl Library {
         let sources = capture::folder(&self.root, capture::SOURCES);
         // A phone holds one library, but iOS may move the app's folder (on reinstalling, for
         // one), and the index would keep the books under the old path as well.
-        let sources = sources.canonicalize().unwrap_or(sources);
+        let sources = sources.real_path().unwrap_or(sources);
         for (root, _) in index::roots(&index::connect()?)? {
             if root != sources {
                 index::forget_path(&root)?;

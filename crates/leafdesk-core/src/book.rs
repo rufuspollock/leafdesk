@@ -1,3 +1,4 @@
+use crate::RealPath as _;
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -100,7 +101,7 @@ pub fn pdf_text(path: &Path) -> Result<Vec<String>> {
 
 fn open(path: &Path, images: bool, extract_pdf_text: bool) -> Result<Book> {
     let path = path
-        .canonicalize()
+        .real_path()
         .with_context(|| format!("Cannot open {}", path.display()))?;
     let ext = extension(&path);
     let mut contents = Vec::new();

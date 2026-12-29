@@ -292,10 +292,10 @@ pub(super) fn draw(sheet: &Sheet, skin: &Skin, cx: &mut Context<Library>) -> Div
             );
             if counts.missing_files > 0 {
                 copy.push_str(&if counts.missing_files == 1 {
-                    " One file is listed in Zotero but is not on this Mac; its record still comes across.".to_owned()
+                    " One file is listed in Zotero but is not on this computer; its record still comes across.".to_owned()
                 } else {
                     format!(
-                        " {} files are listed in Zotero but are not on this Mac; their records still come across.",
+                        " {} files are listed in Zotero but are not on this computer; their records still come across.",
                         count(counts.missing_files)
                     )
                 });
@@ -412,11 +412,11 @@ pub(super) fn receipt(receipt: &Receipt, skin: &Skin, cx: &mut Context<Library>)
     }
     if s.missing_files > 0 {
         said = said.child(small(if s.missing_files == 1 {
-            "One file is not on this Mac. Zotero had only the reference; its record names it."
+            "One file is not on this computer. Zotero had only the reference; its record names it."
                 .to_owned()
         } else {
             format!(
-                "{} files are not on this Mac. Zotero had only the reference; each record names them.",
+                "{} files are not on this computer. Zotero had only the reference; each record names them.",
                 count(s.missing_files)
             )
         }));

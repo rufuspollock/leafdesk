@@ -6,6 +6,7 @@
 //!
 //! The Markdown records are the list of what exists: a record that has been stored carries the
 //! file's hash and size, so no separate database says what is in the bucket.
+use crate::RealPath as _;
 use anyhow::{Context, Result, bail, ensure};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -212,7 +213,7 @@ fn rclone_program() -> Result<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
         .chain(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from))
-        .map(|dir| dir.join("rclone"))
+        .map(|dir| dir.join(format!("rclone{}", std::env::consts::EXE_SUFFIX)))
         .find(|p| p.is_file())
         .context("This library keeps its files through rclone, which is not installed. See https://rclone.org/install/")
 }
@@ -238,7 +239,7 @@ impl Rclone {
         format!("{}/{name}", self.remote.trim_end_matches('/'))
     }
     fn command(&self) -> std::process::Command {
-        let mut command = std::process::Command::new(&self.program);
+        let mut command = crate::quiet(&self.program);
         command.stdin(std::process::Stdio::null());
         command
     }
@@ -983,7 +984,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
         Some(root) => root,
         None => crate::library::capture::vault_root()?,
     };
-    let root = root.canonicalize().unwrap_or(root);
+    let root = root.real_path().unwrap_or(root);
     let action = words.first().map(String::as_str);
     if command == "storage" {
         match action {
@@ -1142,7 +1143,7 @@ pub fn run(command: &str, args: &[OsString], out: &mut dyn Write) -> Result<()> 
                 .iter()
                 .map(|word| {
                     let path = Path::new(word)
-                        .canonicalize()
+                        .real_path()
                         .with_context(|| format!("No such record: {word}"))?;
                     let found: Vec<Entry> = all
                         .iter()

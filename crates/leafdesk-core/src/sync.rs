@@ -10,7 +10,7 @@
 //! and ask for a password.
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
@@ -79,7 +79,7 @@ struct Output {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<Output> {
-    let mut command = Command::new("git");
+    let mut command = crate::quiet("git");
     command
         .args(["-c", "core.quotepath=off"])
         .args(args)
@@ -95,9 +95,12 @@ fn git(root: &Path, args: &[&str]) -> Result<Output> {
             "ssh -o BatchMode=yes -o ConnectTimeout=20",
         );
     }
-    let mut child = command
-        .spawn()
-        .context("Couldn’t run git. Is Git installed on this Mac?")?;
+    let mut child = command.spawn().with_context(|| {
+        format!(
+            "Couldn’t run git. Is Git installed on {}?",
+            crate::THIS_COMPUTER
+        )
+    })?;
     // Read both pipes while waiting, so a chatty command cannot block on a full pipe.
     let read = |pipe: Option<Box<dyn std::io::Read + Send>>| {
         std::thread::spawn(move || {
@@ -311,9 +314,10 @@ pub fn sync(root: &Path) -> Result<Report> {
             must(root, &["branch", &rescue, "HEAD"])?;
             let note = format!(
                 "The library’s history on {remote} was rewritten, so Leafdesk stopped syncing \
-                 to avoid bringing back what was removed. Everything from this Mac is safe on \
+                 to avoid bringing back what was removed. Everything from {} is safe on \
                  the branch {rescue}. Once the repository is how you want it, run `leafdesk \
-                 sync resume`."
+                 sync resume`.",
+                crate::THIS_COMPUTER
             );
             std::fs::write(root.join(".git").join(STOPPED), &note)?;
             bail!("{note}");
@@ -329,8 +333,9 @@ pub fn sync(root: &Path) -> Result<Report> {
                 let _ = git(root, &["merge", "--abort"]);
                 let files: Vec<&str> = clashing.lines().take(3).collect();
                 bail!(
-                    "Changes from {remote} clash with changes on this Mac{}. Nothing was lost. \
+                    "Changes from {remote} clash with changes on {}{}. Nothing was lost. \
                      Merge them in Terminal (in {}), and Leafdesk will sync again.",
+                    crate::THIS_COMPUTER,
                     if files.is_empty() {
                         String::new()
                     } else {
