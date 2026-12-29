@@ -454,7 +454,7 @@ mod publishing {
     use std::time::Duration;
 
     const FAKE_FL: &str = r#"#!/bin/sh
-dir="$(dirname "$0")"
+dir="${FL_DIR:-$(dirname "$0")}"
 if [ "$1" = whoami ]; then
   if [ -f "$dir/signed-out" ]; then echo "Not authenticated"; exit 1; fi
   echo "Logged in as: tester"; exit 0
@@ -485,8 +485,18 @@ echo '{"url":"https://test-site.example/"}'
             std::fs::create_dir_all(&bin).unwrap();
             let fl = bin.join("fl");
             std::fs::write(&fl, FAKE_FL).unwrap();
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&fl, std::fs::Permissions::from_mode(0o755)).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&fl, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            // Windows runs a script only by its extension; this one hands on to Git's sh.
+            #[cfg(windows)]
+            std::fs::write(
+                bin.join("fl.cmd"),
+                "@set \"FL_DIR=%~dp0.\"\r\n@sh \"%~dp0fl\" %*\r\n",
+            )
+            .unwrap();
             let library = tmp.path().join("data").join("Library");
             Self {
                 _tmp: tmp,
@@ -495,7 +505,7 @@ echo '{"url":"https://test-site.example/"}'
             }
         }
         fn fl(&self) -> PathBuf {
-            self.bin.join("fl")
+            self.bin.join(if cfg!(windows) { "fl.cmd" } else { "fl" })
         }
         fn share(&self, note: Option<&str>) -> anyhow::Result<Done> {
             let rendered = Rendered {
