@@ -103,8 +103,13 @@ root apt-get purge -y -qq leafdesk >/dev/null 2>&1 || fail "does not uninstall"
 left=$(while read -r file; do [[ $file == *leafdesk* ]] && root test -e "$file" && echo "$file"; done <<< "$files" || true)
 [[ -z $left ]] || fail "left behind: $left"
 [[ $(home) == "$kept" ]] || fail "removing it changed the reader's files"
-# By default apt also keeps what a package already here only recommends or suggests.
+# Nothing the package asks for by name may stay. Other packages can: a bare container has no
+# systemd or adduser, and apt does not take those out again once something brings them in.
 root apt-get autoremove -y -qq --purge -o APT::AutoRemove::RecommendsImportant=false \
   -o APT::AutoRemove::SuggestsImportant=false >/dev/null 2>&1
-diff <(echo "$before") <(packages) || fail "packages are left after autoremove"
+new=$(comm -13 <(echo "$before" | cut -d' ' -f1 | sort) <(packages | cut -d' ' -f1 | sort))
+asked=$(dpkg-deb -f "$deb" Depends | tr ',|' '\n\n' | awk 'NF {print $1}' | sort -u)
+kept_back=$(comm -12 <(echo "$new") <(printf 'leafdesk\n%s\n' "$asked" | sort -u))
+[[ -z $kept_back ]] || fail "still installed after autoremove: $kept_back"
+[[ -z $new ]] || echo "Base packages the bare image did not have, kept by apt: $(tr '\n' ' ' <<< "$new")"
 pass "removed cleanly; $(wc -l <<< "$kept") files of the reader's are unchanged"
