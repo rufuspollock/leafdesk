@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8">
+<!-- The home page's preview picture (site/assets/home/preview.jpg), 1200x630. Shot with headless Chrome:
+chrome --headless --allow-file-access-from-files --hide-scrollbars --window-size=1200,630 --virtual-time-budget=8000 --screenshot=out.png file://docs/design/preview-image/preview.html
+Keep the bottom 80px free of anything that matters: X puts the page title there. -->
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500&family=Source+Sans+3:wght@400;500&display=swap");
+*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;position:relative;background:#f1f0ea;color:#16171a;font-family:Literata}
+.brand{display:flex;align-items:center;gap:14px;font:500 34px/1 Literata}.brand img{width:42px;height:42px}
+h1{font-weight:400;letter-spacing:-.018em;line-height:1.03}
+.win{position:absolute;overflow:hidden;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.13),0 18px 50px rgba(0,0,0,.18)}.win img{position:absolute}
+
+.brand{position:absolute;left:64px;top:44px}h1{position:absolute;left:62px;top:104px;font-size:100px;white-space:nowrap}
+.win{left:64px;top:348px;width:1072px;height:400px}.win img{width:1440px;left:-228px;top:-38px}.brand img{mix-blend-mode:multiply;clip-path:inset(12% 20%);margin:0 -8px 0 -9px}</style>
+<div class=brand><img src="../../../site/icon.svg">LeafDesk</div><h1>Write in the margin.<br>Keep the notes.</h1><div class=win><img src="../../../site/assets/home/walden.jpg"></div>
