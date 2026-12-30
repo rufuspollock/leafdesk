@@ -150,7 +150,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev \
-            libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libzstd-dev libwebkit2gtk-4.1-dev libgtk-3-dev poppler-utils
+            libfontconfig-dev libfreetype-dev libvulkan-dev libasound2-dev libzstd-dev libwebkit2gtk-4.1-dev libgtk-3-dev poppler-utils \
+            dpkg-dev librsvg2-bin desktop-file-utils
           rustup update stable --no-self-update
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -180,6 +181,11 @@ jobs:
           grep -F 'garden.epub' stage/hits.txt
           tar -C stage -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          desktop-file-validate scripts/leafdesk.desktop
+          scripts/package-deb.sh target/release/leafdesk "$VERSION" "dist/$name.deb"
+          dpkg-deb --info "dist/$name.deb"
+          dpkg-deb --contents "dist/$name.deb"
+          (cd dist && sha256sum "$name.deb" > "$name.deb.sha256")
       - name: Read the packaged EPUB on a virtual screen
         shell: bash
         run: |
@@ -230,6 +236,44 @@ jobs:
           name: leafdesk-linux-x86_64
           path: dist/*
           if-no-files-found: error
+          retention-days: 14
+
+  deb:
+    name: Install on ${{ matrix.image }}
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'debian:13']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: leafdesk-linux-x86_64
+          path: dist
+      - name: Install, read an EPUB and a PDF, and remove
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb openbox x11-utils imagemagick >/dev/null
+          (cd dist && sha256sum -c ./*.deb.sha256)
+          scripts/test-deb.sh dist/*.deb "$IMAGE" shots
+      - id: name
+        if: always()
+        run: echo "name=deb-${IMAGE/:/-}" >> "$GITHUB_OUTPUT"
+        env:
+          IMAGE: ${{ matrix.image }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: shots/
+          if-no-files-found: ignore
           retention-days: 14
 
   windows:
@@ -356,7 +400,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [version, macos, linux]
+    needs: [version, macos, linux, deb]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -381,6 +425,7 @@ jobs:
           files=(
             "Leafdesk-$VERSION-macos-arm64.dmg"
             "Leafdesk-$VERSION-linux-x86_64.tar.gz"
+            "Leafdesk-$VERSION-linux-x86_64.deb"
           )
           for file in "${files[@]}"; do
             test -s "$file"

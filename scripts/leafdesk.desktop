@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Leafdesk
+GenericName=Book Reader
+Comment=Read books and papers, and keep your notes
+Exec=leafdesk %f
+Icon=leafdesk
+Terminal=false
+Categories=Office;Viewer;
+Keywords=book;ebook;epub;pdf;reader;highlights;notes;library;
+MimeType=application/epub+zip;application/pdf;
+StartupWMClass=leafdesk
