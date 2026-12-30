@@ -103,6 +103,8 @@ root apt-get purge -y -qq leafdesk >/dev/null 2>&1 || fail "does not uninstall"
 left=$(while read -r file; do [[ $file == *leafdesk* ]] && root test -e "$file" && echo "$file"; done <<< "$files" || true)
 [[ -z $left ]] || fail "left behind: $left"
 [[ $(home) == "$kept" ]] || fail "removing it changed the reader's files"
-root apt-get autoremove -y -qq --purge >/dev/null 2>&1
+# By default apt also keeps what a package already here only recommends or suggests.
+root apt-get autoremove -y -qq --purge -o APT::AutoRemove::RecommendsImportant=false \
+  -o APT::AutoRemove::SuggestsImportant=false >/dev/null 2>&1
 diff <(echo "$before") <(packages) || fail "packages are left after autoremove"
 pass "removed cleanly; $(wc -l <<< "$kept") files of the reader's are unchanged"
